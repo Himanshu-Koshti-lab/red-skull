@@ -1,7 +1,11 @@
-.PHONY: dev backend frontend build run image kind-load deploy demo undeploy clean
+.PHONY: cluster backend frontend build run image kind-load deploy undeploy clean
 
 IMAGE ?= red-skull:dev
 KIND_CLUSTER ?= learn
+
+## Create the local kind cluster (1 control plane + 2 workers)
+cluster:
+	kind create cluster --name $(KIND_CLUSTER) --config deploy/kind-cluster.yaml
 
 ## Local development: run `make backend` and `make frontend` in two terminals, open http://localhost:5173
 backend:
@@ -30,9 +34,6 @@ deploy: kind-load
 	kubectl -n red-skull rollout restart deploy/red-skull
 	kubectl -n red-skull rollout status deploy/red-skull
 	@echo "Now: kubectl -n red-skull port-forward svc/red-skull 8091:80  ->  http://localhost:8091"
-
-demo:
-	kubectl apply -f deploy/demo.yaml
 
 undeploy:
 	kubectl delete -f deploy/red-skull.yaml --ignore-not-found
