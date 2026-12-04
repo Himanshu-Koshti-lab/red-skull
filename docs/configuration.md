@@ -44,7 +44,7 @@ then prefix it with `{bcrypt}`.
 
 | Profile | Activated by | What it changes |
 |---|---|---|
-| *(default)* | `java -jar red-skull-1.0.0.jar` | Random or env-provided passwords, quick-login off |
+| *(default)* | `java -jar red-skull-1.0.1.jar` | Random or env-provided passwords, quick-login off |
 | `dev` | `--spring.profiles.active=dev`, `make run`, `make backend` | Fixed passwords `admin@dev` / `viewer@dev`, **quick-login on** |
 
 ## Kubernetes connection
