@@ -1,6 +1,6 @@
 # TODO / Roadmap
 
-Red Skull 1.0.0 is a **read-mostly** console: you can look at everything, but you can't change anything.
+Red Skull 1.0 is a **read-mostly** console: you can look at everything, but you can't change anything.
 The next releases make it a real **manager**: deployments, env, config and the cluster around them.
 
 Legend: 🔴 next up · 🟡 planned · ⚪ later. Every write action must be ADMIN-only, ask for confirmation, and be written to the audit log.
