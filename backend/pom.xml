@@ -10,7 +10,7 @@
 	</parent>
 	<groupId>dev.redskull</groupId>
 	<artifactId>red-skull</artifactId>
-	<version>1.0.0</version>
+	<version>1.0.1</version>
 	<name>red-skull</name>
 	<description>Red Skull: Kubernetes manager for namespaces, applications, pods, logs and env</description>
 	<url/>

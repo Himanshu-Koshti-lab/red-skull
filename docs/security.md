@@ -1,0 +1,81 @@
+# Security
+
+## Users and roles
+
+| Role | Can |
+|---|---|
+| `VIEWER` | See namespaces, pods, logs, events, declared env with Secret values masked |
+| `ADMIN` | Everything a VIEWER can, plus **reveal Secret values** and **runtime env** (exec `env` in containers) |
+
+Roles are checked **on the server**: `/api/cluster` tells the UI what the user may do, and the env endpoints refuse
+(with a warning) when a VIEWER asks to reveal secrets or exec. The server-wide switches `redskull.allow-secret-reveal`
+and `redskull.allow-exec` can turn both features off for everyone.
+
+Users come from configuration (see [configuration.md](configuration.md)) and are held in memory with bcrypt-hashed passwords.
+
+## How the login works
+
+```
+Browser                                              Red Skull
+   │ GET /api/auth/csrf ───────────────────────────────▶ │  CSRF token (session-bound)
+   │ GET /api/auth/challenge ──────────────────────────▶ │  RSA-2048 public key + nonce (single use, 60 s)
+   │ encrypt(nonce + "\n" + password)                    │
+   │   Web Crypto RSA-OAEP / SHA-256                     │
+   │ POST /api/auth/login  username, credential ───────▶ │  decrypt → check nonce → bcrypt check
+   │ ◀────────────────────────────── 204 + session cookie│  (session id rotated, login recorded)
+```
+
+- **The password never travels in readable form.** DevTools, proxies and access logs only see the `credential`
+  ciphertext. Base64 is used only to put the ciphertext in a form field.
+- **No replay**: the nonce is removed from the session on first use and expires after 60s, so a captured request is useless.
+- **Plain `password` fields are rejected** (`401 plaintext_password`).
+- The password isn't kept in React state, and the field is cleared at submit, so React DevTools doesn't show it either.
+- The RSA key pair is generated at startup and kept only in memory. **Run a single replica** (see [TODO](TODO.md)).
+- Web Crypto only works in a **secure context**: HTTPS, or `localhost`.
+
+What this doesn't protect against: someone with DevTools on the *same* machine can still pause the page's scripts
+before encryption, which is true of any web login. Transport security between machines comes from **HTTPS**, so
+put Red Skull behind TLS when it's reachable over a network.
+
+## Sessions
+
+- Server-side HTTP session with an `HttpOnly`, `SameSite=Lax` cookie. Idle timeout is 30 min.
+- The session id changes at login (session-fixation protection).
+- Unauthenticated API calls get `401`, which sends the UI back to the login page.
+- **CSRF** protection is on for every POST (login, logout). The token comes from `/api/auth/csrf`.
+
+## Login details and audit
+
+Each sign-in and each failed attempt (time, IP, user agent) is recorded per user, in memory, keeping the last 20.
+At sign-in, the session stores:
+
+- this login's time, IP and browser
+- the previous successful login
+- the number of failed attempts since that previous login
+
+`/api/auth/me` returns these and the landing page shows them. The history is lost on restart.
+
+## Dev quick-login
+
+The `dev` profile sets `redskull.security.dev-quick-login=true`. The login page then lists every account **with its
+password**, so you can sign in with one tap. A tap still goes through the encrypted login.
+
+- **Off by default.** The jar, the Docker image and `deploy/red-skull.yaml` don't enable it, and `/api/auth/dev-accounts` returns `404` there.
+- A startup warning is logged when it's on.
+- Only plain-text passwords from configuration are listed. Pre-hashed `{bcrypt}` users can't be.
+
+**Never run the `dev` profile on a shared or reachable server.**
+
+## Kubernetes permissions
+
+Red Skull acts with *its own* Kubernetes identity, not the signed-in user's. Anyone who can sign in as ADMIN can
+read every Secret that identity can read, and exec `env` in every pod it can exec into.
+Keep the ClusterRole as small as you need (see [deployment.md](deployment.md#rbac)).
+
+## Production checklist
+
+- [ ] Strong passwords via a Kubernetes Secret or env vars, or pre-hashed `{bcrypt}` values
+- [ ] Not the `dev` profile
+- [ ] HTTPS in front (Ingress with TLS, or a TLS-terminating proxy)
+- [ ] Minimal RBAC; drop `secrets` / `pods/exec` if ADMIN features aren't needed, and set the matching `allow-*` flags to `false`
+- [ ] One replica (in-memory key and sessions)
