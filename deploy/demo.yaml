@@ -1,0 +1,98 @@
+# Sample workload for trying out red-skull: chatty logs, env from ConfigMap/Secret/fieldRef,
+# an init container, and one pod that crash-loops.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: demo
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app-config
+  namespace: demo
+data:
+  LOG_LEVEL: debug
+  FEATURE_FLAGS: "search,new-ui"
+  APP_MODE: production
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: app-secret
+  namespace: demo
+type: Opaque
+stringData:
+  DB_PASSWORD: s3cr3t-pa55
+  API_TOKEN: tok_demo_123
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: demo
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: web }
+  template:
+    metadata:
+      labels: { app: web, tier: frontend }
+    spec:
+      initContainers:
+        - name: init-wait
+          image: busybox:1.37
+          command: ["sh", "-c", "echo preparing...; sleep 2; echo ready"]
+      containers:
+        - name: app
+          image: busybox:1.37
+          command: ["sh", "-c"]
+          args:
+            - |
+              i=0
+              while true; do
+                i=$((i+1))
+                lvl=INFO; [ $((i % 7)) -eq 0 ] && lvl=WARN; [ $((i % 13)) -eq 0 ] && lvl=ERROR
+                echo "$(date -u +%FT%TZ) $lvl [$POD_NAME] request id=$i path=/api/items status=200 mode=$APP_MODE"
+                sleep 1
+              done
+          env:
+            - name: GREETING
+              value: hello
+            - name: POD_NAME
+              valueFrom: { fieldRef: { fieldPath: metadata.name } }
+            - name: POD_IP
+              valueFrom: { fieldRef: { fieldPath: status.podIP } }
+            - name: LOG_LEVEL
+              valueFrom: { configMapKeyRef: { name: app-config, key: LOG_LEVEL } }
+            - name: DB_PASSWORD
+              valueFrom: { secretKeyRef: { name: app-secret, key: DB_PASSWORD } }
+            - name: MEM_LIMIT
+              valueFrom: { resourceFieldRef: { resource: limits.memory } }
+          envFrom:
+            - configMapRef: { name: app-config }
+            - secretRef: { name: app-secret }
+              prefix: SECRET_
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { cpu: 100m, memory: 64Mi }
+        - name: sidecar
+          image: busybox:1.37
+          command: ["sh", "-c", "while true; do echo \"sidecar heartbeat $(date -u +%T)\"; sleep 5; done"]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: flaky
+  namespace: demo
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: flaky }
+  template:
+    metadata:
+      labels: { app: flaky }
+    spec:
+      containers:
+        - name: worker
+          image: busybox:1.37
+          command: ["sh", "-c", "echo starting worker; sleep 8; echo 'fatal: cannot connect to queue' >&2; exit 1"]

@@ -1,0 +1,61 @@
+package dev.redskull.dto;
+
+import java.util.List;
+import java.util.Map;
+
+public final class Dtos {
+	private Dtos() {
+	}
+
+	public record ClusterInfo(String context, String server, String version, int nodes, boolean inCluster,
+			boolean allowSecretReveal, boolean allowExec) {
+	}
+
+	public record NamespaceInfo(String name, String phase, String createdAt) {
+	}
+
+	public record ContainerSummary(String name, String image, boolean ready, int restarts, String state,
+			String reason, boolean init) {
+	}
+
+	public record PodSummary(String namespace, String name, String app, String workloadKind,
+			String workloadName, String phase, String status, int readyContainers,
+			int totalContainers, int restarts, String node, String podIp, String createdAt,
+			List<ContainerSummary> containers) {
+	}
+
+	public record PortInfo(String name, Integer containerPort, String protocol) {
+	}
+
+	public record ContainerDetail(String name, String image, String imageId, boolean init, boolean ready,
+			int restarts, String state, String reason, String message, String startedAt, String lastState,
+			String lastReason, Integer lastExitCode, String lastFinishedAt, List<PortInfo> ports,
+			Map<String, String> requests, Map<String, String> limits, List<String> command, List<String> args) {
+	}
+
+	public record PodCondition(String type, String status, String reason, String message, String lastTransition) {
+	}
+
+	public record PodDetail(PodSummary summary, String serviceAccount, String qosClass, String hostIp,
+			String restartPolicy, Map<String, String> labels, Map<String, String> annotations,
+			List<String> owners, List<PodCondition> conditions, List<ContainerDetail> containers) {
+	}
+
+	public record EventInfo(String type, String reason, String message, int count, String firstSeen,
+			String lastSeen, String source) {
+	}
+
+	/**
+	 * @param source  literal | configMap | secret | field | resource | runtime
+	 * @param ref     e.g. "configmap/app-config:LOG_LEVEL"
+	 * @param masked  true when the value is hidden (secret without reveal)
+	 */
+	public record EnvVar(String name, String value, String source, String ref, boolean masked) {
+	}
+
+	public record EnvResponse(String container, String mode, List<EnvVar> vars, List<String> warnings) {
+	}
+
+	public record ErrorResponse(String error, String message) {
+	}
+}

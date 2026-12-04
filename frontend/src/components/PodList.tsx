@@ -1,0 +1,300 @@
+import { Fragment, useEffect, useMemo, useState } from 'react'
+import { age, podHealth, type Health, type PodSummary } from '../api'
+
+type SortKey = 'name' | 'status' | 'restarts' | 'age' | 'node'
+
+interface Props {
+  pods: PodSummary[]
+  loading: boolean
+  error: string | null
+  /** Narrow layout (detail panel open): hide the less important columns. */
+  compact: boolean
+  selected: { ns: string; name: string } | null
+  onSelect: (p: PodSummary) => void
+}
+
+interface AppGroup {
+  key: string
+  app: string
+  workloads: string[]
+  pods: PodSummary[]
+  health: Health
+  ready: number
+  total: number
+  restarts: number
+}
+
+interface NsGroup {
+  ns: string
+  apps: AppGroup[]
+  pods: number
+  restarts: number
+  counts: Record<Health, number>
+}
+
+const SEVERITY: Record<Health, number> = { bad: 3, warn: 2, ok: 1, idle: 0 }
+const COLLAPSED_KEY = 'redskull.collapsed'
+
+export default function PodList({ pods, loading, error, compact, selected, onSelect }: Props) {
+  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'name', dir: 1 })
+  const [collapsed, setCollapsed] = useState<Set<string>>(() => {
+    try {
+      return new Set(JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? '[]'))
+    } catch {
+      return new Set()
+    }
+  })
+
+  useEffect(() => {
+    localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...collapsed]))
+  }, [collapsed])
+
+  const toggle = (key: string) =>
+    setCollapsed((c) => {
+      const n = new Set(c)
+      if (n.has(key)) n.delete(key)
+      else n.add(key)
+      return n
+    })
+
+  const groups = useMemo(() => buildGroups(pods, sort), [pods, sort])
+
+  // Make sure the selected pod is visible (e.g. when opened from a deep link).
+  useEffect(() => {
+    if (!selected) return
+    const p = pods.find((x) => x.namespace === selected.ns && x.name === selected.name)
+    if (!p) return
+    const keys = [`ns:${p.namespace}`, `app:${p.namespace}/${p.app}`]
+    setCollapsed((c) => (keys.some((k) => c.has(k)) ? new Set([...c].filter((k) => !keys.includes(k))) : c))
+  }, [selected, pods])
+
+  const allKeys = groups.flatMap((g) => [`ns:${g.ns}`, ...g.apps.map((a) => a.key)])
+  const cols = compact ? 6 : 9
+
+  const th = (key: SortKey, label: string) => (
+    <th
+      onClick={() => setSort((s) => ({ key, dir: s.key === key ? (-s.dir as 1 | -1) : 1 }))}
+      className={sort.key === key ? 'sorted' : ''}
+    >
+      {label}
+      {sort.key === key && <span className="arrow">{sort.dir === 1 ? '▲' : '▼'}</span>}
+    </th>
+  )
+
+  return (
+    <section className="pod-list card">
+      <div className="list-head">
+        <span className="muted small">
+          Grouped by <b>namespace</b> › <b>application</b> · {groups.length} namespace{groups.length === 1 ? '' : 's'},{' '}
+          {groups.reduce((n, g) => n + g.apps.length, 0)} apps
+        </span>
+        <span className="spacer" />
+        <button className="tiny" onClick={() => setCollapsed(new Set())}>
+          Expand all
+        </button>
+        <button className="tiny" onClick={() => setCollapsed(new Set(groups.map((g) => `ns:${g.ns}`)))}>
+          Collapse namespaces
+        </button>
+        <button className="tiny" onClick={() => setCollapsed(new Set(allKeys.filter((k) => k.startsWith('app:'))))}>
+          Collapse apps
+        </button>
+      </div>
+      {error && <div className="banner bad">Failed to load pods: {error}</div>}
+      <div className="table-wrap">
+        <table className="grouped">
+          <thead>
+            <tr>
+              <th style={{ width: 18 }} />
+              {th('name', 'Pod')}
+              <th>Ready</th>
+              {th('status', 'Status')}
+              {th('restarts', 'Restarts')}
+              {!compact && <th>Containers</th>}
+              {!compact && th('node', 'Node')}
+              {!compact && <th>IP</th>}
+              {th('age', 'Age')}
+            </tr>
+          </thead>
+          <tbody>
+            {loading && (
+              <tr>
+                <td colSpan={cols} className="empty">
+                  Loading pods…
+                </td>
+              </tr>
+            )}
+            {!loading && groups.length === 0 && !error && (
+              <tr>
+                <td colSpan={cols} className="empty">
+                  No pods match.
+                </td>
+              </tr>
+            )}
+            {groups.map((g) => {
+              const nsKey = `ns:${g.ns}`
+              const nsOpen = !collapsed.has(nsKey)
+              return (
+                <Fragment key={nsKey}>
+                  <tr className="group-ns" onClick={() => toggle(nsKey)}>
+                    <td colSpan={cols}>
+                      <span className="caret">{nsOpen ? '▾' : '▸'}</span>
+                      <span className="ns-name">{g.ns}</span>
+                      <span className="muted small">
+                        {g.apps.length} app{g.apps.length === 1 ? '' : 's'} · {g.pods} pod{g.pods === 1 ? '' : 's'}
+                      </span>
+                      <span className="health-counts">
+                        {(['ok', 'warn', 'bad', 'idle'] as Health[])
+                          .filter((h) => g.counts[h])
+                          .map((h) => (
+                            <span key={h} className={`hc ${h}`} title={LABEL[h]}>
+                              <span className={`dot small ${h}`} /> {g.counts[h]}
+                            </span>
+                          ))}
+                        {g.restarts > 0 && <span className="warn-text small">↻ {g.restarts}</span>}
+                      </span>
+                    </td>
+                  </tr>
+                  {nsOpen &&
+                    g.apps.map((a) => {
+                      const appOpen = !collapsed.has(a.key)
+                      return (
+                        <Fragment key={a.key}>
+                          <tr className="group-app" onClick={() => toggle(a.key)}>
+                            <td>
+                              <span className={`dot ${a.health}`} />
+                            </td>
+                            <td colSpan={cols - 1}>
+                              <span className="caret">{appOpen ? '▾' : '▸'}</span>
+                              <span className="app-name">{a.app}</span>
+                              {a.workloads.map((w) => (
+                                <span key={w} className="tag">
+                                  {w}
+                                </span>
+                              ))}
+                              <span className="muted small">
+                                {a.pods.length} pod{a.pods.length === 1 ? '' : 's'} · {a.ready}/{a.total} containers ready
+                              </span>
+                              {a.restarts > 0 && <span className="warn-text small"> · ↻ {a.restarts}</span>}
+                            </td>
+                          </tr>
+                          {appOpen &&
+                            a.pods.map((p) => (
+                              <PodRow
+                                key={`${p.namespace}/${p.name}`}
+                                p={p}
+                                compact={compact}
+                                selected={selected?.ns === p.namespace && selected?.name === p.name}
+                                onSelect={onSelect}
+                              />
+                            ))}
+                        </Fragment>
+                      )
+                    })}
+                </Fragment>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  )
+}
+
+const LABEL: Record<Health, string> = { ok: 'healthy', warn: 'pending / not ready', bad: 'failing', idle: 'completed' }
+
+function PodRow({ p, compact, selected, onSelect }: { p: PodSummary; compact: boolean; selected: boolean; onSelect: (p: PodSummary) => void }) {
+  const h = podHealth(p)
+  return (
+    <tr className={`pod-row ${selected ? 'selected' : ''}`} onClick={() => onSelect(p)}>
+      <td>
+        <span className={`dot small ${h}`} />
+      </td>
+      <td className="mono name">{p.name}</td>
+      <td className="mono">
+        {p.readyContainers}/{p.totalContainers}
+      </td>
+      <td>
+        <span className={`badge ${h}`}>{p.status}</span>
+      </td>
+      <td className={`mono ${p.restarts ? 'warn-text' : ''}`}>{p.restarts}</td>
+      {!compact && (
+        <td>
+          <div className="chips">
+            {p.containers.map((c) => (
+              <span
+                key={c.name}
+                className={`chip ${c.init ? 'init' : ''} ${c.ready ? 'ok' : c.state === 'terminated' && c.init ? 'idle' : 'warn'}`}
+                title={`${c.init ? 'init: ' : ''}${c.name}\n${c.image}\n${c.state}${c.reason ? ` (${c.reason})` : ''}\nrestarts: ${c.restarts}`}
+              >
+                {c.name}
+              </span>
+            ))}
+          </div>
+        </td>
+      )}
+      {!compact && <td className="muted">{p.node ?? '—'}</td>}
+      {!compact && <td className="mono muted">{p.podIp ?? '—'}</td>}
+      <td className="mono muted">{age(p.createdAt)}</td>
+    </tr>
+  )
+}
+
+function buildGroups(pods: PodSummary[], sort: { key: SortKey; dir: 1 | -1 }): NsGroup[] {
+  const val = (p: PodSummary): string | number => {
+    switch (sort.key) {
+      case 'restarts':
+        return p.restarts
+      case 'age':
+        return -new Date(p.createdAt).getTime()
+      case 'status':
+        return p.status
+      case 'node':
+        return p.node ?? ''
+      default:
+        return p.name
+    }
+  }
+  const cmp = (a: PodSummary, b: PodSummary) => {
+    const x = val(a)
+    const y = val(b)
+    return (x < y ? -1 : x > y ? 1 : 0) * sort.dir || a.name.localeCompare(b.name)
+  }
+
+  const byNs = new Map<string, Map<string, PodSummary[]>>()
+  for (const p of pods) {
+    const apps = byNs.get(p.namespace) ?? new Map<string, PodSummary[]>()
+    byNs.set(p.namespace, apps)
+    const list = apps.get(p.app) ?? []
+    apps.set(p.app, list)
+    list.push(p)
+  }
+
+  return [...byNs.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([ns, apps]) => {
+      const counts: Record<Health, number> = { ok: 0, warn: 0, bad: 0, idle: 0 }
+      let total = 0
+      let restarts = 0
+      const appGroups: AppGroup[] = [...apps.entries()]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([app, list]) => {
+          let health: Health = 'idle'
+          let ready = 0
+          let containers = 0
+          let r = 0
+          for (const p of list) {
+            const h = podHealth(p)
+            counts[h]++
+            if (SEVERITY[h] > SEVERITY[health]) health = h
+            ready += p.readyContainers
+            containers += p.totalContainers
+            r += p.restarts
+          }
+          total += list.length
+          restarts += r
+          const workloads = [...new Set(list.map((p) => (p.workloadKind === 'Static' ? 'Static pod' : p.workloadName === app ? p.workloadKind : `${p.workloadKind}/${p.workloadName}`)))]
+          return { key: `app:${ns}/${app}`, app, workloads, pods: [...list].sort(cmp), health, ready, total: containers, restarts: r }
+        })
+      return { ns, apps: appGroups, pods: total, restarts, counts }
+    })
+}

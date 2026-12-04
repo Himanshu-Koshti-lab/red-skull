@@ -1,0 +1,74 @@
+package dev.redskull.api;
+
+import dev.redskull.dto.Dtos.*;
+import dev.redskull.service.EnvService;
+import dev.redskull.service.LogService;
+import dev.redskull.service.PodService;
+import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+
+import java.util.List;
+
+@RestController
+@RequestMapping("/api")
+public class PodController {
+
+	private final PodService pods;
+	private final EnvService env;
+	private final LogService logs;
+
+	public PodController(PodService pods, EnvService env, LogService logs) {
+		this.pods = pods;
+		this.env = env;
+		this.logs = logs;
+	}
+
+	@GetMapping("/cluster")
+	public ClusterInfo cluster() {
+		return pods.clusterInfo();
+	}
+
+	@GetMapping("/namespaces")
+	public List<NamespaceInfo> namespaces() {
+		return pods.namespaces();
+	}
+
+	/** {@code namespace} omitted = all namespaces. */
+	@GetMapping("/pods")
+	public List<PodSummary> pods(@RequestParam(required = false) String namespace) {
+		return pods.pods(namespace);
+	}
+
+	@GetMapping("/namespaces/{ns}/pods/{pod}")
+	public PodDetail pod(@PathVariable String ns, @PathVariable String pod) {
+		return pods.detail(ns, pod);
+	}
+
+	@GetMapping("/namespaces/{ns}/pods/{pod}/events")
+	public List<EventInfo> events(@PathVariable String ns, @PathVariable String pod) {
+		return pods.events(ns, pod);
+	}
+
+	@GetMapping("/namespaces/{ns}/pods/{pod}/containers/{container}/env")
+	public EnvResponse env(@PathVariable String ns, @PathVariable String pod, @PathVariable String container,
+			@RequestParam(defaultValue = "spec") String mode, @RequestParam(defaultValue = "false") boolean reveal) {
+		return "runtime".equals(mode) ? env.runtimeEnv(ns, pod, container, reveal)
+				: env.specEnv(ns, pod, container, reveal);
+	}
+
+	@GetMapping(value = "/namespaces/{ns}/pods/{pod}/containers/{container}/logs",
+			produces = MediaType.TEXT_PLAIN_VALUE)
+	public String logs(@PathVariable String ns, @PathVariable String pod, @PathVariable String container,
+			@RequestParam(defaultValue = "500") int tail, @RequestParam(defaultValue = "false") boolean previous,
+			@RequestParam(defaultValue = "false") boolean timestamps) {
+		return logs.logs(ns, pod, container, tail, previous, timestamps);
+	}
+
+	@GetMapping(value = "/namespaces/{ns}/pods/{pod}/containers/{container}/logs/stream",
+			produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+	public SseEmitter stream(@PathVariable String ns, @PathVariable String pod, @PathVariable String container,
+			@RequestParam(defaultValue = "500") int tail, @RequestParam(defaultValue = "false") boolean timestamps) {
+		return logs.stream(ns, pod, container, tail, timestamps);
+	}
+}

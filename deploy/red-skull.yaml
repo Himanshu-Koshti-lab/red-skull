@@ -1,0 +1,106 @@
+# Runs red-skull inside the cluster. It reads pods, logs, events, ConfigMaps and Secrets
+# cluster-wide, and can exec `env` in containers (runtime env view).
+# Drop the `secrets` / `pods/exec` rules (and set the env flags below to false) for a read-only install.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: red-skull
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: red-skull
+  namespace: red-skull
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: red-skull
+rules:
+  - apiGroups: [""]
+    resources: ["namespaces", "pods", "pods/log", "events", "configmaps", "nodes"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["get"]
+  - apiGroups: [""]
+    resources: ["pods/exec"]
+    verbs: ["get", "create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: red-skull
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: red-skull
+subjects:
+  - kind: ServiceAccount
+    name: red-skull
+    namespace: red-skull
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: red-skull
+  namespace: red-skull
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: red-skull }
+  template:
+    metadata:
+      labels: { app: red-skull }
+    spec:
+      serviceAccountName: red-skull
+      containers:
+        - name: red-skull
+          image: red-skull:dev
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8090
+          env:
+            - name: REDSKULL_ALLOW_SECRET_REVEAL
+              value: "true"
+            - name: REDSKULL_ALLOW_EXEC
+              value: "true"
+            # Login passwords. Create them with:
+            #   kubectl -n red-skull create secret generic red-skull-auth \
+            #     --from-literal=admin-password='...' --from-literal=viewer-password='...'
+            # Without the Secret, random passwords are generated and printed in the pod log.
+            - name: REDSKULL_ADMIN_PASSWORD
+              valueFrom: { secretKeyRef: { name: red-skull-auth, key: admin-password, optional: true } }
+            - name: REDSKULL_VIEWER_PASSWORD
+              valueFrom: { secretKeyRef: { name: red-skull-auth, key: viewer-password, optional: true } }
+          readinessProbe:
+            httpGet: { path: /actuator/health/readiness, port: http }
+            initialDelaySeconds: 5
+          livenessProbe:
+            httpGet: { path: /actuator/health/liveness, port: http }
+            initialDelaySeconds: 20
+          resources:
+            requests: { cpu: 50m, memory: 192Mi }
+            limits: { memory: 512Mi }
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: red-skull
+  namespace: red-skull
+spec:
+  selector: { app: red-skull }
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
