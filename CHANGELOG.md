@@ -4,6 +4,14 @@ All notable changes to Red Skull. Versions follow [Semantic Versioning](https://
 
 ## [Unreleased]
 
+### Changed
+- **Docs reorganised.** The README is now short: what Red Skull is, three screenshots, and how to run it. The
+  fresh-machine setup moved to `docs/getting-started.md`. `features.md` is split into `sign-in.md`, `pods.md` and
+  `pod-details.md`. `TODO.md` is now `roadmap.md`, with the 1.2.0 and 1.3.0 items ticked off. Each page covers one
+  topic, settings are listed only in `configuration.md`, and the index in `docs/README.md` groups pages by audience.
+  Stale notes are fixed: sign-in history is in PostgreSQL, not memory; the code layout now includes the
+  database-backed security classes, `theme.tsx`, pgaas-agent and `scripts/pgaas-db.sh`.
+
 ## [1.3.0] - 2026-12-05
 
 Light theme and JetBrains Mono: the console now looks like PGaas.

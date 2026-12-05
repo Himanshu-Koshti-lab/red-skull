@@ -1,10 +1,12 @@
 # Troubleshooting
 
+Common problems, by symptom.
+
 | Symptom | Cause / fix |
 |---|---|
 | Header shows **cluster unreachable** | Red Skull can't reach the API server. Run `kubectl get nodes` as the same user; check `kubectl config current-context`; for kind, `docker ps` shows the node containers |
 | `permission denied ... /var/run/docker.sock` | Your user isn't in the `docker` group: `sudo usermod -aG docker $USER`, then log out and back in |
-| `kind create cluster` fails or nodes stay `NotReady`, *too many open files* | Raise the inotify limits (setup guide, step 3) |
+| `kind create cluster` fails or nodes stay `NotReady`, *too many open files* | Raise the inotify limits ([getting started, step 3](getting-started.md#3-kubectl-and-kind)) |
 | Port **8090 already in use** | Start with another port: `PORT=8095 java -jar …`, or stop the other process (`ss -ltnp 'sport = :8090'`) |
 | Login says **Secure sign-in needs HTTPS (or localhost)** | You opened Red Skull over plain HTTP on a non-localhost address. Use HTTPS, `kubectl port-forward`, or an SSH tunnel |
 | Login says **Login challenge … expired** | The challenge is only valid for 60s and only once. Sign in again |

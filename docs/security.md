@@ -1,5 +1,8 @@
 # Security
 
+Who may do what, how passwords travel and are stored, and what to check before production. The settings named here
+are in [configuration.md](configuration.md).
+
 ## Users and roles
 
 | Role | Can |
@@ -40,10 +43,10 @@ Browser                                              Red Skull
 
 ## Lockout and rate limiting
 
-| Guard | Default | Setting |
-|---|---|---|
-| **Lockout** per account | 5 wrong passwords in a row lock the account for 15 min | `REDSKULL_MAX_FAILED_ATTEMPTS`, `REDSKULL_LOCK_MINUTES` |
-| **Rate limit** per client address | 10 sign-in / password-change attempts per 5 min, then `429` + `Retry-After` | `REDSKULL_RATE_LIMIT_ATTEMPTS`, `REDSKULL_RATE_LIMIT_WINDOW_SECONDS` |
+| Guard | Default ([change it](configuration.md#settings)) |
+|---|---|
+| **Lockout** per account | 5 wrong passwords in a row lock the account for 15 min |
+| **Rate limit** per client address | 10 sign-in / password-change attempts per 5 min, then `429` + `Retry-After` |
 
 - The lock is checked **before** the password, so guessing is useless while it lasts. The count resets on a
   successful sign-in, and when a lock starts (the next lock needs another 5 failures).
@@ -70,7 +73,7 @@ Browser                                              Red Skull
 - **No replay**: the nonce is removed from the session on first use and expires after 60s, so a captured request is useless.
 - **Plain `password` fields are rejected** (`400 plaintext_password`).
 - The password isn't kept in React state, and the field is cleared at submit, so React DevTools doesn't show it either.
-- The RSA key pair is generated at startup and kept only in memory. **Run a single replica** (see [TODO](TODO.md)).
+- The RSA key pair is generated at startup and kept only in memory. **Run a single replica** ([roadmap](roadmap.md#8-scale--operations-)).
 - Web Crypto only works in a **secure context**: HTTPS, or `localhost`.
 
 What this doesn't protect against: someone with DevTools on the *same* machine can still pause the page's scripts

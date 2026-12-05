@@ -1,6 +1,7 @@
 # Deployment
 
-Three ways to run Red Skull. All serve the UI and API on one port (`8090` in the container).
+Three ways to run Red Skull: as a jar, as a Docker container, or inside Kubernetes. All three serve the UI and the API
+on one port (`8090` in the container). The settings are in [configuration.md](configuration.md).
 
 ## 1. Jar
 
@@ -97,6 +98,7 @@ context (HTTPS or localhost), and HTTPS protects the session cookie.
 
 ## Production notes
 
-- **Single replica.** Sessions, the login-encryption key and login history are in memory (see [TODO](TODO.md) for HA).
+- **Single replica.** Sessions, the login-encryption key and the rate-limit counters are in memory ([roadmap](roadmap.md#8-scale--operations-) for HA).
+  Users and sign-in history are in PostgreSQL, so they survive restarts.
 - Memory: about 150–250 MiB in use. `-XX:MaxRAMPercentage=75` sizes the heap from the container limit.
 - Logs are streamed straight from the Kubernetes API, and nothing is stored. Each open log view holds one watch connection.
