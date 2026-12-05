@@ -11,6 +11,8 @@ interface Props {
   compact: boolean
   selected: { ns: string; name: string } | null
   onSelect: (p: PodSummary) => void
+  search: string
+  onSearch: (q: string) => void
 }
 
 interface AppGroup {
@@ -35,7 +37,7 @@ interface NsGroup {
 const SEVERITY: Record<Health, number> = { bad: 3, warn: 2, ok: 1, idle: 0 }
 const COLLAPSED_KEY = 'redskull.collapsed'
 
-export default function PodList({ pods, loading, error, compact, selected, onSelect }: Props) {
+export default function PodList({ pods, loading, error, compact, selected, onSelect, search, onSearch }: Props) {
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'name', dir: 1 })
   const [collapsed, setCollapsed] = useState<Set<string>>(() => {
     try {
@@ -84,20 +86,30 @@ export default function PodList({ pods, loading, error, compact, selected, onSel
   return (
     <section className="pod-list card">
       <div className="list-head">
-        <span className="muted small">
-          Grouped by <b>namespace</b> › <b>application</b> · {groups.length} namespace{groups.length === 1 ? '' : 's'},{' '}
-          {groups.reduce((n, g) => n + g.apps.length, 0)} apps
-        </span>
+        <div className="search-box">
+          <span className="search-icon">⌕</span>
+          <input
+            placeholder={compact ? 'Filter pods…' : 'Filter by pod, namespace, status, node or image…'}
+            value={search}
+            onChange={(e) => onSearch(e.target.value)}
+          />
+          {search && (
+            <button className="icon" onClick={() => onSearch('')} title="Clear filter">
+              ✕
+            </button>
+          )}
+        </div>
+        {!compact && (
+          <span className="muted small">
+            {groups.length} namespace{groups.length === 1 ? '' : 's'} · {groups.reduce((n, g) => n + g.apps.length, 0)} apps · {pods.length} pods
+          </span>
+        )}
         <span className="spacer" />
-        <button className="tiny" onClick={() => setCollapsed(new Set())}>
-          Expand all
-        </button>
-        <button className="tiny" onClick={() => setCollapsed(new Set(groups.map((g) => `ns:${g.ns}`)))}>
-          Collapse namespaces
-        </button>
-        <button className="tiny" onClick={() => setCollapsed(new Set(allKeys.filter((k) => k.startsWith('app:'))))}>
-          Collapse apps
-        </button>
+        <div className="segmented small-seg" title="Expand or collapse groups">
+          <button onClick={() => setCollapsed(new Set())}>Expand</button>
+          <button onClick={() => setCollapsed(new Set(allKeys.filter((k) => k.startsWith('app:'))))}>Apps</button>
+          <button onClick={() => setCollapsed(new Set(groups.map((g) => `ns:${g.ns}`)))}>Namespaces</button>
+        </div>
       </div>
       {error && <div className="banner bad">Failed to load pods: {error}</div>}
       <div className="table-wrap">
@@ -137,7 +149,7 @@ export default function PodList({ pods, loading, error, compact, selected, onSel
                 <Fragment key={nsKey}>
                   <tr className="group-ns" onClick={() => toggle(nsKey)}>
                     <td colSpan={cols}>
-                      <span className="caret">{nsOpen ? '▾' : '▸'}</span>
+                      <span className={`caret ${nsOpen ? 'open' : ''}`} />
                       <span className="ns-name">{g.ns}</span>
                       <span className="muted small">
                         {g.apps.length} app{g.apps.length === 1 ? '' : 's'} · {g.pods} pod{g.pods === 1 ? '' : 's'}
@@ -147,10 +159,15 @@ export default function PodList({ pods, loading, error, compact, selected, onSel
                           .filter((h) => g.counts[h])
                           .map((h) => (
                             <span key={h} className={`hc ${h}`} title={LABEL[h]}>
-                              <span className={`dot small ${h}`} /> {g.counts[h]}
+                              <span className={`dot small ${h}`} />
+                              {g.counts[h]}
                             </span>
                           ))}
-                        {g.restarts > 0 && <span className="warn-text small">↻ {g.restarts}</span>}
+                        {g.restarts > 0 && (
+                          <span className="hc restarts" title="restarts">
+                            ↻ {g.restarts}
+                          </span>
+                        )}
                       </span>
                     </td>
                   </tr>
@@ -164,17 +181,17 @@ export default function PodList({ pods, loading, error, compact, selected, onSel
                               <span className={`dot ${a.health}`} />
                             </td>
                             <td colSpan={cols - 1}>
-                              <span className="caret">{appOpen ? '▾' : '▸'}</span>
+                              <span className={`caret ${appOpen ? 'open' : ''}`} />
                               <span className="app-name">{a.app}</span>
                               {a.workloads.map((w) => (
                                 <span key={w} className="tag">
                                   {w}
                                 </span>
                               ))}
-                              <span className="muted small">
+                              <span className="muted small app-meta">
                                 {a.pods.length} pod{a.pods.length === 1 ? '' : 's'} · {a.ready}/{a.total} containers ready
                               </span>
-                              {a.restarts > 0 && <span className="warn-text small"> · ↻ {a.restarts}</span>}
+                              {a.restarts > 0 && <span className="hc restarts">↻ {a.restarts}</span>}
                             </td>
                           </tr>
                           {appOpen &&
@@ -206,15 +223,16 @@ function PodRow({ p, compact, selected, onSelect }: { p: PodSummary; compact: bo
   const h = podHealth(p)
   return (
     <tr className={`pod-row ${selected ? 'selected' : ''}`} onClick={() => onSelect(p)}>
-      <td>
-        <span className={`dot small ${h}`} />
-      </td>
+      <td />
       <td className="mono name">{p.name}</td>
       <td className="mono">
         {p.readyContainers}/{p.totalContainers}
       </td>
       <td>
-        <span className={`badge ${h}`}>{p.status}</span>
+        <span className={`badge ${h}`}>
+          <span className={`dot small ${h}`} />
+          {p.status}
+        </span>
       </td>
       <td className={`mono ${p.restarts ? 'warn-text' : ''}`}>{p.restarts}</td>
       {!compact && (

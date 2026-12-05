@@ -7,16 +7,16 @@ Three ways to run Red Skull. All serve the UI and API on one port (`8090` in the
 Requires Java 25+.
 
 ```bash
-make build                                     # → backend/target/red-skull-1.0.1.jar (UI bundled inside)
+make build                                     # → backend/target/red-skull-1.1.0.jar (UI bundled inside)
 REDSKULL_ADMIN_PASSWORD='…' REDSKULL_VIEWER_PASSWORD='…' \
-  java -jar backend/target/red-skull-1.0.1.jar
+  java -jar backend/target/red-skull-1.1.0.jar
 ```
 
 Or download the release jar instead of building it:
 
 ```bash
-gh release download v1.0.1 -R Himanshu-Koshti-lab/red-skull -p 'red-skull-1.0.1.jar*'
-sha256sum -c red-skull-1.0.1.jar.sha256
+gh release download v1.1.0 -R Himanshu-Koshti-lab/red-skull -p 'red-skull-1.1.0.jar*'
+sha256sum -c red-skull-1.1.0.jar.sha256
 ```
 
 It uses `~/.kube/config` (current context).

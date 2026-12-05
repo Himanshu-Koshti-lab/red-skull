@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { api, podHealth, type ClusterInfo } from '../api'
+import { age, api, podHealth, type ClusterInfo } from '../api'
 import { readQuery, usePoll, writeQuery } from '../hooks'
 import Overview from './Overview'
 import LogViewer from './LogViewer'
@@ -55,12 +55,38 @@ export default function PodPanel({ namespace, name, cluster, onClose }: Props) {
     <section className="panel card">
       <div className="panel-head">
         <div className="panel-title">
-          {s && <span className={`dot ${podHealth(s)}`} />}
-          <span className="mono">{name}</span>
-          <span className="muted">in {namespace}</span>
-          {s && <span className={`badge ${podHealth(s)}`}>{s.status}</span>}
+          <div className="panel-name">
+            {s && <span className={`dot ${podHealth(s)}`} />}
+            <span className="mono">{name}</span>
+            {s && (
+              <span className={`badge ${podHealth(s)}`}>
+                <span className={`dot small ${podHealth(s)}`} />
+                {s.status}
+              </span>
+            )}
+          </div>
+          <div className="panel-sub">
+            <span>
+              <b>ns</b> {namespace}
+            </span>
+            {s?.app && (
+              <span>
+                <b>app</b> {s.app}
+              </span>
+            )}
+            {s?.node && (
+              <span>
+                <b>node</b> {s.node}
+              </span>
+            )}
+            {s && (
+              <span>
+                <b>age</b> {age(s.createdAt)}
+              </span>
+            )}
+          </div>
         </div>
-        <button className="icon" onClick={onClose} title="Close (Esc)">
+        <button className="icon close" onClick={onClose} title="Close (Esc)">
           ✕
         </button>
       </div>

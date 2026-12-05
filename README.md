@@ -130,7 +130,7 @@ Red Skull uses your current kubeconfig context (`kind-learn` after step 4).
 ## 6. Check it's working
 
 - **Login page**: Red Skull logo and the sign-in form (plus dev accounts in Option B).
-- **Landing page**: your login details, then `kube-system`, `local-path-storage` (and `red-skull` with Option A) grouped by namespace › application.
+- **Landing page**: a sidebar with your namespaces and session, then `kube-system`, `local-path-storage` (and `red-skull` with Option A) grouped by namespace › application.
 - Click a pod, then **Logs**: lines stream live. Then **Env**: variables with their source.
 
 | Login | Landing page |
