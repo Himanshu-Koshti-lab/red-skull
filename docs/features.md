@@ -33,7 +33,9 @@ The **sidebar** on the left holds the navigation and your session:
 
 The **header** shows `context / namespace`, the Kubernetes version and node count, the *Live* / *Paused* toggle,
 *Refresh* and the **theme** button (*Auto* → *Light* → *Dark*; *Auto* follows your OS, and the choice is remembered
-in this browser). The same button is on the sign-in page. The **stat cards** show pods, containers, healthy, pending, failing and total restarts for the selected
+in this browser). The same button is on the sign-in page.
+
+![Landing page in the light theme](screenshots/17-theme-light-dashboard.png) The **stat cards** show pods, containers, healthy, pending, failing and total restarts for the selected
 namespace. Non-zero healthy, pending, failing and restart cards get a coloured top edge.
 
 ### Change password
