@@ -8,6 +8,8 @@
 - With the **dev profile**, the page lists both accounts. **Tap one to sign in.** This is never shown in production mode.
 - Wrong passwords show *Invalid username or password*. 5 in a row lock the account for 15 min (*The account is locked…*),
   and too many attempts from one address are refused for a while. Expired sessions return here with a notice.
+![Locked account](screenshots/15-login-locked.png)
+
 - Users and their bcrypt hashes live in PostgreSQL (from PGaas); see [security.md](security.md).
 
 ## Landing page: sidebar + applications
@@ -35,11 +37,15 @@ namespace. Non-zero healthy, pending, failing and restart cards get a coloured t
 
 ### Change password
 
+![Change password](screenshots/14-change-password.png)
+
 Sidebar → **Change password**: current password, new password twice. Both are sent RSA-encrypted, never in plain
 text, and the new one is stored as a bcrypt hash. At least 12 characters, not containing your username, different
 from the current one. A wrong current password counts towards the lockout.
 
 ### Sign-in details (temporary)
+
+![Sign-in details panel](screenshots/13-signin-details.png)
 
 While the database-backed login is new, the landing page shows a **Sign-in details** panel (tagged `dev`): this
 and the previous sign-in, failed attempts since, when the password was set, the lockout and rate-limit rules, and
