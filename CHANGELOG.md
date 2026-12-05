@@ -4,6 +4,10 @@ All notable changes to Red Skull. Versions follow [Semantic Versioning](https://
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-05
+
+Light theme and JetBrains Mono: the console now looks like PGaas.
+
 ### Added
 - **Light theme with a Dark / Light switch**, the same as PGaas's: in the sidebar (above *Change password* /
   *Sign out*) and at the top right of the sign-in page. The light theme uses soft grey surfaces, never pure white.
@@ -81,6 +85,8 @@ First release.
 - Dev-profile quick login.
 - Dockerfile, in-cluster manifest with RBAC, Makefile.
 
+[Unreleased]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.0.0...v1.0.1
