@@ -54,4 +54,5 @@ http://localhost:5173. See [development.md](docs/development.md).
 | [Troubleshooting](docs/troubleshooting.md) | Common problems and fixes |
 | [Roadmap](docs/roadmap.md) | What's next |
 
-All pages: **[docs/](docs/README.md)** · Changes: [CHANGELOG.md](CHANGELOG.md)
+All pages: **[docs/](docs/README.md)** · Changes: [CHANGELOG.md](CHANGELOG.md) ·
+Running it with the other platforms: [platform-docs](https://github.com/Himanshu-Koshti-lab/platform-docs) ([how apps use the platforms, with charts](https://github.com/Himanshu-Koshti-lab/platform-docs/blob/main/docs/app-integration-flow.md))
