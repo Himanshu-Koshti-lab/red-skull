@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { auth, type DevAccount } from '../api'
+import ThemeToggle from './ThemeToggle'
 
 export default function LoginPage({ notice, onSignedIn }: { notice: string | null; onSignedIn: () => void }) {
   const [username, setUsername] = useState('')
@@ -51,6 +52,7 @@ export default function LoginPage({ notice, onSignedIn }: { notice: string | nul
 
   return (
     <div className="login-screen">
+      <ThemeToggle className="login-theme" />
       <form className="login-card card" onSubmit={submit}>
         <div className="login-brand">
           <img src="/favicon.svg" alt="" width={40} height={40} />
