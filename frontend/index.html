@@ -6,12 +6,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Red Skull</title>
     <script>
-      // Apply the saved theme before first paint; src/theme.ts takes over once React loads.
+      // Theme before the first paint (no flash): the saved choice, else the system setting.
       try {
         var p = localStorage.getItem('red-skull.theme')
         if (p !== 'light' && p !== 'dark') p = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'
         document.documentElement.dataset.theme = p
-      } catch (e) {}
+      } catch (e) { document.documentElement.dataset.theme = 'dark' }
     </script>
   </head>
   <body>
