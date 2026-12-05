@@ -1,5 +1,8 @@
 # Configuration
 
+Every setting Red Skull reads, plus users, profiles and the Kubernetes connection. This is the **only** list of
+settings; the other pages link here.
+
 Red Skull is configured with Spring Boot properties. Every property can also be set as an environment variable:
 upper-case it and replace `.` and `-` with `_` (`redskull.allow-exec` → `REDSKULL_ALLOW_EXEC`). It can also be
 passed as an argument (`--redskull.allow-exec=false`).
@@ -53,7 +56,7 @@ redskull.security.users[2].roles=VIEWER
 ```
 
 Generate a bcrypt hash with `htpasswd -bnBC 12 "" 'the-password' | tr -d ':\n'` (from `apache2-utils` / `apache`),
-then prefix it with `{bcrypt}`. A user management screen is planned (see [TODO](TODO.md)).
+then prefix it with `{bcrypt}`. A user management screen is planned ([roadmap](roadmap.md)).
 
 > A list defined in a profile **replaces** the whole list from `application.properties`. If you override users in
 > another profile, declare all of them (see `application-dev.properties`).

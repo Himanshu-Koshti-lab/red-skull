@@ -1,6 +1,6 @@
-# TODO / Roadmap
+# Roadmap
 
-Red Skull 1.0 is a **read-mostly** console: you can look at everything, but you can't change anything.
+Red Skull is a **read-mostly** console: you can look at everything, but you can't change anything.
 The next releases make it a real **manager**: deployments, env, config and the cluster around them.
 
 Legend: 🔴 next up · 🟡 planned · ⚪ later. Every write action must be ADMIN-only, ask for confirmation, and be written to the audit log.
@@ -76,7 +76,6 @@ Legend: 🔴 next up · 🟡 planned · ⚪ later. Every write action must be AD
 ## 7. Security & identity 🟡
 
 - [ ] **SSO / OIDC** (Keycloak, Google, GitHub, Entra ID) with group → role mapping
-- [ ] **Users in a database** with self-service password change, lockout after N failed attempts, and **login rate limiting**
 - [ ] Optionally act with the **user's own Kubernetes identity** (impersonation) instead of Red Skull's service account
 - [ ] **TLS** built in (or an Ingress example with cert-manager)
 - [ ] Security headers (CSP, HSTS) and a dependency-scanning job in CI
@@ -91,13 +90,21 @@ Legend: 🔴 next up · 🟡 planned · ⚪ later. Every write action must be AD
 
 ## 9. UX ⚪
 
-- [ ] Light theme / theme toggle
 - [ ] Keyboard shortcuts (`/` search, `j/k` move, `l` logs, `e` env, `Esc` close)
 - [ ] Favorites / pinned namespaces and apps; saved filters
 - [ ] Resizable split between the list and the detail panel; full-screen logs
 - [ ] Mobile-friendly read-only layout
 
 ---
+
+### Done in 1.3.0 ✅
+
+- [x] Light theme with a Dark / Light switch, and JetBrains Mono
+
+### Done in 1.2.0 ✅
+
+- [x] Users in PostgreSQL (from PGaas) with bcrypt, self-service password change, lockout and login rate limiting
+- [x] Sign-in history that survives restarts
 
 ### Done in 1.0.0 ✅
 

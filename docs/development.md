@@ -1,8 +1,10 @@
 # Development
 
+How the code is laid out, how to run the dev servers, and how to cut a release.
+
 ## Prerequisites
 
-Java 25+, Node 22+, make, and a cluster in your kubeconfig with Red Skull deployed once (see the [setup guide](../README.md)):
+Java 25+, Node 22+, make, and a cluster in your kubeconfig with Red Skull deployed once ([getting started](getting-started.md)):
 the local backend uses the same PGaas database, through `scripts/pgaas-db.sh` (kind Secret `red-skull-db` + a port-forward to `localhost:15432`).
 
 ## Dev loop
@@ -28,6 +30,7 @@ To work on the UI against the in-cluster Red Skull instead of a local backend, p
 | `make run` | `build`, then run the jar with the dev profile |
 | `make image` | `docker build -t red-skull:dev .` |
 | `make pgaas-token` | Store the PGaas app token (asked for, not echoed) in Secret `red-skull-pgaas-token` |
+| `make check-token` | Fail with a hint when that Secret is missing (`make deploy` runs it first) |
 | `make kind-load` / `make deploy` | Load the image into kind; apply the app + pgaas-agent, wait for the database, roll out |
 | `make undeploy` | Delete the in-cluster install |
 | `make clean` | Remove build output |
@@ -43,24 +46,30 @@ backend/                         Spring Boot 4, Java 25, package dev.redskull
   service/PodService             pods, detail, events, kubectl-style status, app/workload detection
   service/LogService             snapshot + streaming logs (virtual thread per stream, batched SSE)
   service/EnvService             spec env resolution, runtime env via exec, secret masking
-  security/SecurityConfig        filter chain, form login, logout, users, 401 entry point
+  security/SecurityConfig        filter chain, form login, logout, 401 entry point
   security/EncryptedLoginFilter  decrypts `credential`, checks the nonce, rejects plain passwords
   security/LoginEncryption       RSA key pair, nonces, RSA-OAEP decryption
-  security/AuthController        /api/auth/csrf, challenge, me, dev-accounts
-  security/LoginAuditService     in-memory login history
+  security/AuthController        /api/auth/csrf, challenge, me, history, password, dev-accounts
+  security/UserStore, DbUserDetailsService, UserSeeder   users in PostgreSQL, seeded from configuration
+  security/LoginAuditService     sign-in events in PostgreSQL (rs_login_event)
+  security/LoginRateLimiter, PasswordPolicy               rate limit per address, password rules
   security/DevAccounts           dev quick-login accounts
   config/KubernetesConfig        fabric8 KubernetesClient bean
   resources/application*.properties
+  resources/db/migration         Flyway: rs_user, rs_login_event
 frontend/                        React 19 + TypeScript + Vite
   src/App.tsx                    auth gate (login page ↔ dashboard, session expiry)
   src/api.ts                     typed API client, encrypted login, 401 handling
   src/hooks.ts                   polling hook (drops stale responses), query-string state
+  src/theme.tsx                  Dark / Light switch (same as PGaas)
   src/components/                LoginPage, Dashboard, Sidebar (namespaces + session), ChangePasswordDialog,
                                  LoginDetails (temporary dev panel), PodList (grouping), PodPanel,
                                  Overview, LogViewer, EnvViewer, Events
 deploy/
   red-skull.yaml                 in-cluster install + RBAC
+  30-pgaas-agent.yaml            pgaas-agent: gets the database from PGaas, writes Secret red-skull-db
   kind-cluster.yaml              1 control plane + 2 workers
+scripts/pgaas-db.sh              local runs: reads red-skull-db, port-forwards PGaas's PostgreSQL
 docs/                            this documentation + screenshots
 ```
 
@@ -82,10 +91,13 @@ cd frontend && npm run lint && npm run build     # oxlint + tsc + vite
 cd backend && ./mvnw -q -DskipTests package       # compile + package
 ```
 
-There are no automated tests yet. They're the first item in [TODO.md](TODO.md).
+There are no automated tests yet. They're the first item on the [roadmap](roadmap.md).
 
 ## Releasing
 
-1. Bump `<version>` in `backend/pom.xml` and `version` in `frontend/package.json`.
-2. Merge to `main`, then `git tag -a vX.Y.Z -m "Red Skull X.Y.Z" && git push origin vX.Y.Z`.
-3. `make build`, then `gh release create vX.Y.Z backend/target/red-skull-X.Y.Z.jar --title "Red Skull X.Y.Z" --notes-file …`.
+1. **Feature PR** with a `CHANGELOG.md` entry under *Unreleased*. If the UI changed, retake the matching screenshots.
+2. **Version-bump PR** (`release/x.y.z`): `backend/pom.xml`, `frontend/package.json` and its lock file, the jar names in
+   `docs/configuration.md` and `docs/deployment.md`, and the CHANGELOG section with its compare link.
+3. After the merge: `git tag -a vX.Y.Z -m "vX.Y.Z: <summary>"`, then push the tag.
+4. `make build`, `sha256sum` the jar, then `gh release create vX.Y.Z red-skull-X.Y.Z.jar red-skull-X.Y.Z.jar.sha256 --title "Red Skull X.Y.Z"`.
+5. `make deploy`.
