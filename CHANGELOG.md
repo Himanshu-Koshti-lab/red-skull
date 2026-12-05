@@ -5,9 +5,12 @@ All notable changes to Red Skull. Versions follow [Semantic Versioning](https://
 ## [Unreleased]
 
 ### Added
-- **Light theme.** A theme button in the header (and on the sign-in page) cycles *Auto* → *Light* → *Dark*.
-  *Auto* follows the OS setting (`prefers-color-scheme`) and switches live when it changes. The choice is kept
-  in the browser (`localStorage`, key `red-skull.theme`), applied before first paint, and synced across tabs.
+- **Light theme with a Dark / Light switch**, the same as PGaas's: in the sidebar (above *Change password* /
+  *Sign out*) and at the top right of the sign-in page. The light theme uses soft grey surfaces, never pure white.
+  Colours fade over 0.25 s when switching. The choice is kept in the browser (`localStorage`, key
+  `red-skull.theme`); until you pick one, Red Skull follows the OS setting. Applied before first paint, so no flash.
+- **JetBrains Mono everywhere.** The whole UI uses JetBrains Mono, bundled with the app
+  (`@fontsource-variable/jetbrains-mono`), so it looks the same on machines without the font installed.
 
 ### Changed
 - All colours in `index.css` are design tokens now, so each theme is one block of variables.

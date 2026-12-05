@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { age, type Health, type Me, type NamespaceInfo } from '../api'
 import { browser, displayIp } from '../format'
 import ChangePasswordDialog from './ChangePasswordDialog'
+import { ThemeSwitch } from '../theme'
 
 export interface NsStat {
   pods: number
@@ -137,6 +138,7 @@ function Session({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
         <dt>Idle limit</dt>
         <dd>{Math.round(me.sessionTimeoutSeconds / 60)} min</dd>
       </dl>
+      <ThemeSwitch />
       <div className="sb-actions">
         <button onClick={() => setChanging(true)}>Change password</button>
         <button className="sb-signout" onClick={onSignOut}>

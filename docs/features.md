@@ -32,8 +32,8 @@ The **sidebar** on the left holds the navigation and your session:
 | ⚠ failed attempts | Wrong-password attempts on *your* account since your previous login |
 
 The **header** shows `context / namespace`, the Kubernetes version and node count, the *Live* / *Paused* toggle,
-*Refresh* and the **theme** button (*Auto* → *Light* → *Dark*; *Auto* follows your OS, and the choice is remembered
-in this browser). The same button is on the sign-in page.
+and *Refresh*. The **Dark / Light** switch is in the sidebar, above *Change password* and *Sign out*, and at the top
+right of the sign-in page. Until you pick a theme, Red Skull follows your OS; your choice is remembered in this browser.
 
 ![Landing page in the light theme](screenshots/17-theme-light-dashboard.png) The **stat cards** show pods, containers, healthy, pending, failing and total restarts for the selected
 namespace. Non-zero healthy, pending, failing and restart cards get a coloured top edge.
