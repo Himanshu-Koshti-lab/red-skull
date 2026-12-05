@@ -8,8 +8,12 @@
 | Port **8090 already in use** | Start with another port: `PORT=8095 java -jar …`, or stop the other process (`ss -ltnp 'sport = :8090'`) |
 | Login says **Secure sign-in needs HTTPS (or localhost)** | You opened Red Skull over plain HTTP on a non-localhost address. Use HTTPS, `kubectl port-forward`, or an SSH tunnel |
 | Login says **Login challenge … expired** | The challenge is only valid for 60s and only once. Sign in again |
-| Generated passwords change every restart | Set `REDSKULL_ADMIN_PASSWORD` / `REDSKULL_VIEWER_PASSWORD` or the `red-skull-auth` Secret |
-| Don't know the in-cluster passwords | `kubectl -n red-skull get secret red-skull-auth -o jsonpath='{.data.admin-password}' \| base64 -d` |
+| Don't know the in-cluster passwords | The seed: `kubectl -n red-skull get secret red-skull-auth -o jsonpath='{.data.admin-password}' \| base64 -d`. If the user changed it since, reset it ([configuration.md](configuration.md#forgot-the-admin-password)) |
+| Login says **The account is locked** | 5 wrong passwords in a row. Wait for the lock to end (15 min), or clear it: `UPDATE rs_user SET failed_attempts=0, locked_until=NULL WHERE username='…'` |
+| Login says **Too many attempts from this address** | The per-address rate limit (10 / 5 min). Wait for the time shown. Behind `kubectl port-forward` all clients share it |
+| Pod stuck in **CreateContainerConfigError** | The Secret `red-skull-db` doesn't exist yet: `kubectl -n red-skull logs deploy/red-skull-pgaas-agent`. `401/403` → token wrong or not issued (`make pgaas-token`); `403 not in registry` → `red-skull/dev` missing from PGaas `registry/databases.json` |
+| `make backend` says **no Secret red-skull-db** | Deploy once to kind (`make deploy`); local runs share that database |
+| Startup fails with **Connection refused** to PostgreSQL | Locally: the port-forward to PGaas died; rerun `make backend`. In-cluster: check `kubectl -n pgaas get pods` |
 | No dev accounts on the login page | Quick-login only works with the `dev` profile (`make run`, `make backend`, or `--spring.profiles.active=dev`) |
 | **Runtime env**: *Could not exec `env`* | The image has no `env` binary (distroless/scratch), or the container isn't running. Use *Declared* |
 | **Runtime env** greyed out | You're a VIEWER, the container isn't running, or `REDSKULL_ALLOW_EXEC=false` |

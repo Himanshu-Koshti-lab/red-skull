@@ -9,6 +9,7 @@ Requires Java 25+.
 ```bash
 make build                                     # → backend/target/red-skull-1.1.0.jar (UI bundled inside)
 REDSKULL_ADMIN_PASSWORD='…' REDSKULL_VIEWER_PASSWORD='…' \
+  SPRING_DATASOURCE_URL=jdbc:postgresql://…/red-skull-dev-host-request-db SPRING_DATASOURCE_USERNAME=… SPRING_DATASOURCE_PASSWORD=… \
   java -jar backend/target/red-skull-1.1.0.jar
 ```
 
@@ -42,16 +43,19 @@ The multi-stage `Dockerfile`:
 
 ## 3. Kubernetes (in-cluster)
 
+Red Skull needs its PostgreSQL database from [PGaas](https://github.com/Himanshu-Koshti-lab/PGaas): PGaas running in
+the cluster, `red-skull/dev` in its registry, and an app token from a PGaas admin (Registry → red-skull/dev → issue token).
+
 ```bash
-kubectl create namespace red-skull
+make pgaas-token                                 # once: stores the token in Secret red-skull-pgaas-token
 kubectl -n red-skull create secret generic red-skull-auth \
-  --from-literal=admin-password='…' --from-literal=viewer-password='…'
-make deploy KIND_CLUSTER=learn                  # build image, kind load, apply, restart, wait
+  --from-literal=admin-password='…' --from-literal=viewer-password='…'   # seed passwords, first start only
+make deploy KIND_CLUSTER=learn                  # build image, kind load, apply, wait for the database and rollout
 kubectl -n red-skull port-forward svc/red-skull 8091:80   # → http://localhost:8091
 ```
 
-`make deploy` runs: `docker build` → `kind load docker-image` → `kubectl apply -f deploy/red-skull.yaml` →
-`rollout restart` → `rollout status`. On a cluster that isn't kind, push the image to a registry and set
+`make deploy` runs: `docker build` → `kind load docker-image` → `kubectl apply -f deploy/red-skull.yaml -f deploy/30-pgaas-agent.yaml` →
+`rollout restart` → waits for the agent, then for Red Skull. On a cluster that isn't kind, push the image to a registry and set
 `image:` in the manifest instead of using `kind load`.
 
 `deploy/red-skull.yaml` contains:
@@ -61,13 +65,16 @@ kubectl -n red-skull port-forward svc/red-skull 8091:80   # → http://localhost
 | `Namespace red-skull` | |
 | `ServiceAccount red-skull` | Identity used for every Kubernetes call |
 | `ClusterRole` / `ClusterRoleBinding red-skull` | See RBAC below |
-| `Deployment red-skull` | 1 replica; liveness/readiness probes on `/actuator/health/*`; non-root, read-only root FS, no privilege escalation; requests 50m CPU / 192Mi, limit 512Mi |
+| `Deployment red-skull` | 1 replica; reads the Secret `red-skull-db` with `envFrom` (waits until it exists); startup/readiness/liveness probes on `/actuator/health/*`; non-root, read-only root FS; requests 50m CPU / 192Mi, limit 512Mi |
 | `Service red-skull` | ClusterIP, port 80 → 8090 |
 
-Passwords come from the optional Secret `red-skull-auth` (`admin-password`, `viewer-password`). Without it, random
-passwords appear in the logs: `kubectl -n red-skull logs deploy/red-skull | grep Generated`.
+`deploy/30-pgaas-agent.yaml` runs **pgaas-agent** (`pgaas-agent:0.11.0`) with its own ServiceAccount, a Role that may
+only create Secrets and read/patch `red-skull-db`, and a Service PGaas delivers the credentials to.
 
-Remove it with `make undeploy`.
+Seed passwords come from the optional Secret `red-skull-auth` (`admin-password`, `viewer-password`) and are used only
+when a user is created. Without it, random passwords are logged once: `kubectl -n red-skull logs deploy/red-skull | grep "generated password"`.
+
+Remove it with `make undeploy`. The database stays in PGaas, so users and history survive a redeploy.
 
 ### RBAC
 

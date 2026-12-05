@@ -6,7 +6,9 @@
 
 - Username/password sign-in. The password is encrypted in the browser before it's sent (see [security.md](security.md)).
 - With the **dev profile**, the page lists both accounts. **Tap one to sign in.** This is never shown in production mode.
-- Wrong passwords show *Invalid username or password*. Expired sessions return here with a notice.
+- Wrong passwords show *Invalid username or password*. 5 in a row lock the account for 15 min (*The account is locked…*),
+  and too many attempts from one address are refused for a while. Expired sessions return here with a notice.
+- Users and their bcrypt hashes live in PostgreSQL (from PGaas); see [security.md](security.md).
 
 ## Landing page: sidebar + applications
 
@@ -30,6 +32,19 @@ The **sidebar** on the left holds the navigation and your session:
 The **header** shows `context / namespace`, the Kubernetes version and node count, the *Live* / *Paused* toggle and
 *Refresh*. The **stat cards** show pods, containers, healthy, pending, failing and total restarts for the selected
 namespace. Non-zero healthy, pending, failing and restart cards get a coloured top edge.
+
+### Change password
+
+Sidebar → **Change password**: current password, new password twice. Both are sent RSA-encrypted, never in plain
+text, and the new one is stored as a bcrypt hash. At least 12 characters, not containing your username, different
+from the current one. A wrong current password counts towards the lockout.
+
+### Sign-in details (temporary)
+
+While the database-backed login is new, the landing page shows a **Sign-in details** panel (tagged `dev`): this
+and the previous sign-in, failed attempts since, when the password was set, the lockout and rate-limit rules, and
+your last 10 events (signed in, wrong password, locked out, password changed…). It will be removed later; the
+sidebar keeps the short version.
 
 ### Namespace › application grouping
 

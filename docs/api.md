@@ -9,12 +9,15 @@ cookie. Without one it returns `401` and nothing else.
 |---|---|---|---|
 | GET | `/api/auth/csrf` | public | `{headerName, token}`. Send the token in that header on POSTs |
 | GET | `/api/auth/challenge` | public | `{publicKey, nonce, algorithm: "RSA-OAEP-256", expiresInSeconds: 60}` (base64 SPKI key) |
-| POST | `/api/auth/login` | public | Form: `username`, `credential` = base64(RSA-OAEP(`nonce\npassword`)). `204` + cookie, or `401 {error, message}` |
+| POST | `/api/auth/login` | public | Form: `username`, `credential` = base64(RSA-OAEP(`nonce\npassword`)). `204` + cookie, `401 {error, message}`, or `429` + `Retry-After` when rate-limited |
 | GET | `/api/auth/dev-accounts` | public, dev only | `[{username, roles, password}]`; `404` unless quick-login is on |
 | POST | `/api/auth/logout` | user | `204` |
-| GET | `/api/auth/me` | user | `{username, roles, admin, loginAt, ip, userAgent, previousLoginAt, previousLoginIp, failedAttemptsSincePrevious, lastFailedAt, sessionTimeoutSeconds, sessionLastAccessed}` |
+| GET | `/api/auth/me` | user | `{username, roles, admin, loginAt, ip, userAgent, previousLoginAt, previousLoginIp, failedAttemptsSincePrevious, lastFailedAt, sessionTimeoutSeconds, sessionLastAccessed, passwordChangedAt, policy: {maxFailedAttempts, lockMinutes, minPasswordLength, rateLimitAttempts, rateLimitWindowSeconds}}` |
+| GET | `/api/auth/history?limit=15` | user | Your own sign-in events, newest first: `[{at, outcome, ip, userAgent}]`. Outcomes: `SUCCESS`, `BAD_PASSWORD`, `UNKNOWN_USER`, `LOCKED_OUT`, `LOCKED`, `RATE_LIMITED`, `PASSWORD_CHANGED`, `PASSWORD_CHANGE_FAILED` |
+| POST | `/api/auth/password` | user | Form: `current`, `next`, each base64(RSA-OAEP(`nonce\npassword`)) with the **same** nonce from one `/challenge`. `204`; `400 {error, message}`; `401 locked` (session ended); `429` |
 
-Login error codes: `bad_credentials`, `plaintext_password`, `challenge_expired`, `bad_credential`, `replayed`.
+Login error codes: `bad_credentials`, `locked`, `rate_limited`, `plaintext_password`, `challenge_expired`, `bad_credential`, `replayed`.
+Password-change error codes: `wrong_password`, `weak_password`, `locked`, `rate_limited`, `plaintext_password`, `challenge_expired`, `bad_credential`, `replayed`.
 
 ## Cluster and pods
 

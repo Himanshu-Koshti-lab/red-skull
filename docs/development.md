@@ -2,16 +2,18 @@
 
 ## Prerequisites
 
-Java 25+, Node 22+, make, and a cluster in your kubeconfig (see the [setup guide](../README.md)).
+Java 25+, Node 22+, make, and a cluster in your kubeconfig with Red Skull deployed once (see the [setup guide](../README.md)):
+the local backend uses the same PGaas database, through `scripts/pgaas-db.sh` (kind Secret `red-skull-db` + a port-forward to `localhost:15432`).
 
 ## Dev loop
 
 ```bash
-make backend      # terminal 1: Spring Boot on :8090, dev profile (quick-login on)
+make backend      # terminal 1: Spring Boot on :8090, dev profile (quick-login on), PGaas database
 make frontend     # terminal 2: Vite on :5173 with hot reload, proxies /api → :8090
 ```
 
-Open http://localhost:5173 and tap `admin` or `viewer`.
+Open http://localhost:5173 and sign in. Quick-login lists a seed account only while its dev password (`admin@dev`,
+`viewer@dev`) still matches the database; accounts created in the cluster use the passwords chosen there.
 
 To work on the UI against the in-cluster Red Skull instead of a local backend, point the proxy at the port-forward:
 `cd frontend && API_TARGET=http://localhost:8091 npm run dev`.
@@ -25,7 +27,8 @@ To work on the UI against the in-cluster Red Skull instead of a local backend, p
 | `make build` | `npm ci && npm run build`, then `mvnw package` → `backend/target/red-skull-<version>.jar` with the UI inside |
 | `make run` | `build`, then run the jar with the dev profile |
 | `make image` | `docker build -t red-skull:dev .` |
-| `make kind-load` / `make deploy` | Load the image into kind; apply the manifest and roll out |
+| `make pgaas-token` | Store the PGaas app token (asked for, not echoed) in Secret `red-skull-pgaas-token` |
+| `make kind-load` / `make deploy` | Load the image into kind; apply the app + pgaas-agent, wait for the database, roll out |
 | `make undeploy` | Delete the in-cluster install |
 | `make clean` | Remove build output |
 
@@ -52,7 +55,8 @@ frontend/                        React 19 + TypeScript + Vite
   src/App.tsx                    auth gate (login page ↔ dashboard, session expiry)
   src/api.ts                     typed API client, encrypted login, 401 handling
   src/hooks.ts                   polling hook (drops stale responses), query-string state
-  src/components/                LoginPage, Dashboard, Sidebar (namespaces + session), PodList (grouping), PodPanel,
+  src/components/                LoginPage, Dashboard, Sidebar (namespaces + session), ChangePasswordDialog,
+                                 LoginDetails (temporary dev panel), PodList (grouping), PodPanel,
                                  Overview, LogViewer, EnvViewer, Events
 deploy/
   red-skull.yaml                 in-cluster install + RBAC
