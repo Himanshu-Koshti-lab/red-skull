@@ -54,6 +54,7 @@ spec:
       labels: { app: red-skull }
     spec:
       serviceAccountName: red-skull
+      enableServiceLinks: false
       containers:
         - name: red-skull
           image: red-skull:dev
@@ -61,25 +62,32 @@ spec:
           ports:
             - name: http
               containerPort: 8090
+          # SPRING_DATASOURCE_URL, _USERNAME and _PASSWORD (and DATABASE_URL, PG*), written by pgaas-agent
+          # (deploy/30-pgaas-agent.yaml). The pod waits in CreateContainerConfigError until the Secret exists.
+          envFrom:
+            - secretRef: { name: red-skull-db }
           env:
             - name: REDSKULL_ALLOW_SECRET_REVEAL
               value: "true"
             - name: REDSKULL_ALLOW_EXEC
               value: "true"
-            # Login passwords. Create them with:
+            # SEED passwords, used only when the user does not exist in the database yet (first start).
+            # After that users change their password in the UI and these are ignored. Create them with:
             #   kubectl -n red-skull create secret generic red-skull-auth \
             #     --from-literal=admin-password='...' --from-literal=viewer-password='...'
-            # Without the Secret, random passwords are generated and printed in the pod log.
+            # Without the Secret, random passwords are generated and printed in the pod log once.
             - name: REDSKULL_ADMIN_PASSWORD
               valueFrom: { secretKeyRef: { name: red-skull-auth, key: admin-password, optional: true } }
             - name: REDSKULL_VIEWER_PASSWORD
               valueFrom: { secretKeyRef: { name: red-skull-auth, key: viewer-password, optional: true } }
+          startupProbe:   # first start runs the Flyway migrations
+            httpGet: { path: /actuator/health/readiness, port: http }
+            periodSeconds: 5
+            failureThreshold: 36
           readinessProbe:
             httpGet: { path: /actuator/health/readiness, port: http }
-            initialDelaySeconds: 5
           livenessProbe:
             httpGet: { path: /actuator/health/liveness, port: http }
-            initialDelaySeconds: 20
           resources:
             requests: { cpu: 50m, memory: 192Mi }
             limits: { memory: 512Mi }

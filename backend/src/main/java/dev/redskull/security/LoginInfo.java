@@ -19,8 +19,10 @@ public record LoginInfo(Instant loginAt, String ip, String userAgent, Instant pr
 				prevIp = e.ip();
 				break;
 			}
-			failed++;
-			if (lastFailed == null) lastFailed = e.at();
+			if (e.outcome().failedSignIn()) {
+				failed++;
+				if (lastFailed == null) lastFailed = e.at();
+			}
 		}
 		return new LoginInfo(Instant.now(), ip, userAgent, prevAt, prevIp, failed, lastFailed);
 	}

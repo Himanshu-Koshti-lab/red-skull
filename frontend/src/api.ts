@@ -115,6 +115,31 @@ export interface Me {
   lastFailedAt: string | null
   sessionTimeoutSeconds: number
   sessionLastAccessed: string
+  passwordChangedAt: string | null
+  policy: {
+    maxFailedAttempts: number
+    lockMinutes: number
+    minPasswordLength: number
+    rateLimitAttempts: number
+    rateLimitWindowSeconds: number
+  }
+}
+
+export type LoginOutcome =
+  | 'SUCCESS'
+  | 'BAD_PASSWORD'
+  | 'UNKNOWN_USER'
+  | 'LOCKED_OUT'
+  | 'LOCKED'
+  | 'RATE_LIMITED'
+  | 'PASSWORD_CHANGED'
+  | 'PASSWORD_CHANGE_FAILED'
+
+export interface LoginHistoryEntry {
+  at: string
+  outcome: LoginOutcome
+  ip: string | null
+  userAgent: string | null
 }
 
 /** Fired on any 401 so the app can drop back to the login screen. */
@@ -154,11 +179,11 @@ async function post(path: string, body?: URLSearchParams): Promise<Response> {
 }
 
 /**
- * Encrypts `nonce + "\n" + password` with the server's RSA public key (RSA-OAEP, SHA-256), using a
- * fresh single-use nonce from /api/auth/challenge. The request then carries only ciphertext, which
- * only the server can decrypt and which can't be replayed.
+ * Fetches a fresh single-use nonce + the server's RSA public key from /api/auth/challenge and returns an
+ * encrypter for `nonce + "\n" + password` (RSA-OAEP, SHA-256). Requests then carry only ciphertext, which only
+ * the server can decrypt and which can't be replayed. Passwords never leave the browser in plain text.
  */
-async function encryptPassword(password: string): Promise<string> {
+async function challenge(): Promise<(password: string) => Promise<string>> {
   if (!window.crypto?.subtle) {
     throw new Error('Secure sign-in needs HTTPS (or localhost): the browser disables Web Crypto on plain HTTP.')
   }
@@ -172,11 +197,23 @@ async function encryptPassword(password: string): Promise<string> {
     false,
     ['encrypt'],
   )
-  const cipher = await crypto.subtle.encrypt({ name: 'RSA-OAEP' }, key, new TextEncoder().encode(`${nonce}\n${password}`))
-  // Base64 here only makes the *ciphertext* safe to put in a form field; it hides nothing by itself.
-  let bin = ''
-  for (const b of new Uint8Array(cipher)) bin += String.fromCharCode(b)
-  return btoa(bin)
+  return async (password: string) => {
+    const cipher = await crypto.subtle.encrypt({ name: 'RSA-OAEP' }, key, new TextEncoder().encode(`${nonce}\n${password}`))
+    // Base64 here only makes the *ciphertext* safe to put in a form field; it hides nothing by itself.
+    let bin = ''
+    for (const b of new Uint8Array(cipher)) bin += String.fromCharCode(b)
+    return btoa(bin)
+  }
+}
+
+/** Turns an auth error response into a readable message (rate limit, lockout, policy…). */
+async function authError(res: Response, fallback: string): Promise<Error> {
+  const body = await res.json().catch(() => null)
+  if (res.status === 429) {
+    const wait = res.headers.get('Retry-After')
+    return new Error(body?.message ?? `Too many attempts. Try again in ${wait ?? 'a few'} seconds.`)
+  }
+  return new Error(body?.message ?? `${fallback} (${res.status})`)
 }
 
 export interface DevAccount {
@@ -199,14 +236,24 @@ export const auth = {
     return res.json()
   },
   login: async (username: string, password: string) => {
-    const credential = await encryptPassword(password)
+    const encrypt = await challenge()
+    const credential = await encrypt(password)
     const res = await post('/api/auth/login', new URLSearchParams({ username, credential }))
-    if (res.status === 401) {
-      const body = await res.json().catch(() => null)
-      throw new Error(body?.error === 'bad_credentials' || !body?.message ? 'Invalid username or password' : body.message)
-    }
-    if (!res.ok) throw new Error(`Sign-in failed (${res.status})`)
+    if (!res.ok) throw await authError(res, 'Sign-in failed')
   },
+  /** Both passwords are encrypted with the same single-use nonce; the request holds only ciphertext. */
+  changePassword: async (current: string, next: string) => {
+    const encrypt = await challenge()
+    const body = new URLSearchParams({ current: await encrypt(current), next: await encrypt(next) })
+    const res = await post('/api/auth/password', body)
+    if (res.status === 401) {
+      const err = await authError(res, 'Password change failed')
+      window.dispatchEvent(new Event(AUTH_EXPIRED)) // locked out: the session is gone
+      throw err
+    }
+    if (!res.ok) throw await authError(res, 'Password change failed')
+  },
+  history: (limit = 15) => get<LoginHistoryEntry[]>(`/api/auth/history?limit=${limit}`),
   logout: () => post('/api/auth/logout'),
 }
 

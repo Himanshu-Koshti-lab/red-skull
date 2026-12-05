@@ -4,7 +4,8 @@ A web console for Kubernetes: namespaces, applications, pods, live logs and envi
 
 ![Red Skull dashboard](docs/screenshots/02-dashboard.png)
 
-This page takes a **fresh Linux machine** to a running Red Skull: Docker → kubectl → a local Kubernetes cluster (kind) → Red Skull.
+This page takes a **fresh Linux machine** to a running Red Skull: Docker → kubectl → a local Kubernetes cluster (kind) → PGaas → Red Skull.
+Red Skull keeps its users (bcrypt hashes) and sign-in history in PostgreSQL, which it gets from [PGaas](https://github.com/Himanshu-Koshti-lab/PGaas).
 Everything else (features, configuration, security, API, development, roadmap) is in **[docs/](docs/README.md)**.
 
 Commands are given for **Ubuntu/Debian** (`apt`) and **Arch** (`pacman`). Run them as a normal user with `sudo`.
@@ -85,27 +86,47 @@ make cluster                      # kind cluster "learn": 1 control plane + 2 wo
 kubectl get nodes                 # 3 nodes, all Ready after ~1 minute
 ```
 
-## 5. Run Red Skull
+## 5. Its database: PGaas
 
-Choose one of the two options below.
+Red Skull stores its users, password hashes, lockouts and sign-in history in a PostgreSQL database that
+[PGaas](https://github.com/Himanshu-Koshti-lab/PGaas) creates for it. This is done once per cluster:
+
+1. **PGaas runs in the cluster.** Follow the PGaas README (`make deploy` there).
+2. **Red Skull is in the PGaas registry.** `registry/databases.json` in the PGaas repo lists
+   `{"app": "red-skull", "env": "dev", "url": "http://red-skull-pgaas-agent.red-skull.svc.cluster.local:8080"}`.
+3. **An app token.** A PGaas admin opens **Registry → red-skull/dev → issue token** and gives it to you, then:
+
+```bash
+make pgaas-token                  # asks for the token (not echoed), stores it in Secret red-skull-pgaas-token
+```
+
+On `make deploy`, the **pgaas-agent** next to Red Skull asks PGaas for `red-skull-dev-host-request-db` and writes the
+connection details into the Secret `red-skull-db`; Red Skull starts as soon as it exists and Flyway creates its tables.
+How the flow works, with diagrams: [PGaas docs/database-setup.md](https://github.com/Himanshu-Koshti-lab/PGaas/blob/main/docs/database-setup.md).
+
+## 6. Run Red Skull
 
 ### Option A: inside the cluster (needs only Docker, kind, kubectl)
 
 The Docker build compiles the UI and the backend itself, so Java and Node aren't needed on the machine.
 
 ```bash
-kubectl create namespace red-skull
+# Seed passwords: used only to create the two users on the very first start. After that they live in the
+# database and users change them in the UI (sidebar → Change password).
 kubectl -n red-skull create secret generic red-skull-auth \
   --from-literal=admin-password='choose-an-admin-password' \
   --from-literal=viewer-password='choose-a-viewer-password'
 
-make deploy                       # docker build → kind load → kubectl apply → wait for rollout
+make deploy                       # docker build → kind load → apply app + pgaas-agent → wait for the database
 kubectl -n red-skull port-forward svc/red-skull 8091:80
 ```
 
 Open **http://localhost:8091** and sign in as `admin` or `viewer` with the passwords above.
 
-### Option B: on the machine, development mode (needs Java 25 + Node 22+)
+### Option B: on the machine, development mode (needs Java 25 + Node 22+, and Option A once)
+
+Development mode uses the **same PGaas database** as the in-cluster Red Skull: `scripts/pgaas-db.sh` reads the
+Secret `red-skull-db` from kind and port-forwards PGaas's PostgreSQL to `localhost:15432`. So deploy once with Option A first.
 
 ```bash
 # Ubuntu / Debian: Java 25 (Eclipse Temurin) and Node 24
@@ -120,17 +141,18 @@ sudo apt-get install -y temurin-25-jdk nodejs
 sudo pacman -S --needed jdk-openjdk nodejs npm
 
 java -version && node -v
-make run                          # builds UI + jar, starts on http://localhost:8090
+make run                          # builds UI + jar, connects to the PGaas database, starts on http://localhost:8090
 ```
 
-Open **http://localhost:8090**. Development mode shows both accounts on the login page, so **tap one to sign in**:
-`admin` / `admin@dev` (full access) or `viewer` / `viewer@dev` (read-only).
+Open **http://localhost:8090** and sign in with the same accounts as in the cluster. The login page's dev
+quick-login lists a seed account only while its seed password (`admin@dev`, `viewer@dev` in dev mode) still works;
+an account first created by Option A has the passwords you chose there.
 Red Skull uses your current kubeconfig context (`kind-learn` after step 4).
 
-## 6. Check it's working
+## 7. Check it's working
 
 - **Login page**: Red Skull logo and the sign-in form (plus dev accounts in Option B).
-- **Landing page**: a sidebar with your namespaces and session, then `kube-system`, `local-path-storage` (and `red-skull` with Option A) grouped by namespace › application.
+- **Landing page**: a sidebar with your namespaces and session, a temporary *Sign-in details* panel (recent activity from the database), then `kube-system`, `local-path-storage` (and `red-skull` with Option A) grouped by namespace › application.
 - Click a pod, then **Logs**: lines stream live. Then **Env**: variables with their source.
 
 | Login | Landing page |

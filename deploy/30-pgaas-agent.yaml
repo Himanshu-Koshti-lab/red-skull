@@ -1,0 +1,101 @@
+# pgaas-agent: gets Red Skull's database from PGaas (https://github.com/Himanshu-Koshti-lab/PGaas/tree/main/agent)
+# and writes its connection details to the Secret "red-skull-db".
+#
+# 1. PGaas lets it in because registry/databases.json in the PGaas repo lists
+#      {"app": "red-skull", "env": "dev", "url": "http://red-skull-pgaas-agent.red-skull.svc.cluster.local:8080"}
+# 2. It proves who it is with the app token a PGaas admin issued (Registry screen), kept in the Secret
+#    "red-skull-pgaas-token" (`make pgaas-token`).
+# 3. PGaas creates red-skull-dev-host-request-db and POSTs the credentials, signed, to the url above.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: red-skull-pgaas-agent
+  namespace: red-skull
+  labels: {app.kubernetes.io/name: red-skull-pgaas-agent, app.kubernetes.io/part-of: red-skull}
+---
+# It may write only the one Secret. "create" cannot be limited to a name in Kubernetes RBAC, so it can create
+# Secrets in this namespace, but only read and change red-skull-db.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: red-skull-pgaas-agent
+  namespace: red-skull
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [create]
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [red-skull-db]
+    verbs: [get, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: red-skull-pgaas-agent
+  namespace: red-skull
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: red-skull-pgaas-agent}
+subjects:
+  - {kind: ServiceAccount, name: red-skull-pgaas-agent, namespace: red-skull}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: red-skull-pgaas-agent
+  namespace: red-skull
+  labels: {app.kubernetes.io/name: red-skull-pgaas-agent, app.kubernetes.io/part-of: red-skull}
+spec:
+  selector: {app.kubernetes.io/name: red-skull-pgaas-agent}
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: red-skull-pgaas-agent
+  namespace: red-skull
+  labels: {app.kubernetes.io/name: red-skull-pgaas-agent, app.kubernetes.io/part-of: red-skull}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: red-skull-pgaas-agent}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: red-skull-pgaas-agent, app.kubernetes.io/part-of: red-skull}
+    spec:
+      serviceAccountName: red-skull-pgaas-agent
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: agent
+          image: pgaas-agent:0.11.0
+          imagePullPolicy: IfNotPresent   # PGaas v0.11.0: built and loaded into kind by `make agent-image` in the PGaas repo
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - {name: PGAAS_APP, value: red-skull}
+            - {name: PGAAS_ENV, value: dev}
+            - {name: PGAAS_URL, value: "http://pgaas.pgaas.svc.cluster.local:8090"}
+            - {name: SECRET_NAME, value: red-skull-db}
+            - name: PGAAS_TOKEN
+              valueFrom: {secretKeyRef: {name: red-skull-pgaas-token, key: PGAAS_TOKEN}}
+          readinessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 30
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {memory: 64Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}

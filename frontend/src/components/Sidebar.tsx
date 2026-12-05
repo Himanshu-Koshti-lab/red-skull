@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import { age, type Health, type Me, type NamespaceInfo } from '../api'
+import { browser, displayIp } from '../format'
+import ChangePasswordDialog from './ChangePasswordDialog'
 
 export interface NsStat {
   pods: number
@@ -87,6 +89,8 @@ function NsItem({
 
 function Session({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
   const [, tick] = useState(0)
+  const [changing, setChanging] = useState(false)
+  const [changedNote, setChangedNote] = useState(false)
   useEffect(() => {
     const id = setInterval(() => tick((n) => n + 1), 30000) // keep the relative times fresh
     return () => clearInterval(id)
@@ -126,25 +130,29 @@ function Session({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
         </dd>
         <dt>Previous</dt>
         <dd title={me.previousLoginAt ? new Date(me.previousLoginAt).toLocaleString() : ''}>{prev}</dd>
+        <dt>Password</dt>
+        <dd title={me.passwordChangedAt ? new Date(me.passwordChangedAt).toLocaleString() : ''}>
+          {changedNote ? 'changed just now' : me.passwordChangedAt ? `set ${age(me.passwordChangedAt)} ago` : '—'}
+        </dd>
         <dt>Idle limit</dt>
         <dd>{Math.round(me.sessionTimeoutSeconds / 60)} min</dd>
       </dl>
-      <button className="sb-signout" onClick={onSignOut}>
-        Sign out
-      </button>
+      <div className="sb-actions">
+        <button onClick={() => setChanging(true)}>Change password</button>
+        <button className="sb-signout" onClick={onSignOut}>
+          Sign out
+        </button>
+      </div>
+      {changing && (
+        <ChangePasswordDialog
+          me={me}
+          onClose={() => setChanging(false)}
+          onChanged={() => {
+            setChanging(false)
+            setChangedNote(true)
+          }}
+        />
+      )}
     </div>
   )
-}
-
-function browser(ua: string | null): string | null {
-  if (!ua) return null
-  const name = /Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : /curl\//.test(ua) ? 'curl' : 'Browser'
-  const os = /Windows/.test(ua) ? 'Windows' : /Mac OS X/.test(ua) ? 'macOS' : /Android/.test(ua) ? 'Android' : /Linux/.test(ua) ? 'Linux' : ''
-  return os ? `${name} on ${os}` : name
-}
-
-function displayIp(ip: string | null): string | null {
-  if (!ip) return null
-  if (ip === '0:0:0:0:0:0:0:1' || ip === '::1' || ip === '127.0.0.1') return 'localhost'
-  return ip
 }
