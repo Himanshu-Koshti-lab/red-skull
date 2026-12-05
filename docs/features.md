@@ -8,23 +8,28 @@
 - With the **dev profile**, the page lists both accounts. **Tap one to sign in.** This is never shown in production mode.
 - Wrong passwords show *Invalid username or password*. Expired sessions return here with a notice.
 
-## Landing page: login details + applications
+## Landing page: sidebar + applications
 
 ![Landing page as admin](screenshots/02-dashboard.png)
 
-**Login details** at the top of the landing page:
+The **sidebar** on the left holds the navigation and your session:
+
+- **Namespaces**: *All namespaces* plus every namespace in the cluster, each with its pod count and a dot for its
+  worst pod health (green healthy, amber pending, coral failing, grey completed, hollow empty). Click one to filter the
+  list. A *Find namespace* box appears when there are more than 8.
+- **Session** (bottom):
 
 | Field | Meaning |
 |---|---|
-| Signed in as / role | `ADMIN` (can reveal secrets, read runtime env) or `VIEWER` (read-only) |
-| Signed in | Time of this sign-in |
-| From | Client IP (`localhost` for loopback) and browser/OS |
-| Previous login | Your last successful sign-in and its IP. Kept in memory, so it resets on restart |
-| Session | Idle timeout (30 min by default) |
+| Name / role | `ADMIN` (can reveal secrets, read runtime env) or `VIEWER` (read-only, secrets masked) |
+| Signed in | How long ago, client IP (`localhost` for loopback) and browser/OS. Hover for the exact time |
+| Previous | Your last successful sign-in and its IP. Kept in memory, so it resets on restart |
+| Idle limit | Idle timeout (30 min by default) |
 | ⚠ failed attempts | Wrong-password attempts on *your* account since your previous login |
 
-The **header** shows the cluster context, Kubernetes version and node count, plus the signed-in user and *Sign out*.
-The **counters** show pods, containers, healthy, pending, failing and total restarts for the current filter.
+The **header** shows `context / namespace`, the Kubernetes version and node count, the *Live* / *Paused* toggle and
+*Refresh*. The **stat cards** show pods, containers, healthy, pending, failing and total restarts for the selected
+namespace. Non-zero healthy, pending, failing and restart cards get a coloured top edge.
 
 ### Namespace › application grouping
 
@@ -44,18 +49,21 @@ The tag next to an app shows how it runs:
 | `DEPLOYMENT/COREDNS` | The app label (`kube-dns`) differs from the workload name (`coredns`) |
 
 Each namespace row shows app and pod counts, healthy/pending/failing dots and restarts. Each app row shows pods,
-ready containers and restarts. Click a row to collapse or expand it. *Expand all*, *Collapse namespaces* and
-*Collapse apps* act on everything. The collapsed state is remembered in the browser.
+ready containers and restarts. Click a row to collapse or expand it. The *Expand* / *Apps* / *Namespaces* control in
+the list header expands everything or collapses all apps or all namespaces. The collapsed state is remembered in the browser.
 
 Other list features:
 
-- **Namespace selector** and **filter box**. The filter matches pod, namespace, status, node or image.
+- **Namespace** from the sidebar and a **filter box** in the list header. The filter matches pod, namespace, status, node or image.
 - **Sortable columns** (pod, status, restarts, node, age). Sorting applies within each app.
 - **Status like `kubectl get pods`**: `Running`, `CrashLoopBackOff`, `ImagePullBackOff`, `Init:…`, `Terminating`, `Evicted`, …
-- **Live refresh** every 5s (the *live* toggle). Turn it off to freeze the view.
+- **Live refresh** every 5s (the *Live* toggle). Turn it off to freeze the view.
 - **Deep links**: the URL keeps namespace, filter, pod, tab and container.
 
 ## Pod details
+
+Click a pod to open the detail panel next to the list. Its header shows the pod name and status, plus namespace, app,
+node and age. *Esc* or ✕ closes it.
 
 ### Overview
 
@@ -128,4 +136,4 @@ and source. Kubernetes keeps events for about an hour.
 
 ![Viewer landing page](screenshots/12-viewer-landing.png)
 
-The same console, with the read-only note in the login details and `VIEWER` in the header.
+The same console, with `VIEWER` and *Read-only · secrets masked* in the sidebar session.

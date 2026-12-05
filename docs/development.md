@@ -13,6 +13,9 @@ make frontend     # terminal 2: Vite on :5173 with hot reload, proxies /api → 
 
 Open http://localhost:5173 and tap `admin` or `viewer`.
 
+To work on the UI against the in-cluster Red Skull instead of a local backend, point the proxy at the port-forward:
+`cd frontend && API_TARGET=http://localhost:8091 npm run dev`.
+
 ## Make targets
 
 | Target | Does |
@@ -49,7 +52,7 @@ frontend/                        React 19 + TypeScript + Vite
   src/App.tsx                    auth gate (login page ↔ dashboard, session expiry)
   src/api.ts                     typed API client, encrypted login, 401 handling
   src/hooks.ts                   polling hook (drops stale responses), query-string state
-  src/components/                LoginPage, Dashboard, LoginDetails, PodList (grouping), PodPanel,
+  src/components/                LoginPage, Dashboard, Sidebar (namespaces + session), PodList (grouping), PodPanel,
                                  Overview, LogViewer, EnvViewer, Events
 deploy/
   red-skull.yaml                 in-cluster install + RBAC

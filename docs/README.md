@@ -16,4 +16,4 @@ New machine? Start with the [setup guide](../README.md).
 | [troubleshooting.md](troubleshooting.md) | Common problems and fixes |
 | [TODO.md](TODO.md) | Roadmap: deployment / env / config management and more |
 
-Screenshots live in [screenshots/](screenshots/). They were taken against a 3-node kind cluster running only system pods and Red Skull itself.
+Screenshots live in [screenshots/](screenshots/). They were taken against a 3-node kind cluster running the system pods, Red Skull and a few other internal apps.

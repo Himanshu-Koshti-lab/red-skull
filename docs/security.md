@@ -53,7 +53,7 @@ At sign-in, the session stores:
 - the previous successful login
 - the number of failed attempts since that previous login
 
-`/api/auth/me` returns these and the landing page shows them. The history is lost on restart.
+`/api/auth/me` returns these and the sidebar shows them. The history is lost on restart.
 
 ## Dev quick-login
 

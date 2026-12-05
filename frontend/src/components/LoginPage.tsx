@@ -56,7 +56,7 @@ export default function LoginPage({ notice, onSignedIn }: { notice: string | nul
           <img src="/favicon.svg" alt="" width={40} height={40} />
           <div>
             <div className="login-title">Red Skull</div>
-            <div className="muted small">Kubernetes manager: namespaces, apps, pods, logs and env</div>
+            <div className="muted small">Kubernetes console: pods, logs and env</div>
           </div>
         </div>
         {notice && <div className="banner warn">{notice}</div>}
@@ -91,7 +91,7 @@ export default function LoginPage({ notice, onSignedIn }: { notice: string | nul
                   <span>
                     <b>{a.username}</b>{' '}
                     {a.roles.map((r) => (
-                      <span key={r} className={`badge ${r === 'ADMIN' ? 'warn' : 'idle'}`}>
+                      <span key={r} className={`tag ${r === 'ADMIN' ? 'admin' : ''}`}>
                         {r}
                       </span>
                     ))}

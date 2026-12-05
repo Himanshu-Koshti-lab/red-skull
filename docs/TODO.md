@@ -105,7 +105,7 @@ Legend: 🔴 next up · 🟡 planned · ⚪ later. Every write action must be AD
 - [x] Live logs (SSE), previous instance, search, download
 - [x] Declared and runtime env with Secret masking
 - [x] Pod overview and events
-- [x] Login with ADMIN/VIEWER roles, login details on the landing page
+- [x] Login with ADMIN/VIEWER roles, session details in the sidebar
 - [x] Encrypted, replay-safe password submission
 - [x] Dev quick-login (dev profile only)
 - [x] Docker image, in-cluster manifest with RBAC, kind setup
