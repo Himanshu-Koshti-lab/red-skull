@@ -2,6 +2,28 @@
 
 All notable changes to Red Skull. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.2.0] - 2026-12-05
+
+Users move from configuration and memory into PostgreSQL, provided by PGaas.
+
+### Added
+- **Database from PGaas**: Red Skull is in the PGaas registry (`red-skull/dev`). A pgaas-agent next to it (`deploy/30-pgaas-agent.yaml`) gets `red-skull-dev-host-request-db` and writes the Secret `red-skull-db`. Flyway creates the tables `rs_user` and `rs_login_event`. Run `make pgaas-token` once with the token a PGaas admin issues.
+- **Users in the database** with **bcrypt** hashes (cost 12). Configured users are seeds, created on first start; after that the database is the source of truth.
+- **Change password** (sidebar). Both passwords are RSA-OAEP encrypted with one single-use nonce, and plain-text fields are rejected. Policy: at least 12 characters, not the username, not the current password.
+- **Lockout**: 5 wrong passwords in a row lock the account for 15 min. The lock is checked before the password, and a wrong current password on password change counts too.
+- **Rate limiting**: 10 sign-in / password-change attempts per client address per 5 min, then `429` + `Retry-After`.
+- **Sign-in history in the database** (survives restarts), including lockouts, refused attempts and password changes. New endpoint `GET /api/auth/history`.
+- **Temporary *Sign-in details* panel** on the landing page (development aid, to be removed later).
+- `scripts/pgaas-db.sh`: `make backend` / `make run` use the same PGaas database from kind.
+
+### Changed
+- `REDSKULL_ADMIN_PASSWORD` / `REDSKULL_VIEWER_PASSWORD` (Secret `red-skull-auth`) are seed passwords only.
+- Dev quick-login lists a seed account only while its seed password still works.
+- Plain-text login attempts now get `400` (was `401`).
+
+### Upgrading from 1.1.0
+PGaas must run in the cluster with `red-skull/dev` in its registry. Then `make pgaas-token` and `make deploy`. The existing `red-skull-auth` passwords become the users' first passwords.
+
 ## [1.1.0] - 2026-12-05
 
 UI redesign. No API or backend changes.
@@ -46,6 +68,7 @@ First release.
 - Dev-profile quick login.
 - Dockerfile, in-cluster manifest with RBAC, Makefile.
 
+[1.2.0]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/Himanshu-Koshti-lab/red-skull/releases/tag/v1.0.0
