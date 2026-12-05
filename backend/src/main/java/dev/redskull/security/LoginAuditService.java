@@ -1,44 +1,60 @@
 package dev.redskull.security;
 
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
-import java.util.ArrayDeque;
-import java.util.ArrayList;
-import java.util.Deque;
 import java.util.List;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Remembers sign-ins and failed attempts per user, in memory (cleared on restart), so the landing page can
- * show "previous login" and "failed attempts since your last login".
+ * Sign-ins, failures, lockouts and password changes, per user, in the database (table {@code rs_login_event}),
+ * so "previous login" and "failed attempts since" survive restarts.
  */
 @Service
 public class LoginAuditService {
 
-	private static final int HISTORY = 20;
+	public enum Outcome {
+		SUCCESS, BAD_PASSWORD, UNKNOWN_USER, LOCKED_OUT, LOCKED, RATE_LIMITED, PASSWORD_CHANGED,
+		PASSWORD_CHANGE_FAILED;
 
-	public record LoginEvent(Instant at, String ip, String userAgent, boolean success) {
+		/** A failed attempt to get in (shown as "failed attempts since your previous login"). */
+		public boolean failedSignIn() {
+			return this == BAD_PASSWORD || this == LOCKED_OUT || this == LOCKED || this == RATE_LIMITED;
+		}
 	}
 
-	private final Map<String, Deque<LoginEvent>> history = new ConcurrentHashMap<>();
-
-	public void record(String username, String ip, String userAgent, boolean success) {
-		if (username == null || username.isBlank()) return;
-		Deque<LoginEvent> events = history.computeIfAbsent(username, u -> new ArrayDeque<>());
-		synchronized (events) {
-			events.addFirst(new LoginEvent(Instant.now(), ip, userAgent, success));
-			while (events.size() > HISTORY) events.removeLast();
+	public record LoginEvent(Instant at, Outcome outcome, String ip, String userAgent) {
+		public boolean success() {
+			return outcome == Outcome.SUCCESS;
 		}
+	}
+
+	private final JdbcClient jdbc;
+
+	public LoginAuditService(JdbcClient jdbc) {
+		this.jdbc = jdbc;
+	}
+
+	public void record(String username, String ip, String userAgent, Outcome outcome) {
+		if (username == null || username.isBlank()) return;
+		jdbc.sql("INSERT INTO rs_login_event (username, outcome, ip, user_agent) VALUES (:u, :o, :ip, :ua)")
+				.param("u", truncate(username, 64)).param("o", outcome.name())
+				.param("ip", truncate(ip, 64)).param("ua", truncate(userAgent, 512))
+				.update();
 	}
 
 	/** Newest first. */
-	public List<LoginEvent> history(String username) {
-		Deque<LoginEvent> events = history.get(username);
-		if (events == null) return List.of();
-		synchronized (events) {
-			return new ArrayList<>(events);
-		}
+	public List<LoginEvent> history(String username, int limit) {
+		return jdbc.sql("""
+				SELECT at, outcome, ip, user_agent FROM rs_login_event
+				WHERE username = :u ORDER BY at DESC, id DESC LIMIT :n""")
+				.param("u", username).param("n", Math.max(1, Math.min(limit, 200)))
+				.query((rs, i) -> new LoginEvent(rs.getTimestamp(1).toInstant(), Outcome.valueOf(rs.getString(2)),
+						rs.getString(3), rs.getString(4)))
+				.list();
+	}
+
+	private static String truncate(String s, int max) {
+		return s == null || s.length() <= max ? s : s.substring(0, max);
 	}
 }

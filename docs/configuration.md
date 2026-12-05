@@ -12,40 +12,70 @@ passed as an argument (`--redskull.allow-exec=false`).
 | `redskull.allow-secret-reveal` | `REDSKULL_ALLOW_SECRET_REVEAL` | `true` | Allow ADMINs to decode Secret values |
 | `redskull.allow-exec` | `REDSKULL_ALLOW_EXEC` | `true` | Allow ADMINs to run `env` in containers (runtime env) |
 | `redskull.max-log-lines` | `REDSKULL_MAX_LOG_LINES` | `5000` | Largest `tail` a client may request |
-| `redskull.security.users[n].username` | | `admin`, `viewer` | Login name |
-| `redskull.security.users[n].password` | `REDSKULL_ADMIN_PASSWORD` / `REDSKULL_VIEWER_PASSWORD` | random | Plain text (hashed at startup) or pre-hashed `{bcrypt}$2a$...` |
-| `redskull.security.users[n].roles` | | `ADMIN`, `VIEWER` | Comma-separated roles |
-| `redskull.security.dev-quick-login` | `REDSKULL_SECURITY_DEV_QUICK_LOGIN` | `false` | Show accounts and passwords on the login page. **Development only** |
+| `spring.datasource.url` | `SPRING_DATASOURCE_URL` | from PGaas | JDBC URL of Red Skull's database. In Kubernetes it comes from the Secret `red-skull-db` (pgaas-agent); locally from `scripts/pgaas-db.sh` |
+| `spring.datasource.username` / `.password` | `SPRING_DATASOURCE_USERNAME` / `_PASSWORD` | from PGaas | Its login |
+| `redskull.security.users[n].username` | | `admin`, `viewer` | Seed user: created on the first start that sees it |
+| `redskull.security.users[n].password` | `REDSKULL_ADMIN_PASSWORD` / `REDSKULL_VIEWER_PASSWORD` | random | Seed password: plain text (stored as bcrypt) or pre-hashed `{bcrypt}$2a$...`. **Ignored once the user exists** |
+| `redskull.security.users[n].roles` | | `ADMIN`, `VIEWER` | Role of the seed user (the first one listed) |
+| `redskull.security.max-failed-attempts` | `REDSKULL_MAX_FAILED_ATTEMPTS` | `5` | Wrong passwords in a row before the account locks |
+| `redskull.security.lock-minutes` | `REDSKULL_LOCK_MINUTES` | `15` | How long a lock lasts |
+| `redskull.security.rate-limit-attempts` | `REDSKULL_RATE_LIMIT_ATTEMPTS` | `10` | Sign-in / password-change attempts per client address per window |
+| `redskull.security.rate-limit-window-seconds` | `REDSKULL_RATE_LIMIT_WINDOW_SECONDS` | `300` | The window |
+| `redskull.security.min-password-length` | | `12` | Shortest new password allowed |
+| `redskull.security.dev-quick-login` | `REDSKULL_SECURITY_DEV_QUICK_LOGIN` | `false` | Show seed accounts and passwords on the login page. **Development only** |
 | `server.servlet.session.timeout` | `SERVER_SERVLET_SESSION_TIMEOUT` | `30m` | Idle session timeout |
 | `spring.mvc.async.request-timeout` | | `-1` | Keeps SSE log streams open indefinitely |
 | `management.endpoints.web.exposure.include` | | `health,info` | Actuator endpoints (`/actuator/health` is public) |
 
-If a password is empty, a random 16-character one is generated **at every start** and logged once:
+## Users and the database
+
+Users, bcrypt hashes, lockouts and sign-in history are stored in PostgreSQL. Flyway creates the tables
+(`backend/src/main/resources/db/migration`) on start: `rs_user` and `rs_login_event`.
+
+The configured users are **seeds**. On every start, each one that is not in the database yet is created with a
+bcrypt hash of its configured password. A user who already exists keeps the password stored in the database,
+whatever the env var says; users change it themselves (sidebar → *Change password*).
+
+If a seed password is empty, a random 16-character one is generated when the user is created and logged once:
 
 ```
-WARN ... Generated password for user 'admin' (ADMIN): PX5c...   (set it with the env var REDSKULL_ADMIN_PASSWORD)
+WARN ... Created user 'admin' (ADMIN) with generated password: PX5c...   (shown once; set REDSKULL_ADMIN_PASSWORD before the first start to choose it)
 ```
 
 ### Adding users
 
+Add another seed and restart:
+
 ```properties
 redskull.security.users[2].username=alice
-redskull.security.users[2].password={bcrypt}$2a$10$7EqJtq98hPqEX7fNZaFWoO...
+redskull.security.users[2].password={bcrypt}$2a$12$7EqJtq98hPqEX7fNZaFWoO...
 redskull.security.users[2].roles=VIEWER
 ```
 
-Generate a bcrypt hash with `htpasswd -bnBC 10 "" 'the-password' | tr -d ':\n'` (from `apache2-utils` / `apache`),
-then prefix it with `{bcrypt}`.
+Generate a bcrypt hash with `htpasswd -bnBC 12 "" 'the-password' | tr -d ':\n'` (from `apache2-utils` / `apache`),
+then prefix it with `{bcrypt}`. A user management screen is planned (see [TODO](TODO.md)).
 
 > A list defined in a profile **replaces** the whole list from `application.properties`. If you override users in
 > another profile, declare all of them (see `application-dev.properties`).
+
+### Forgot the admin password?
+
+Reset it in the database with a new bcrypt hash (and clear any lock), logged in as Red Skull's own database login
+(from the Secret `red-skull-db`):
+
+```bash
+source scripts/pgaas-db.sh   # exports SPRING_DATASOURCE_* and port-forwards PGaas PostgreSQL to localhost:15432
+PGPASSWORD="$SPRING_DATASOURCE_PASSWORD" psql -h localhost -p 15432 -U "$SPRING_DATASOURCE_USERNAME" \
+  -d red-skull-dev-host-request-db -c \
+  "UPDATE rs_user SET password_hash='{bcrypt}<hash>', failed_attempts=0, locked_until=NULL WHERE username='admin'"
+```
 
 ## Profiles
 
 | Profile | Activated by | What it changes |
 |---|---|---|
-| *(default)* | `java -jar red-skull-1.1.0.jar` | Random or env-provided passwords, quick-login off |
-| `dev` | `--spring.profiles.active=dev`, `make run`, `make backend` | Fixed passwords `admin@dev` / `viewer@dev`, **quick-login on** |
+| *(default)* | `java -jar red-skull-1.2.0.jar` | Random or env-provided seed passwords, quick-login off |
+| `dev` | `--spring.profiles.active=dev`, `make run`, `make backend` | Seed passwords `admin@dev` / `viewer@dev`, **quick-login on** (for seeds whose password still matches) |
 
 ## Kubernetes connection
 
