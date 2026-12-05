@@ -2,6 +2,16 @@
 
 All notable changes to Red Skull. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- **Light theme.** A theme button in the header (and on the sign-in page) cycles *Auto* → *Light* → *Dark*.
+  *Auto* follows the OS setting (`prefers-color-scheme`) and switches live when it changes. The choice is kept
+  in the browser (`localStorage`, key `red-skull.theme`), applied before first paint, and synced across tabs.
+
+### Changed
+- All colours in `index.css` are design tokens now, so each theme is one block of variables.
+
 ## [1.2.0] - 2026-12-05
 
 Users move from configuration and memory into PostgreSQL, provided by PGaas.

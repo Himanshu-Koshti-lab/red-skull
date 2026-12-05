@@ -4,6 +4,7 @@ import { readQuery, usePoll, writeQuery } from '../hooks'
 import PodList from './PodList'
 import PodPanel from './PodPanel'
 import Sidebar, { type NsStat } from './Sidebar'
+import ThemeToggle from './ThemeToggle'
 import LoginDetails from './LoginDetails'
 
 const SEVERITY: Record<Health, number> = { bad: 3, warn: 2, ok: 1, idle: 0 }
@@ -129,6 +130,7 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
           <button onClick={pods.refresh} title="Refresh now">
             ↻ Refresh
           </button>
+          <ThemeToggle />
         </header>
 
         {/* TEMPORARY (development): remove with components/LoginDetails.tsx */}
