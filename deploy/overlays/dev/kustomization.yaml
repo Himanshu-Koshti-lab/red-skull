@@ -1,0 +1,41 @@
+# Red Skull in the dev environment: namespace infra-dev, next to PGaas. Only what differs from deploy/base/ is here.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: infra-dev
+resources:
+  - namespace.yaml
+  - ../../base
+patches:
+  # pgaas-agent asks the PGaas of the same environment for the registry entry red-skull/dev.
+  - target: {kind: Deployment, name: red-skull-pgaas-agent}
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata: {name: red-skull-pgaas-agent}
+      spec:
+        template:
+          spec:
+            containers:
+              - name: agent
+                env:
+                  - {name: PGAAS_ENV, value: dev}
+                  - {name: PGAAS_URL, value: "http://pgaas.infra-dev.svc.cluster.local:8090"}
+  # Development only: the login page lists the seeded users with their passwords (docs/security.md).
+  - target: {kind: Deployment, name: red-skull}
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata: {name: red-skull}
+      spec:
+        template:
+          spec:
+            containers:
+              - name: red-skull
+                env:
+                  - {name: REDSKULL_SECURITY_DEV_QUICK_LOGIN, value: "true"}
+  # The ClusterRoleBinding is not namespaced, so the namespace of its ServiceAccount is set here.
+  - target: {kind: ClusterRoleBinding, name: red-skull}
+    patch: |-
+      - op: replace
+        path: /subjects/0/namespace
+        value: infra-dev

@@ -13,6 +13,14 @@ Clicking a pod opens its [details](pod-details.md).
   namespaces (the URL keeps them as `?ns=a,b`). Removing the last one shows all namespaces again. *N selected ✕*
   in the section header, or *All namespaces*, clears the selection. A *Find namespace* box appears when there are
   more than 8.
+- **Groups and environments:** namespaces labelled `group` and `env` (`infra-dev` has `group: infra`, `env: dev`)
+  are listed under their group, in environment order (dev, qa, stage, prod); unlabelled ones under *other*. Click a
+  group heading to show exactly its namespaces, or an environment chip (*dev*, *qa*, ...) above the list to show
+  every namespace of that environment. Clicking it again shows all namespaces. Without any `group` label the list
+  stays flat.
+
+![Sidebar grouped by the group and env labels](screenshots/35-namespace-groups.png)
+
 - **Header:** `context / namespace`, the Kubernetes version and node count, the *Live* / *Paused* toggle, and *Refresh*.
 - **Stat cards:** pods, containers, healthy, pending, failing and total restarts in the selected namespace. A card
   that isn't zero gets a coloured top edge (all except pods and containers).

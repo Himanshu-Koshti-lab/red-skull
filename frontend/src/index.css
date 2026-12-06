@@ -316,6 +316,25 @@ input::placeholder { color: var(--faint); }
 .ns-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ns-num { font-size: 11px; font-variant-numeric: tabular-nums; color: var(--muted); min-width: 18px; text-align: right; }
 .ns-item.active .ns-num { color: var(--accent-text); }
+/* Namespaces grouped by their `group` label (infra, product, ...), and environment chips (dev, qa, prod). */
+.sb-group { display: flex; flex-direction: column; gap: 1px; margin-top: 8px; }
+.sb-group-head {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  background: none; border: 1px solid transparent; border-radius: 7px; padding: 4px 10px;
+  font-size: 10.5px; font-weight: 600; letter-spacing: .8px; text-transform: uppercase; color: var(--muted); text-align: left;
+}
+.sb-group-head:hover:not(:disabled) { background: var(--card); border-color: transparent; color: var(--text); }
+.sb-group-head.active { color: var(--accent-text); background: var(--accent-soft); }
+.sb-group-head .dot.small { width: 7px; height: 7px; margin: 0 .5px; }
+.sb-group-head .ns-num { letter-spacing: 0; }
+.ns-item.nested { padding-left: 27px; }
+.sb-envs { display: flex; gap: 4px; flex-wrap: wrap; padding: 0 12px 8px; }
+.env-chip {
+  padding: 2px 9px; font-size: 11px; border-radius: 999px; color: var(--text2);
+  background: var(--card); border: 1px solid var(--line-soft);
+}
+.env-chip:hover:not(:disabled) { color: var(--text); border-color: var(--line); }
+.env-chip.active { color: var(--accent-text); background: var(--accent-soft); border-color: var(--accent-line); }
 
 .sb-session { border-top: 1px solid var(--line-soft); padding: 12px 12px 14px; display: flex; flex-direction: column; gap: 10px; }
 .sb-alert { font-size: 11.5px; color: var(--warn-fg); background: rgba(251, 191, 36, .08); border: 1px solid rgba(251, 191, 36, .25); border-radius: 7px; padding: 6px 8px; }

@@ -10,6 +10,8 @@
 # the in-cluster Red Skull then share the same users and login history.
 
 PGAAS_LOCAL_PORT="${PGAAS_LOCAL_PORT:-15432}"
+# Red Skull and PGaas share one namespace per environment (infra-dev, ...).
+REDSKULL_NS="${REDSKULL_NS:-infra-dev}"
 PGAAS_PF_PID_FILE="${PGAAS_PF_PID_FILE:-$(pwd)/backend/target/pgaas-port-forward.pid}"
 
 _pgaas_fail() { echo "pgaas-db: $*" >&2; return 1; }
@@ -19,18 +21,18 @@ _pgaas_port_open() { (exec 3<>"/dev/tcp/127.0.0.1/$PGAAS_LOCAL_PORT") 2>/dev/nul
 pgaas_db_env() {
   command -v kubectl >/dev/null || { _pgaas_fail "kubectl not found"; return 1; }
   local value
-  value=$(kubectl -n red-skull get secret red-skull-db -o jsonpath='{.data.PGDATABASE}' 2>/dev/null)
+  value=$(kubectl -n "$REDSKULL_NS" get secret red-skull-db -o jsonpath='{.data.PGDATABASE}' 2>/dev/null)
   if [ -z "$value" ]; then
     _pgaas_fail "no Secret red-skull-db in the cluster yet. Run 'make deploy' once (it gets the database from PGaas),
-           or check: kubectl -n red-skull logs deploy/red-skull-pgaas-agent"
+           or check: kubectl -n $REDSKULL_NS logs deploy/red-skull-pgaas-agent"
     return 1
   fi
-  _pgaas_get() { kubectl -n red-skull get secret red-skull-db -o jsonpath="{.data.$1}" | base64 -d; }
+  _pgaas_get() { kubectl -n "$REDSKULL_NS" get secret red-skull-db -o jsonpath="{.data.$1}" | base64 -d; }
 
   # Reuse a port-forward that is already there (other apps' scripts use the same port), else start one.
   if ! _pgaas_port_open; then
     mkdir -p "$(dirname "$PGAAS_PF_PID_FILE")"
-    kubectl -n pgaas port-forward svc/postgres "$PGAAS_LOCAL_PORT:5432" >/dev/null 2>&1 &
+    kubectl -n "$REDSKULL_NS" port-forward svc/postgres "$PGAAS_LOCAL_PORT:5432" >/dev/null 2>&1 &
     echo $! > "$PGAAS_PF_PID_FILE"
     for _ in $(seq 1 30); do _pgaas_port_open && break; sleep 0.3; done
     _pgaas_port_open || { _pgaas_fail "could not reach PGaas PostgreSQL on localhost:$PGAAS_LOCAL_PORT"; return 1; }

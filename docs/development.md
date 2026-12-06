@@ -67,8 +67,9 @@ frontend/                        React 19 + TypeScript + Vite
                                  PodList (grouping), PodPanel,
                                  Overview, LogViewer, EnvViewer, Events
 deploy/
-  red-skull.yaml                 in-cluster install + RBAC
-  30-pgaas-agent.yaml            pgaas-agent: gets the database from PGaas, writes Secret red-skull-db
+  base/red-skull.yaml            in-cluster install + RBAC (Kustomize base, no namespace)
+  base/pgaas-agent.yaml          pgaas-agent: gets the database from PGaas, writes Secret red-skull-db
+  overlays/dev/                  namespace infra-dev, the agent's PGaas address, dev quick login
   kind-cluster.yaml              1 control plane + 2 workers
 scripts/pgaas-db.sh              local runs: reads red-skull-db, port-forwards PGaas's PostgreSQL
 docs/                            this documentation + screenshots
@@ -98,7 +99,7 @@ There are no automated tests yet. They're the first item on the [roadmap](roadma
 
 1. **Feature PR** with a `CHANGELOG.md` entry under *Unreleased*. If the UI changed, retake the matching screenshots.
 2. **Version-bump PR** (`release/x.y.z`): `backend/pom.xml`, `frontend/package.json` and its lock file, the jar names in
-   `docs/configuration.md` and `docs/deployment.md`, the image tag in `deploy/red-skull.yaml` (for plain
+   `docs/configuration.md` and `docs/deployment.md`, the image tag in `deploy/base/red-skull.yaml` (for plain
    `kubectl apply`; `make deploy` sets it from `backend/pom.xml` anyway), and the CHANGELOG section with its compare link.
 3. After the merge: `git tag -a vX.Y.Z -m "vX.Y.Z: <summary>"`, then push the tag.
 4. `make build`, `sha256sum` the jar, then `gh release create vX.Y.Z red-skull-X.Y.Z.jar red-skull-X.Y.Z.jar.sha256 --title "Red Skull X.Y.Z"`.

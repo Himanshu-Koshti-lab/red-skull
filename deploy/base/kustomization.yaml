@@ -1,0 +1,8 @@
+# What Red Skull runs, the same in every environment. No namespace here: the overlay (deploy/overlays/<env>/) sets
+# it. There is one Red Skull per cluster (it watches every namespace); it lives in infra-dev until prod exists.
+# `make deploy` sets the image tag from backend/pom.xml; `kubectl kustomize deploy/overlays/dev` shows the result.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - red-skull.yaml
+  - pgaas-agent.yaml
