@@ -78,7 +78,7 @@ PGPASSWORD="$SPRING_DATASOURCE_PASSWORD" psql -h localhost -p 15432 -U "$SPRING_
 
 | Profile | Activated by | What it changes |
 |---|---|---|
-| *(default)* | `java -jar red-skull-1.5.0.jar` | Random or env-provided seed passwords, quick-login off |
+| *(default)* | `java -jar red-skull-1.6.0.jar` | Random or env-provided seed passwords, quick-login off |
 | `dev` | `--spring.profiles.active=dev`, `make run`, `make backend` | Seed passwords `admin@dev` / `viewer@dev`, **quick-login on** (for seeds whose password still matches) |
 
 ## Kubernetes connection
