@@ -37,7 +37,7 @@ Users, bcrypt hashes, lockouts and sign-in history are stored in PostgreSQL. Fly
 
 The configured users are **seeds**. On every start, each one that is not in the database yet is created with a
 bcrypt hash of its configured password. A user who already exists keeps the password stored in the database,
-whatever the env var says; users change it themselves (sidebar → *Change password*).
+whatever the env var says; users change it themselves (sidebar → *Settings* → *Change password*).
 
 If a seed password is empty, a random 16-character one is generated when the user is created and logged once:
 

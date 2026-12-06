@@ -5,6 +5,9 @@ All notable changes to Red Skull. Versions follow [Semantic Versioning](https://
 ## [Unreleased]
 
 ### Changed
+- **Settings dialog.** The sidebar's *Change password* button is now **Settings**. It opens a dialog with two
+  tabs: **Sign-in details** (moved off the landing page, where it was a temporary `dev` panel) and **Change
+  password**. The landing page now starts with the stat cards.
 - **Docs reorganised.** The README is now short: what Red Skull is, three screenshots, and how to run it. The
   fresh-machine setup moved to `docs/getting-started.md`. `features.md` is split into `sign-in.md`, `pods.md` and
   `pod-details.md`. `TODO.md` is now `roadmap.md`, with the 1.2.0 and 1.3.0 items ticked off. Each page covers one

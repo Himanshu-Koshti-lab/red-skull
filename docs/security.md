@@ -24,7 +24,7 @@ the database is the source of truth and the env vars are ignored for that user. 
 
 ## Password change
 
-Sidebar → **Change password**. Like sign-in, nothing readable leaves the browser:
+Sidebar → **Settings** → **Change password**. Like sign-in, nothing readable leaves the browser:
 
 ```
 Browser                                              Red Skull
@@ -99,8 +99,7 @@ recorded too. At sign-in, the session stores:
 - the number of failed attempts since that previous login
 
 `/api/auth/me` returns these, and `/api/auth/history` the signed-in user's own recent events. The sidebar shows
-the short version; a temporary **Sign-in details** panel on the landing page shows everything plus recent
-activity (development aid, to be removed later).
+the short version; Settings → **Sign-in details** shows everything plus recent activity.
 
 ## Dev quick-login
 
