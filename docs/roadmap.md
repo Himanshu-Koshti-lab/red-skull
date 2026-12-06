@@ -97,6 +97,13 @@ Legend: 🔴 next up · 🟡 planned · ⚪ later. Every write action must be AD
 
 ---
 
+### Done in 1.4.0 ✅
+
+- [x] Graph view: namespaces, apps and pods as a pannable, zoomable map, with app-to-app connections from env vars and ConfigMaps
+- [x] Select several namespaces at once
+- [x] App versions in the list and the graph (version label, else image tag)
+- [x] Settings dialog (sign-in details + change password)
+
 ### Done in 1.3.0 ✅
 
 - [x] Light theme with a Dark / Light switch, and JetBrains Mono
