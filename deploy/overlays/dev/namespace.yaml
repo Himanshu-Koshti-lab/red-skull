@@ -1,5 +1,6 @@
-# Infra apps of one environment share one namespace: infra-dev holds PGaas, vault-manager, RPaaS and Red Skull.
-# Every infra repo applies this same object, so it is never deleted by one app's `make undeploy`.
+# Infra apps of one environment share one namespace: infra-dev holds PGaas, vault-manager and RPaaS (and Red Skull, one per cluster).
+# Every infra repo applies these same objects (namespace, network policy, quota), so one app's `make undeploy`
+# never deletes them. Kept identical in each repo: change them everywhere at once.
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -7,3 +8,45 @@ metadata:
   labels:
     group: infra
     env: dev
+---
+# Only pods of the same environment (dev: infra-dev and product-dev) may connect to pods here, so dev can never
+# call another environment's apps or databases. kubectl port-forward and probes are not affected.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-same-environment
+  namespace: infra-dev
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: {env: dev}
+---
+# A ceiling for the whole namespace, so one environment cannot starve the others on the shared nodes.
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: infra-quota
+  namespace: infra-dev
+spec:
+  hard:
+    pods: "30"
+    requests.cpu: "2"
+    requests.memory: 4Gi
+    limits.memory: 8Gi
+    persistentvolumeclaims: "10"
+    requests.storage: 10Gi
+---
+# With a quota, every container needs requests and limits: these defaults cover one that sets none.
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: container-defaults
+  namespace: infra-dev
+spec:
+  limits:
+    - type: Container
+      defaultRequest: {cpu: 10m, memory: 32Mi}
+      default: {memory: 256Mi}
