@@ -81,7 +81,7 @@ Remove it with `make undeploy`. The database stays in PGaas, so users and histor
 
 | Rule | Needed for |
 |---|---|
-| `get, list, watch` on `namespaces, pods, pods/log, events, configmaps, nodes` | Everything read-only |
+| `get, list, watch` on `namespaces, pods, pods/log, events, configmaps, nodes, services` | Everything read-only; `services` for the graph view's connections |
 | `get` on `secrets` | Resolving Secret-backed env (masked or revealed), listing `envFrom` secret keys |
 | `get, create` on `pods/exec` | Runtime env |
 

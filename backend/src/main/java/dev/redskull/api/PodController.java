@@ -1,6 +1,7 @@
 package dev.redskull.api;
 
 import dev.redskull.dto.Dtos.*;
+import dev.redskull.service.ConnectionService;
 import dev.redskull.service.EnvService;
 import dev.redskull.service.LogService;
 import dev.redskull.service.PodService;
@@ -17,11 +18,13 @@ public class PodController {
 	private final PodService pods;
 	private final EnvService env;
 	private final LogService logs;
+	private final ConnectionService connections;
 
-	public PodController(PodService pods, EnvService env, LogService logs) {
+	public PodController(PodService pods, EnvService env, LogService logs, ConnectionService connections) {
 		this.pods = pods;
 		this.env = env;
 		this.logs = logs;
+		this.connections = connections;
 	}
 
 	@GetMapping("/cluster")
@@ -38,6 +41,12 @@ public class PodController {
 	@GetMapping("/pods")
 	public List<PodSummary> pods(@RequestParam(required = false) String namespace) {
 		return pods.pods(namespace);
+	}
+
+	/** App-to-app connections found in env vars and ConfigMaps (all namespaces), for the graph view. */
+	@GetMapping("/connections")
+	public List<Connection> connections() {
+		return connections.connections();
 	}
 
 	@GetMapping("/namespaces/{ns}/pods/{pod}")

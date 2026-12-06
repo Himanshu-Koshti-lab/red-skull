@@ -4,6 +4,20 @@ All notable changes to Red Skull. Versions follow [Semantic Versioning](https://
 
 ## [Unreleased]
 
+### Added
+- **App versions.** Each pod now carries a `version` (its `app.kubernetes.io/version` or `version` label, else the
+  main container's image tag). The list shows it as a chip on each app row, the graph under each app's name and in
+  its details panel; apps whose pods run different versions (mid-rollout) show each one with its pod count, in
+  amber. The filter box matches versions.
+- **Select several namespaces.** Clicking a namespace in the sidebar adds it to the view, clicking again removes
+  it; the list, stat cards and graph cover the selection (`?ns=a,b` in the URL). *N selected ✕* clears it.
+- **Graph view of the landing page.** A **☰ List / ✦ Graph** switch in the header (kept in the URL as
+  `?view=graph`) shows the cluster as a space map: namespaces are big circles, apps smaller circles inside them,
+  pods dots inside their app, all coloured by health. Arrows show app-to-app connections found in env vars and
+  ConfigMaps that name another app's Service (`GET /api/connections`; Secrets are not read, and no values are
+  returned). Pan, zoom, drag apps and namespaces; click any circle for its details bottom right (a panel you can resize by its edges or corner). The ClusterRole
+  now also needs `list` on `services`.
+
 ### Changed
 - **Settings dialog.** The sidebar's *Change password* button is now **Settings**. It opens a dialog with two
   tabs: **Sign-in details** (moved off the landing page, where it was a temporary `dev` panel) and **Change

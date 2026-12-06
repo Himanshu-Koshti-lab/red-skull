@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { api, podHealth, type Health, type Me } from '../api'
 import { readQuery, usePoll, writeQuery } from '../hooks'
+import AppGraph from './AppGraph'
 import PodList from './PodList'
 import PodPanel from './PodPanel'
 import Sidebar, { type NsStat } from './Sidebar'
@@ -8,7 +9,8 @@ import Sidebar, { type NsStat } from './Sidebar'
 const SEVERITY: Record<Health, number> = { bad: 3, warn: 2, ok: 1, idle: 0 }
 
 export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
-  const [namespace, setNamespace] = useState(() => readQuery('ns'))
+  // Selected namespaces; empty means all. In the URL as ?ns=a,b.
+  const [nsFilter, setNsFilter] = useState<string[]>(() => readQuery('ns').split(',').filter(Boolean))
   const [search, setSearch] = useState(() => readQuery('q'))
   const [selected, setSelected] = useState<{ ns: string; name: string } | null>(() => {
     const p = readQuery('pod')
@@ -17,17 +19,23 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
     return { ns, name }
   })
   const [autoRefresh, setAutoRefresh] = useState(true)
+  const [view, setView] = useState<'list' | 'graph'>(() => (readQuery('view') === 'graph' ? 'graph' : 'list'))
 
   const cluster = usePoll(api.cluster, [], 30000)
   const namespaces = usePoll(api.namespaces, [], 30000)
   // All pods are fetched once and filtered here, so the sidebar can show per-namespace health.
   const pods = usePoll(() => api.pods(''), [], autoRefresh ? 5000 : 0)
+  // Connections change only when apps are redeployed: fetched for the graph view only, and polled slowly.
+  const connections = usePoll(() => (view === 'graph' ? api.connections() : Promise.resolve(null)), [view], autoRefresh ? 30000 : 0)
 
   useEffect(() => {
-    writeQuery({ ns: namespace, q: search, pod: selected ? `${selected.ns}/${selected.name}` : '' })
-  }, [namespace, search, selected])
+    writeQuery({ ns: nsFilter.join(','), q: search, pod: selected ? `${selected.ns}/${selected.name}` : '', view: view === 'graph' ? 'graph' : '' })
+  }, [nsFilter, search, selected, view])
 
-  const inNs = useMemo(() => (pods.data ?? []).filter((p) => !namespace || p.namespace === namespace), [pods.data, namespace])
+  const inNs = useMemo(() => {
+    const set = new Set(nsFilter)
+    return (pods.data ?? []).filter((p) => set.size === 0 || set.has(p.namespace))
+  }, [pods.data, nsFilter])
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -36,6 +44,7 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
       (p) =>
         p.name.toLowerCase().includes(q) ||
         p.namespace.toLowerCase().includes(q) ||
+        (p.version ?? '').toLowerCase().includes(q) ||
         p.status.toLowerCase().includes(q) ||
         (p.node ?? '').toLowerCase().includes(q) ||
         p.containers.some((c) => c.image.toLowerCase().includes(q)),
@@ -71,9 +80,14 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
     return { total: inNs.length, containers, restarts, ...by }
   }, [inNs])
 
-  const pickNs = (ns: string) => {
-    setNamespace(ns)
-    if (selected && ns && selected.ns !== ns) setSelected(null)
+  /** ns '' = all namespaces. Additive (a sidebar click) adds or removes one; else shows only `ns`. */
+  const pickNs = (ns: string, additive = false) => {
+    let next: string[]
+    if (!ns) next = []
+    else if (additive) next = nsFilter.includes(ns) ? nsFilter.filter((n) => n !== ns) : [...nsFilter, ns].sort()
+    else next = [ns]
+    setNsFilter(next)
+    if (selected && next.length && !next.includes(selected.ns)) setSelected(null)
   }
 
   const c = cluster.data
@@ -84,7 +98,7 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
         namespaces={namespaces.data ?? []}
         stats={nsStats.m}
         total={nsStats.total}
-        current={namespace}
+        current={nsFilter}
         onPick={pickNs}
         onSignOut={onSignOut}
       />
@@ -94,7 +108,9 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
           <div className="crumbs">
             <span className="crumb-root">{c?.context ?? 'cluster'}</span>
             <span className="crumb-sep">/</span>
-            <h1>{namespace || 'All namespaces'}</h1>
+            <h1 title={nsFilter.join(', ')}>
+              {nsFilter.length === 0 ? 'All namespaces' : nsFilter.length === 1 ? nsFilter[0] : `${nsFilter.length} namespaces`}
+            </h1>
           </div>
           <div className="cluster">
             {cluster.error ? (
@@ -120,12 +136,26 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
             )}
           </div>
           <div className="spacer" />
+          <div className="segmented view-switch" role="tablist" aria-label="View">
+            <button className={view === 'list' ? 'active' : ''} onClick={() => setView('list')} title="Pods grouped by namespace and app">
+              ☰ List
+            </button>
+            <button className={view === 'graph' ? 'active' : ''} onClick={() => setView('graph')} title="Apps as a star per namespace, with their connections">
+              ✦ Graph
+            </button>
+          </div>
           <label className={`live-toggle ${autoRefresh ? 'on' : ''}`} title="Refresh the pod list every 5 seconds">
             <input type="checkbox" checked={autoRefresh} onChange={(e) => setAutoRefresh(e.target.checked)} />
             {autoRefresh && <span className="live-dot" />}
             {autoRefresh ? 'Live' : 'Paused'}
           </label>
-          <button onClick={pods.refresh} title="Refresh now">
+          <button
+            onClick={() => {
+              pods.refresh()
+              if (view === 'graph') connections.refresh()
+            }}
+            title="Refresh now"
+          >
             ↻ Refresh
           </button>
         </header>
@@ -140,16 +170,33 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
         </div>
 
         <main className={selected ? 'main split' : 'main'}>
-          <PodList
-            pods={filtered}
-            loading={pods.loading && !pods.data}
-            error={pods.error}
-            compact={!!selected}
-            selected={selected}
-            onSelect={(p) => setSelected({ ns: p.namespace, name: p.name })}
-            search={search}
-            onSearch={setSearch}
-          />
+          {view === 'graph' ? (
+            <AppGraph
+              pods={filtered}
+              allPods={pods.data ?? []}
+              connections={connections.data}
+              loading={pods.loading && !pods.data}
+              error={pods.error ?? connections.error}
+              namespaces={nsFilter}
+              selected={selected}
+              onSelect={(p) => setSelected({ ns: p.namespace, name: p.name })}
+              onPickNs={pickNs}
+              search={search}
+              onSearch={setSearch}
+              compact={!!selected}
+            />
+          ) : (
+            <PodList
+              pods={filtered}
+              loading={pods.loading && !pods.data}
+              error={pods.error}
+              compact={!!selected}
+              selected={selected}
+              onSelect={(p) => setSelected({ ns: p.namespace, name: p.name })}
+              search={search}
+              onSearch={setSearch}
+            />
+          )}
           {selected && (
             <PodPanel
               key={`${selected.ns}/${selected.name}`}

@@ -8,8 +8,11 @@ Clicking a pod opens its [details](pod-details.md).
 ## Sidebar and header
 
 - **Namespaces:** *All namespaces*, then every namespace with its pod count and a dot showing its worst pod health:
-  green healthy, amber pending, coral failing, grey completed, hollow empty. Click one to filter the list. A
-  *Find namespace* box appears when there are more than 8.
+  green healthy, amber pending, coral failing, grey completed, hollow empty. **Click a namespace to add it to
+  the view, click it again to remove it**: the list, the stat cards and the graph cover all the selected
+  namespaces (the URL keeps them as `?ns=a,b`). Removing the last one shows all namespaces again. *N selected ✕*
+  in the section header, or *All namespaces*, clears the selection. A *Find namespace* box appears when there are
+  more than 8.
 - **Header:** `context / namespace`, the Kubernetes version and node count, the *Live* / *Paused* toggle, and *Refresh*.
 - **Stat cards:** pods, containers, healthy, pending, failing and total restarts in the selected namespace. A card
   that isn't zero gets a coloured top edge (all except pods and containers).
@@ -36,13 +39,54 @@ The tag next to an app shows how it runs:
 - Click a row to collapse or expand it. *Expand* / *Apps* / *Namespaces* expands everything, or collapses all apps
   or all namespaces. Your browser remembers what is collapsed.
 
+## Versions
+
+Each app row shows the **version** it runs, as a chip next to its name. The version comes from the pod's
+`app.kubernetes.io/version` label (or a plain `version` label). Without one, Red Skull uses the image tag of the app's
+main container: the container named after the app, else the first one. So `pgaas:0.14.1` gives `0.14.1`, an untagged
+image gives `latest`, and a digest-only image gives `@` plus 12 hex digits. While pods of one app run different
+versions (a rollout under way), the row shows every version in amber with its pod count, e.g. `0.14.0 ×1`
+`0.14.1 ×2`. The graph shows the version under each app's name, and its details panel shows it for apps and pods.
+The filter box matches versions too.
+
 ## Finding pods
 
-- **Filter box:** matches the pod, namespace, status, node or image.
+- **Filter box:** matches the pod, namespace, status, node, image or version.
 - **Sortable columns:** pod, status, restarts, node, age. Sorting applies within each app.
 - **Status as in `kubectl get pods`:** `Running`, `CrashLoopBackOff`, `ImagePullBackOff`, `Init:…`, `Terminating`, `Evicted`, and so on.
 - **Live refresh** every 5 s. Turn off *Live* to freeze the view.
 - **Links:** the URL holds the namespace, filter, pod, tab and container, so any view can be shared.
+
+## Graph view
+
+![Graph view](screenshots/19-graph-view.png)
+
+The **☰ List / ✦ Graph** switch in the header shows the same pods as a map of the cluster, drawn as space. Your
+choice is kept in the URL (`?view=graph`).
+
+- **Namespace = big circle, app = small circle inside it, pod = dot inside its app.** Pod dots, and the app and
+  namespace outlines, use the list's health colours.
+- **Arrows are configured connections:** app A → app B when A's env vars (literal values, ConfigMap refs,
+  `envFrom` ConfigMaps) or mounted ConfigMaps name one of B's Services. Both full names (`postgres.pgaas.svc:5432`)
+  and short names (`http://rpaas-pgaas-agent:8080`) count. A short name only counts when it reads like a host:
+  after `://` or `@`, before `:port`, or as the whole value of a key like `DB_HOST` or `API_URL`. This is how the
+  apps are *configured*, not live traffic. **Secrets are never read**, so a database URL that lives in a Secret
+  draws no arrow.
+- **Move around:** drag the background to pan, scroll to zoom (or use **+ / −**), **⤢** fits everything. Drag an
+  app to move it inside its namespace, or drag a namespace to move it with its apps. Dropped circles stay put;
+  **↺** resets the layout.
+- **Details, bottom right:** click a namespace, app or pod. A namespace shows its apps and health counts and can
+  filter the view to it; an app shows its pods and connections (with the env var or ConfigMap key each was found
+  in, never the value); a pod shows status, restarts, node and IP, and **Open pod details** opens it. Hovering an
+  app lights up its connections; double-clicking it opens its pod. A namespace can also be added to or removed
+  from the selected namespaces from here. **Resize the panel** by dragging its left edge, top edge or top-left
+  corner; the size is remembered, and double-clicking a handle resets it.
+- **Filtered views:** the namespace filter and the filter box apply. Apps outside the filter that a visible app
+  connects to are drawn faded, so you can still see where the arrows lead.
+
+![App details](screenshots/20-graph-details.png)
+
+Connections are refreshed every 30 s while *Live* is on, and only while the graph is showing.
 
 ## As a viewer
 

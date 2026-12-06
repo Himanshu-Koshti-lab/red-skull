@@ -18,7 +18,7 @@ metadata:
   name: red-skull
 rules:
   - apiGroups: [""]
-    resources: ["namespaces", "pods", "pods/log", "events", "configmaps", "nodes"]
+    resources: ["namespaces", "pods", "pods/log", "events", "configmaps", "nodes", "services"]
     verbs: ["get", "list", "watch"]
   - apiGroups: [""]
     resources: ["secrets"]

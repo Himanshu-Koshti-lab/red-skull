@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import { age, podHealth, type Health, type PodSummary } from '../api'
+import { versionsOf } from '../format'
 
 type SortKey = 'name' | 'status' | 'restarts' | 'age' | 'node'
 
@@ -183,6 +184,7 @@ export default function PodList({ pods, loading, error, compact, selected, onSel
                             <td colSpan={cols - 1}>
                               <span className={`caret ${appOpen ? 'open' : ''}`} />
                               <span className="app-name">{a.app}</span>
+                              <Versions pods={a.pods} />
                               {a.workloads.map((w) => (
                                 <span key={w} className="tag">
                                   {w}
@@ -315,4 +317,25 @@ function buildGroups(pods: PodSummary[], sort: { key: SortKey; dir: 1 | -1 }): N
         })
       return { ns, apps: appGroups, pods: total, restarts, counts }
     })
+}
+
+/** Version chip(s) of an app: one normally, several (with pod counts) while pods run different versions. */
+function Versions({ pods }: { pods: PodSummary[] }) {
+  const vs = versionsOf(pods)
+  if (vs.length === 0) return null
+  const mixed = vs.length > 1
+  return (
+    <>
+      {vs.map((v) => (
+        <span
+          key={v.version}
+          className={`tag version ${mixed ? 'mixed' : ''}`}
+          title={mixed ? `${v.count} of ${pods.length} pods run ${v.version}` : `Version ${v.version}`}
+        >
+          {v.version}
+          {mixed && <span className="version-n">×{v.count}</span>}
+        </span>
+      ))}
+    </>
+  )
 }
