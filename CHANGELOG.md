@@ -4,6 +4,8 @@ All notable changes to Red Skull. Versions follow [Semantic Versioning](https://
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-06
+
 ### Added
 - **Namespaces grouped by group and environment.** Namespaces with the labels `group` and `env` (`infra-dev`:
   `infra` / `dev`) are listed under their group in the sidebar, with a pod count and health dot per group.
@@ -149,7 +151,8 @@ First release.
 - Dev-profile quick login.
 - Dockerfile, in-cluster manifest with RBAC, Makefile.
 
-[Unreleased]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.5.0...HEAD
+[Unreleased]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.6.0...HEAD
+[1.6.0]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.2.0...v1.3.0

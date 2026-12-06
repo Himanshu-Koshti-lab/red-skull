@@ -97,6 +97,11 @@ Legend: 🔴 next up · 🟡 planned · ⚪ later. Every write action must be AD
 
 ---
 
+### Done in 1.6.0 ✅
+
+- Namespaces grouped by their `group` / `env` labels in the sidebar, with environment chips.
+- Runs in `infra-dev` (Kustomize overlay), with the namespace's network policy and quota.
+
 ### Done in 1.5.0 ✅
 
 - [x] Restart one pod, restart all (rollout restart), scale, delete pod: ADMIN-only, confirmed, audited (`rs_action_event`)
