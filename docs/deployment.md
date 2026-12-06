@@ -116,3 +116,11 @@ context (HTTPS or localhost), and HTTPS protects the session cookie.
 - Memory: about 250–320 MiB in use (request 320 Mi, limit 512 Mi). `JAVA_TOOL_OPTIONS` in the `Dockerfile` sizes the heap
   to 60 % of the container limit, with the serial GC, the C1 compiler only and 512 KiB thread stacks.
 - Logs are streamed straight from the Kubernetes API, and nothing is stored. Each open log view holds one watch connection.
+
+## Monitoring
+
+The monitoring stack (monitoring-infrastructure, one instance in `infra-dev`) reads `/actuator/prometheus` on port 8090 in every
+environment: the pod template's `prometheus.io/*` annotations opt in, and each namespace's NetworkPolicy
+`allow-monitoring` lets only that Prometheus in. The endpoint needs no login and holds counters and timings only.
+Logs (stdout) and container CPU/memory are collected without any setting. In Grafana: dashboard *Kubernetes
+apps*, app `red-skull`.

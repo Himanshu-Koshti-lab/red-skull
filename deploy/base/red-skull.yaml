@@ -52,6 +52,11 @@ spec:
   template:
     metadata:
       labels: { app: red-skull }
+      annotations:
+        # Read by the monitoring stack's Prometheus (monitoring-infrastructure, in infra-dev).
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8090"
+        prometheus.io/path: /actuator/prometheus
     spec:
       serviceAccountName: red-skull
       enableServiceLinks: false
