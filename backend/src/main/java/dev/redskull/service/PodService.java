@@ -167,7 +167,8 @@ public class PodService {
 		int restarts = main.stream().mapToInt(cs -> cs.getRestartCount() == null ? 0 : cs.getRestartCount()).sum();
 
 		String[] workload = workloadOf(pod);
-		return new PodSummary(pod.getMetadata().getNamespace(), pod.getMetadata().getName(), appOf(pod, workload[1]),
+		String app = appOf(pod, workload[1]);
+		return new PodSummary(pod.getMetadata().getNamespace(), pod.getMetadata().getName(), app, versionOf(pod, app),
 				workload[0], workload[1], status.getPhase(), displayStatus(pod), ready,
 				safe(pod.getSpec().getContainers()).size(), restarts, pod.getSpec().getNodeName(), status.getPodIP(),
 				pod.getMetadata().getCreationTimestamp(), containers);
@@ -186,6 +187,45 @@ public class PodService {
 			}
 		}
 		return workloadName;
+	}
+
+	private static final List<String> VERSION_LABELS = List.of("app.kubernetes.io/version", "version");
+
+	/**
+	 * The version an app's pod runs: a version label if the pod has one, else the image tag of its main
+	 * container (the one named after the app, else the first). {@code repo/app:1.4.2} gives {@code 1.4.2}, an
+	 * untagged image {@code latest}, a digest-only image {@code @} and the first 12 hex digits.
+	 */
+	static String versionOf(Pod pod, String app) {
+		Map<String, String> labels = pod.getMetadata().getLabels();
+		if (labels != null) {
+			for (String key : VERSION_LABELS) {
+				String v = labels.get(key);
+				if (v != null && !v.isBlank()) return v;
+			}
+		}
+		List<Container> containers = safe(pod.getSpec().getContainers());
+		if (containers.isEmpty()) return null;
+		Container main = containers.stream().filter(c -> c.getName().equals(app)).findFirst().orElse(containers.get(0));
+		return imageTag(main.getImage());
+	}
+
+	static String imageTag(String image) {
+		if (image == null || image.isBlank()) return null;
+		String ref = image;
+		String digest = null;
+		int at = ref.indexOf('@');
+		if (at >= 0) {
+			digest = ref.substring(at + 1);
+			ref = ref.substring(0, at);
+		}
+		int colon = ref.lastIndexOf(':');
+		if (colon > ref.lastIndexOf('/')) return ref.substring(colon + 1);
+		if (digest != null) {
+			String hex = digest.contains(":") ? digest.substring(digest.indexOf(':') + 1) : digest;
+			return "@" + hex.substring(0, Math.min(12, hex.length()));
+		}
+		return "latest";
 	}
 
 	/**

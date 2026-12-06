@@ -14,8 +14,9 @@ interface Props {
   namespaces: NamespaceInfo[]
   stats: Map<string, NsStat>
   total: NsStat
-  current: string
-  onPick: (ns: string) => void
+  /** Selected namespaces; empty = all. */
+  current: string[]
+  onPick: (ns: string, additive?: boolean) => void
   onSignOut: () => void
 }
 
@@ -37,25 +38,32 @@ export default function Sidebar({ me, namespaces, stats, total, current, onPick,
 
       <div className="sb-section">
         <span>Namespaces</span>
-        <span className="sb-count">{namespaces.length}</span>
+        {current.length > 1 ? (
+          <button className="sb-clear" onClick={() => onPick('')} title="Clear the selection: all namespaces">
+            {current.length} selected ✕
+          </button>
+        ) : (
+          <span className="sb-count">{namespaces.length}</span>
+        )}
       </div>
       {namespaces.length > 8 && (
         <input className="sb-filter" placeholder="Find namespace…" value={filter} onChange={(e) => setFilter(e.target.value)} />
       )}
 
       <nav className="sb-nav">
-        <NsItem label="All namespaces" stat={total} active={current === ''} onClick={() => onPick('')} all />
+        <NsItem label="All namespaces" stat={total} active={current.length === 0} onClick={() => onPick('')} all />
         {list.map((n) => (
           <NsItem
             key={n.name}
             label={n.name}
             stat={stats.get(n.name) ?? { pods: 0, health: null }}
-            active={current === n.name}
-            onClick={() => onPick(n.name)}
+            active={current.includes(n.name)}
+            onClick={() => onPick(n.name, true)}
             terminating={n.phase === 'Terminating'}
           />
         ))}
         {list.length === 0 && q && <div className="sb-empty">No namespace matches.</div>}
+        <div className="sb-hint">Click to add or remove namespaces</div>
       </nav>
 
       <Session me={me} onSignOut={onSignOut} />
@@ -79,7 +87,12 @@ function NsItem({
   terminating?: boolean
 }) {
   return (
-    <button className={`ns-item ${active ? 'active' : ''} ${stat.pods ? '' : 'empty-ns'}`} onClick={onClick} title={label}>
+    <button
+      className={`ns-item ${active ? 'active' : ''} ${stat.pods ? '' : 'empty-ns'}`}
+      onClick={onClick}
+      title={all ? 'Show all namespaces' : active ? `Remove ${label} from the view` : `Add ${label} to the view`}
+      aria-pressed={all ? undefined : active}
+    >
       {all ? <span className="ns-glyph">◎</span> : <span className={`dot small ${stat.health ?? 'none'}`} />}
       <span className="ns-label">{label}</span>
       {terminating && <span className="tag">terminating</span>}

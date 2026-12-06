@@ -18,10 +18,19 @@ public final class Dtos {
 			String reason, boolean init) {
 	}
 
-	public record PodSummary(String namespace, String name, String app, String workloadKind,
+	/** {@code version}: the app version this pod runs (version label, else the main container's image tag). */
+	public record PodSummary(String namespace, String name, String app, String version, String workloadKind,
 			String workloadName, String phase, String status, int readyContainers,
 			int totalContainers, int restarts, String node, String podIp, String createdAt,
 			List<ContainerSummary> containers) {
+	}
+
+	/**
+	 * {@code fromApp} is configured to reach {@code toApp}: {@code services} it names ("svc.ns"), and {@code via},
+	 * where the reference was found (env var name or ConfigMap key; never the value).
+	 */
+	public record Connection(String fromNamespace, String fromApp, String toNamespace, String toApp,
+			List<String> services, List<String> via) {
 	}
 
 	public record PortInfo(String name, Integer containerPort, String protocol) {

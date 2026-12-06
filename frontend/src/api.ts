@@ -29,6 +29,8 @@ export interface PodSummary {
   name: string
   /** Application name used for grouping (app labels, else the owning workload). */
   app: string
+  /** Version it runs: `app.kubernetes.io/version` / `version` label, else the main container's image tag. */
+  version: string | null
   workloadKind: string
   workloadName: string
   phase: string
@@ -40,6 +42,18 @@ export interface PodSummary {
   podIp: string | null
   createdAt: string
   containers: ContainerSummary[]
+}
+
+/** `fromApp` is configured (env vars / ConfigMaps) to reach `toApp`. `via` names where; never values. */
+export interface Connection {
+  fromNamespace: string
+  fromApp: string
+  toNamespace: string
+  toApp: string
+  /** Services named, as "svc.namespace". */
+  services: string[]
+  /** Where the reference was found: "env DB_HOST", "configmap/app-config:servers.yml". */
+  via: string[]
 }
 
 export interface ContainerDetail {
@@ -265,6 +279,7 @@ export const api = {
   cluster: () => get<ClusterInfo>('/api/cluster'),
   namespaces: () => get<NamespaceInfo[]>('/api/namespaces'),
   pods: (ns: string) => get<PodSummary[]>(ns ? `/api/pods?namespace=${e(ns)}` : '/api/pods'),
+  connections: () => get<Connection[]>('/api/connections'),
   pod: (ns: string, pod: string) => get<PodDetail>(podPath(ns, pod)),
   events: (ns: string, pod: string) => get<EventInfo[]>(`${podPath(ns, pod)}/events`),
   env: (ns: string, pod: string, c: string, mode: 'spec' | 'runtime', reveal: boolean) =>
