@@ -52,7 +52,7 @@ make pgaas-token                                 # once: stores the token in Sec
 kubectl -n red-skull create secret generic red-skull-auth \
   --from-literal=admin-password='…' --from-literal=viewer-password='…'   # seed passwords, first start only
 make deploy KIND_CLUSTER=learn                  # build image, kind load, apply, wait for the database and rollout
-kubectl -n red-skull port-forward svc/red-skull 8091:80   # → http://localhost:8091
+make port-forward                               # → http://localhost:8091
 ```
 
 `make deploy` runs: `docker build` → `kind load docker-image` → `kubectl apply -f deploy/red-skull.yaml -f deploy/30-pgaas-agent.yaml` →
