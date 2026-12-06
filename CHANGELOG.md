@@ -4,6 +4,9 @@ All notable changes to Red Skull. Versions follow [Semantic Versioning](https://
 
 ## [Unreleased]
 
+### Added
+- **Prometheus metrics** on `/actuator/prometheus` (public, like health), with HTTP latency histograms, read by the monitoring stack. `infra-dev` gets the NetworkPolicy `allow-monitoring`.
+
 ## [1.6.1] - 2026-12-06
 
 ### Fixed

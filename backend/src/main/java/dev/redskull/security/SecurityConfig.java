@@ -41,6 +41,8 @@ public class SecurityConfig {
 						.dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll()
 						.requestMatchers("/", "/index.html", "/favicon.svg", "/assets/**").permitAll()
 						.requestMatchers("/actuator/health/**").permitAll()
+						// Metrics for the monitoring stack's Prometheus: no data, no secrets.
+						.requestMatchers("/actuator/prometheus").permitAll()
 						.requestMatchers("/api/auth/csrf", "/api/auth/challenge", "/api/auth/login", "/api/auth/dev-accounts")
 						.permitAll()
 						.anyRequest().authenticated())
