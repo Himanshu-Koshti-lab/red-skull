@@ -4,6 +4,8 @@ All notable changes to Red Skull. Versions follow [Semantic Versioning](https://
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-06
+
 ### Added
 - **Restart pod, restart all, scale and delete pod** (ADMIN). In the pod details header and the graph's details
   panel. *Restart pod* replaces only that pod (its controller recreates it, the others keep running); *Restart all
@@ -16,7 +18,7 @@ All notable changes to Red Skull. Versions follow [Semantic Versioning](https://
 
 ### Fixed
 - **Red Skull shows its own version.** The image was always tagged `red-skull:dev`, so the console listed itself as
-  `dev`. `make image` / `make deploy` now tag it with the version in `backend/pom.xml` (`red-skull:1.4.0`), and the
+  `dev`. `make image` / `make deploy` now tag it with the version in `backend/pom.xml` (`red-skull:1.5.0`), and the
   manifest names that tag.
 
 ## [1.4.0] - 2026-12-06
@@ -131,7 +133,8 @@ First release.
 - Dev-profile quick login.
 - Dockerfile, in-cluster manifest with RBAC, Makefile.
 
-[Unreleased]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.1.0...v1.2.0

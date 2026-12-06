@@ -97,6 +97,12 @@ Legend: 🔴 next up · 🟡 planned · ⚪ later. Every write action must be AD
 
 ---
 
+### Done in 1.5.0 ✅
+
+- [x] Restart one pod, restart all (rollout restart), scale, delete pod: ADMIN-only, confirmed, audited (`rs_action_event`)
+- [x] Apps scaled to 0 stay visible in the list and the graph, with Scale to bring them back
+- [x] The image is tagged with the real version, so Red Skull shows its own version
+
 ### Done in 1.4.0 ✅
 
 - [x] Graph view: namespaces, apps and pods as a pannable, zoomable map, with app-to-app connections from env vars and ConfigMaps
