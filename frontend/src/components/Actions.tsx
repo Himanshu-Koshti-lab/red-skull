@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { api, type PodSummary, type WorkloadInfo } from '../api'
 
 /*
@@ -152,7 +153,9 @@ function Confirm({
     }
   }
 
-  return (
+  // Portal to <body>: opened from the graph's info panel, the dialog would otherwise be clipped by the graph and
+  // pick up the panel's button styles.
+  return createPortal(
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()} onPointerDown={(e) => e.stopPropagation()}>
       <div className="modal card action-modal" role="dialog" aria-label={title}>
         <div className="modal-head">
@@ -186,7 +189,8 @@ function Confirm({
         </div>
         <div className="muted small">Recorded in the audit log with your user name.</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 

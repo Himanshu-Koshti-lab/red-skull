@@ -730,8 +730,11 @@ mark { background: var(--mark-bg); color: var(--mark-text); border-radius: 2px; 
 .panel-head .actions { margin-left: auto; margin-right: 6px; }
 button.danger { color: var(--bad-fg); border-color: rgba(251, 113, 133, .35); }
 button.danger:hover:not(:disabled) { background: rgba(251, 113, 133, .1); border-color: rgba(251, 113, 133, .6); color: var(--bad-fg); }
-button.danger-solid { background: var(--bad); border-color: var(--bad); color: #fff; padding: 7px 14px; }
-button.danger-solid:hover:not(:disabled) { filter: brightness(1.08); background: var(--bad); color: #fff; }
+/* Same strong red in both themes: white text stays readable (the dark theme's --bad is too light for it). */
+button.danger-solid { background: #e11d48; border-color: #e11d48; color: #fff; font-weight: 600; padding: 7px 14px; }
+button.danger-solid:hover:not(:disabled) { background: #be123c; border-color: #be123c; color: #fff; }
+/* Disabled (name not typed yet): an outline with readable text instead of a washed-out fill. */
+button.danger-solid:disabled { opacity: 1; background: transparent; color: var(--bad-fg); border-color: rgba(225, 29, 72, .45); border-style: dashed; font-weight: 500; }
 .action-modal { width: 460px; }
 .action-body { display: flex; flex-direction: column; gap: 8px; font-size: 12.5px; line-height: 1.5; color: var(--text2); }
 .action-body p { margin: 0; }
