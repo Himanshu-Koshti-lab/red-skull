@@ -22,4 +22,6 @@ RUN useradd --system --uid 10001 app
 USER 10001
 COPY --from=api /app.jar /app/app.jar
 EXPOSE 8090
-ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "/app/app.jar"]
+# Small, mostly idle service: the serial GC and the C1 compiler only need far less memory, and start faster.
+ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=60 -XX:+ExitOnOutOfMemoryError -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xss512k"
+ENTRYPOINT ["java", "-jar", "/app/app.jar"]

@@ -132,6 +132,14 @@ one workload), and Restart pod / Delete pod for a pod.
 
 ![Scaled to 0 in the graph](screenshots/33-scaled-to-zero-graph.png)
 
+**Pause and resume a namespace.** With exactly one namespace selected, the top bar has **⏸ Pause <namespace>**: it
+scales every running Deployment and StatefulSet of that namespace to 0, for example a qa environment nobody is using,
+to free its memory. You type the namespace name to confirm. Each workload remembers its replica count in the
+annotation `redskull.dev/paused-replicas`; **▶ Resume <namespace>** brings them all back. A workload scaled up while
+paused (a redeploy, or Scale) keeps that count. Volumes, Secrets, Services and DaemonSets are not touched. The sidebar
+tags a paused namespace *paused*. Kubernetes' own namespaces (`kube-system`, ...) and the namespace Red Skull runs in
+can't be paused.
+
 Each one asks for confirmation, is checked again on the server, and is recorded with your user name, success or
 failure, in table `rs_action_event` and in the server log. Viewers see no buttons. Turn actions off for everyone with
 `REDSKULL_ALLOW_ACTIONS=false` (see [configuration.md](configuration.md)).

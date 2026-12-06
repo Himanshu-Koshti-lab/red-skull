@@ -19,6 +19,8 @@ interface Props {
   onPick: (ns: string, additive?: boolean) => void
   /** Show exactly these namespaces (a group or an environment); picking the current set again shows all. */
   onPickSet: (names: string[]) => void
+  /** Namespaces whose workloads were all paused (scaled to 0 by Pause). */
+  paused: Set<string>
   onSignOut: () => void
 }
 
@@ -60,7 +62,7 @@ function sum(names: string[], stats: Map<string, NsStat>): NsStat {
 }
 
 /** Left rail: brand, namespace navigation and the signed-in session. */
-export default function Sidebar({ me, namespaces, stats, total, current, onPick, onPickSet, onSignOut }: Props) {
+export default function Sidebar({ me, namespaces, stats, total, current, onPick, onPickSet, paused, onSignOut }: Props) {
   const [filter, setFilter] = useState('')
   const q = filter.trim().toLowerCase()
   const list = namespaces.filter((n) => !q || [n.name, n.group ?? '', n.env ?? ''].some((s) => s.toLowerCase().includes(q)))
@@ -77,6 +79,7 @@ export default function Sidebar({ me, namespaces, stats, total, current, onPick,
       active={current.includes(n.name)}
       onClick={() => onPick(n.name, true)}
       terminating={n.phase === 'Terminating'}
+      paused={paused.has(n.name)}
       nested={grouped}
     />
   )
@@ -164,6 +167,7 @@ function NsItem({
   onClick,
   all,
   terminating,
+  paused,
   nested,
 }: {
   label: string
@@ -172,6 +176,7 @@ function NsItem({
   onClick: () => void
   all?: boolean
   terminating?: boolean
+  paused?: boolean
   /** Under a group heading: indented. */
   nested?: boolean
 }) {
@@ -185,6 +190,7 @@ function NsItem({
       {all ? <span className="ns-glyph">◎</span> : <span className={`dot small ${stat.health ?? 'none'}`} />}
       <span className="ns-label">{label}</span>
       {terminating && <span className="tag">terminating</span>}
+      {paused && <span className="tag paused" title="Paused: its apps are scaled to 0. Select it and click Resume.">paused</span>}
       <span className="ns-num">{stat.pods}</span>
     </button>
   )

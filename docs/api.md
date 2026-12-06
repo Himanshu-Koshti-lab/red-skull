@@ -63,6 +63,9 @@ call, refused or failed ones included, is written to table `rs_action_event` and
 | GET | `/api/namespaces/{ns}/workloads/{kind}/{name}` | `{namespace, kind, name, replicas, ready, updated, available, canScale, canRestart}`. `kind`: `Deployment`, `StatefulSet`, `DaemonSet`, `ReplicaSet` |
 | POST | `/api/namespaces/{ns}/workloads/{kind}/{name}/restart` | Rollout restart (stamps `kubectl.kubernetes.io/restartedAt` on the pod template). Not for ReplicaSets |
 | PUT | `/api/namespaces/{ns}/workloads/{kind}/{name}/scale` | Body `{"replicas": n}`, 0–50. Not for DaemonSets |
+| GET | `/api/pause-states` | Per namespace with Deployments / StatefulSets: `[{namespace, running, paused, protectedReason}]`. `protectedReason`: why it can't be paused, or null. Any signed-in user |
+| POST | `/api/namespaces/{ns}/pause` | Scale every running Deployment and StatefulSet to 0, noting each count in the annotation `redskull.dev/paused-replicas`: `{namespace, changed: ["Deployment/web 2→0", ...]}`. `403` for Kubernetes' namespaces and Red Skull's own |
+| POST | `/api/namespaces/{ns}/resume` | Give each paused workload its noted count back (or keep a count set meanwhile) and drop the note: `{namespace, changed}` |
 | POST | `/api/namespaces/{ns}/pods/{pod}/restart` | Restart one pod: delete it so its controller replaces it. `403` for a pod without a controller or a static pod. `204` |
 | DELETE | `/api/namespaces/{ns}/pods/{pod}` | Delete a pod; its controller (if any) creates a replacement. `204` |
 

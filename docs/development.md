@@ -24,7 +24,8 @@ To work on the UI against the in-cluster Red Skull instead of a local backend, p
 
 | Target | Does |
 |---|---|
-| `make cluster` | `kind create cluster --name learn --config deploy/kind-cluster.yaml` |
+| `make cluster` | `kind create cluster --name learn --config deploy/kind-cluster.yaml`, then `make metrics-server` |
+| `make metrics-server` | Install metrics-server (`deploy/metrics-server/`: the v0.9.1 release manifest plus `--kubelet-insecure-tls`, which kind needs), so `kubectl top nodes` / `kubectl top pods -A` work |
 | `make backend` / `make frontend` | Dev servers |
 | `make build` | `npm ci && npm run build`, then `mvnw package` → `backend/target/red-skull-<version>.jar` with the UI inside |
 | `make run` | `build`, then run the jar with the dev profile |
