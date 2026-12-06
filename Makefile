@@ -1,6 +1,8 @@
 .PHONY: cluster backend frontend build run image kind-load pgaas-token check-token deploy port-forward undeploy clean
 
-IMAGE ?= red-skull:dev
+# The version in backend/pom.xml (bumped at each release) tags the image, so Red Skull's list and graph show it.
+VERSION := $(shell awk '/<artifactId>red-skull<\/artifactId>/{f=1} f && /<version>/{gsub(/.*<version>|<\/version>.*/, ""); print; exit}' backend/pom.xml)
+IMAGE ?= red-skull:$(VERSION)
 KIND_CLUSTER ?= learn
 NS ?= red-skull
 LOCAL_PORT ?= 8091
@@ -47,7 +49,8 @@ check-token:
 	  { echo "No PGaas app token yet: ask a PGaas admin to issue one for red-skull/dev, then run: make pgaas-token"; exit 1; }
 
 deploy: kind-load check-token
-	kubectl apply -f deploy/red-skull.yaml -f deploy/30-pgaas-agent.yaml
+	@# The manifest's image is set to $(IMAGE), so a version bump needs no edit there.
+	sed 's|image: red-skull:.*|image: $(IMAGE)|' deploy/red-skull.yaml | kubectl apply -f - -f deploy/30-pgaas-agent.yaml
 	kubectl -n $(NS) rollout restart deploy/red-skull
 	kubectl -n $(NS) rollout status deploy/red-skull-pgaas-agent --timeout=120s
 	@# Red Skull waits for the Secret red-skull-db, which pgaas-agent writes once PGaas sends the credentials.

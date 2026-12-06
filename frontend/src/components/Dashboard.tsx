@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
-import { api, podHealth, type Health, type Me } from '../api'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { api, podHealth, type Health, type Me, type PodSummary } from '../api'
 import { readQuery, usePoll, writeQuery } from '../hooks'
+import { Toast, type Notify } from './Actions'
 import AppGraph from './AppGraph'
 import PodList from './PodList'
 import PodPanel from './PodPanel'
@@ -25,6 +26,8 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
   const namespaces = usePoll(api.namespaces, [], 30000)
   // All pods are fetched once and filtered here, so the sidebar can show per-namespace health.
   const pods = usePoll(() => api.pods(''), [], autoRefresh ? 5000 : 0)
+  // Deployments / StatefulSets at 0 replicas: they have no pods, so they come from here to stay visible.
+  const scaledDown = usePoll(api.scaledDown, [], autoRefresh ? 10000 : 0)
   // Connections change only when apps are redeployed: fetched for the graph view only, and polled slowly.
   const connections = usePoll(() => (view === 'graph' ? api.connections() : Promise.resolve(null)), [view], autoRefresh ? 30000 : 0)
 
@@ -36,6 +39,16 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
     const set = new Set(nsFilter)
     return (pods.data ?? []).filter((p) => set.size === 0 || set.has(p.namespace))
   }, [pods.data, nsFilter])
+
+  const idle = useMemo(() => {
+    const set = new Set(nsFilter)
+    const q = search.trim().toLowerCase()
+    return (scaledDown.data ?? []).filter(
+      (w) =>
+        (set.size === 0 || set.has(w.namespace)) &&
+        (!q || [w.name, w.app, w.namespace, w.version ?? '', 'scaled'].some((s) => s.toLowerCase().includes(q))),
+    )
+  }, [scaledDown.data, nsFilter, search])
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -89,6 +102,18 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
     setNsFilter(next)
     if (selected && next.length && !next.includes(selected.ns)) setSelected(null)
   }
+
+  // Write actions (restart / scale / delete pod): ADMIN and switched on on the server; results in a toast.
+  const canAct = !!cluster.data?.allowActions
+  const [toast, setToast] = useState<{ message: string; tone: 'ok' | 'bad' } | null>(null)
+  const notify: Notify = useCallback((message, tone = 'ok') => setToast({ message, tone }), [])
+  const refreshPods = pods.refresh
+  const refreshIdle = scaledDown.refresh
+  const afterAction = useCallback(() => {
+    refreshPods()
+    refreshIdle()
+    setTimeout(refreshPods, 1500) // the controller reacts a moment later
+  }, [refreshPods, refreshIdle])
 
   const c = cluster.data
   return (
@@ -173,6 +198,7 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
           {view === 'graph' ? (
             <AppGraph
               pods={filtered}
+              scaledDown={idle}
               allPods={pods.data ?? []}
               connections={connections.data}
               loading={pods.loading && !pods.data}
@@ -181,6 +207,9 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
               selected={selected}
               onSelect={(p) => setSelected({ ns: p.namespace, name: p.name })}
               onPickNs={pickNs}
+              canAct={canAct}
+              notify={notify}
+              onChanged={afterAction}
               search={search}
               onSearch={setSearch}
               compact={!!selected}
@@ -188,6 +217,8 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
           ) : (
             <PodList
               pods={filtered}
+              scaledDown={idle}
+              actions={canAct ? { notify, onChanged: afterAction } : null}
               loading={pods.loading && !pods.data}
               error={pods.error}
               compact={!!selected}
@@ -204,10 +235,15 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
               name={selected.name}
               cluster={c}
               onClose={() => setSelected(null)}
+              canAct={canAct}
+              notify={notify}
+              onChanged={afterAction}
+              podCount={workloadPods(pods.data ?? [], selected.ns, selected.name)}
             />
           )}
         </main>
       </div>
+      {toast && <Toast message={toast.message} tone={toast.tone} onClose={() => setToast(null)} />}
     </div>
   )
 }
@@ -219,4 +255,11 @@ function Stat({ label, value, tone }: { label: string; value: number; tone?: str
       <span className="stat-value">{value}</span>
     </div>
   )
+}
+
+/** How many pods share the selected pod's workload (undefined while unknown). */
+function workloadPods(pods: PodSummary[], ns: string, name: string): number | undefined {
+  const p = pods.find((x) => x.namespace === ns && x.name === name)
+  if (!p) return undefined
+  return pods.filter((x) => x.namespace === ns && x.workloadKind === p.workloadKind && x.workloadName === p.workloadName).length
 }

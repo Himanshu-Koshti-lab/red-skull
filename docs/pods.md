@@ -88,10 +88,50 @@ choice is kept in the URL (`?view=graph`).
 
 Connections are refreshed every 30 s while *Live* is on, and only while the graph is showing.
 
+## Actions (ADMIN)
+
+The pod details header has **↻ Restart pod**, **⟳ Restart all (N)** and **⇅ Scale** (or **🗑 Delete pod** for a pod
+nothing would recreate). The graph's details panel has Restart all and Scale for an app (when all its pods belong to
+one workload), and Restart pod / Delete pod for a pod.
+
+![Pod actions in the details header](screenshots/21-pod-actions.png)
+
+![Scale dialog](screenshots/22-scale.png)
+
+- **Restart pod**: only this pod. It is deleted and its controller creates a fresh one; the workload's other pods
+  keep running. Refused for a pod without a controller (it would not come back) and for a static pod.
+- **Restart all (N)**: a rollout restart of the pod's Deployment, StatefulSet or DaemonSet, like
+  `kubectl rollout restart`: **every** pod is replaced, gradually, following the update strategy.
+- **Scale**: set the replicas of a Deployment, StatefulSet or ReplicaSet (0–50) with − / + or a number. Scaling a
+  running workload to 0 needs its name typed in.
+- **Delete pod**: only for pods nothing recreates (a bare pod, or a static pod). A pod **without a controller** does
+  not come back, so its name must be typed in first. For any other pod, use Restart pod.
+
+![Restart only this pod](screenshots/26-restart-pod.png)
+
+![Restart all pods](screenshots/25-restart-all.png)
+
+![Scaling to 0 needs the name typed in](screenshots/24-scale-to-zero-confirmed.png)
+
+![Deleting a pod without a controller](screenshots/27-delete-standalone.png)
+
+![Restart and Scale in the graph](screenshots/28-graph-app-actions.png)
+
+**Scaled to 0.** A Deployment or StatefulSet at 0 replicas has no pods, but it stays in the list (tagged
+*scaled to 0*) and in the graph (an empty dashed circle with a 0), with **Scale** for ADMINs to bring it back.
+
+![Scaled to 0 in the list](screenshots/32-scaled-to-zero-list.png)
+
+![Scaled to 0 in the graph](screenshots/33-scaled-to-zero-graph.png)
+
+Each one asks for confirmation, is checked again on the server, and is recorded with your user name, success or
+failure, in table `rs_action_event` and in the server log. Viewers see no buttons. Turn actions off for everyone with
+`REDSKULL_ALLOW_ACTIONS=false` (see [configuration.md](configuration.md)).
+
 ## As a viewer
 
 ![Viewer landing page](screenshots/12-viewer-landing.png)
 
-The same console. The sidebar shows `VIEWER` and *Read-only · secrets masked*.
+The same console, without the action buttons. The sidebar shows `VIEWER` and *Read-only · secrets masked*.
 
 *See also:* [pod-details.md](pod-details.md) · [api.md](api.md#cluster-and-pods)

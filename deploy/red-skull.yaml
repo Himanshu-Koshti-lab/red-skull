@@ -26,6 +26,13 @@ rules:
   - apiGroups: [""]
     resources: ["pods/exec"]
     verbs: ["get", "create"]
+  # Actions (restart, scale, delete pod). Drop these two rules (and set REDSKULL_ALLOW_ACTIONS=false) for read-only.
+  - apiGroups: ["apps"]
+    resources: ["deployments", "statefulsets", "daemonsets", "replicasets"]
+    verbs: ["get", "list", "patch"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["delete"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
@@ -57,7 +64,7 @@ spec:
       enableServiceLinks: false
       containers:
         - name: red-skull
-          image: red-skull:dev
+          image: red-skull:1.5.0 # make deploy sets the version from backend/pom.xml
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
@@ -70,6 +77,8 @@ spec:
             - name: REDSKULL_ALLOW_SECRET_REVEAL
               value: "true"
             - name: REDSKULL_ALLOW_EXEC
+              value: "true"
+            - name: REDSKULL_ALLOW_ACTIONS
               value: "true"
             # SEED passwords, used only when the user does not exist in the database yet (first start).
             # After that users change their password in the UI and these are ignored. Create them with:

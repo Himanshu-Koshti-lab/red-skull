@@ -4,6 +4,23 @@ All notable changes to Red Skull. Versions follow [Semantic Versioning](https://
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-06
+
+### Added
+- **Restart pod, restart all, scale and delete pod** (ADMIN). In the pod details header and the graph's details
+  panel. *Restart pod* replaces only that pod (its controller recreates it, the others keep running); *Restart all
+  (N)* is a rollout restart of the Deployment, StatefulSet or DaemonSet; scale sets 0–50 replicas; *delete pod* is
+  for pods nothing recreates. Every action asks for confirmation (a typed name for a pod that won't come back or for
+  scaling to 0) and is audited, refusals included, in the new table `rs_action_event` and the server log.
+  Switch: `REDSKULL_ALLOW_ACTIONS`. RBAC gains `get, list, patch` on apps workloads and `delete` on pods.
+- **Apps scaled to 0 stay visible**: in the list (tagged *scaled to 0*) and the graph (an empty dashed circle), with
+  Scale for ADMINs to bring them back. New endpoint `GET /api/scaled-down`.
+
+### Fixed
+- **Red Skull shows its own version.** The image was always tagged `red-skull:dev`, so the console listed itself as
+  `dev`. `make image` / `make deploy` now tag it with the version in `backend/pom.xml` (`red-skull:1.5.0`), and the
+  manifest names that tag.
+
 ## [1.4.0] - 2026-12-06
 
 A graph view of the cluster, several namespaces at once, and the version each app runs.
@@ -116,7 +133,8 @@ First release.
 - Dev-profile quick login.
 - Dockerfile, in-cluster manifest with RBAC, Makefile.
 
-[Unreleased]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.1.0...v1.2.0

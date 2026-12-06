@@ -5,7 +5,9 @@ import dev.redskull.service.ConnectionService;
 import dev.redskull.service.EnvService;
 import dev.redskull.service.LogService;
 import dev.redskull.service.PodService;
+import dev.redskull.service.WorkloadService;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
@@ -19,12 +21,15 @@ public class PodController {
 	private final EnvService env;
 	private final LogService logs;
 	private final ConnectionService connections;
+	private final WorkloadService workloads;
 
-	public PodController(PodService pods, EnvService env, LogService logs, ConnectionService connections) {
+	public PodController(PodService pods, EnvService env, LogService logs, ConnectionService connections,
+			WorkloadService workloads) {
 		this.pods = pods;
 		this.env = env;
 		this.logs = logs;
 		this.connections = connections;
+		this.workloads = workloads;
 	}
 
 	@GetMapping("/cluster")
@@ -52,6 +57,45 @@ public class PodController {
 	@GetMapping("/namespaces/{ns}/pods/{pod}")
 	public PodDetail pod(@PathVariable String ns, @PathVariable String pod) {
 		return pods.detail(ns, pod);
+	}
+
+	/* ---- Write actions: ADMIN-only, need redskull.allow-actions, audited (WorkloadService). ---- */
+
+	@DeleteMapping("/namespaces/{ns}/pods/{pod}")
+	public ResponseEntity<Void> deletePod(@PathVariable String ns, @PathVariable String pod) {
+		workloads.deletePod(ns, pod);
+		return ResponseEntity.noContent().build();
+	}
+
+	/** Deployments and StatefulSets at 0 replicas (no pods, so not in /pods). */
+	@GetMapping("/scaled-down")
+	public List<ScaledDown> scaledDown() {
+		return workloads.scaledDown();
+	}
+
+	/** Restart one pod: delete it so its controller replaces it (refused without a controller). */
+	@PostMapping("/namespaces/{ns}/pods/{pod}/restart")
+	public ResponseEntity<Void> restartPod(@PathVariable String ns, @PathVariable String pod) {
+		workloads.restartPod(ns, pod);
+		return ResponseEntity.noContent().build();
+	}
+
+	@GetMapping("/namespaces/{ns}/workloads/{kind}/{name}")
+	public WorkloadInfo workload(@PathVariable String ns, @PathVariable String kind, @PathVariable String name) {
+		return workloads.workload(ns, kind, name);
+	}
+
+	@PostMapping("/namespaces/{ns}/workloads/{kind}/{name}/restart")
+	public WorkloadInfo restart(@PathVariable String ns, @PathVariable String kind, @PathVariable String name) {
+		workloads.restart(ns, kind, name);
+		return workloads.workload(ns, kind, name);
+	}
+
+	@PutMapping("/namespaces/{ns}/workloads/{kind}/{name}/scale")
+	public WorkloadInfo scale(@PathVariable String ns, @PathVariable String kind, @PathVariable String name,
+			@RequestBody ScaleRequest body) {
+		workloads.scale(ns, kind, name, body.replicas());
+		return workloads.workload(ns, kind, name);
 	}
 
 	@GetMapping("/namespaces/{ns}/pods/{pod}/events")

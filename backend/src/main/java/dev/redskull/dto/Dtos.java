@@ -8,7 +8,7 @@ public final class Dtos {
 	}
 
 	public record ClusterInfo(String context, String server, String version, int nodes, boolean inCluster,
-			boolean allowSecretReveal, boolean allowExec) {
+			boolean allowSecretReveal, boolean allowExec, boolean allowActions) {
 	}
 
 	public record NamespaceInfo(String name, String phase, String createdAt) {
@@ -63,6 +63,26 @@ public final class Dtos {
 	}
 
 	public record EnvResponse(String container, String mode, List<EnvVar> vars, List<String> warnings) {
+	}
+
+	/**
+	 * A Deployment, StatefulSet, DaemonSet or ReplicaSet as the actions see it: desired and current replicas,
+	 * and which actions it supports ({@code canScale}: has a replica count; {@code canRestart}: has a pod template
+	 * that a rollout restart can roll).
+	 */
+	public record WorkloadInfo(String namespace, String kind, String name, Integer replicas, int ready, int updated,
+			int available, boolean canScale, boolean canRestart) {
+	}
+
+	/**
+	 * A Deployment or StatefulSet scaled to 0 replicas: it has no pods, so without this it would vanish from the
+	 * list and the graph. {@code app} and {@code version} come from its pod template, as they would from a pod.
+	 */
+	public record ScaledDown(String namespace, String kind, String name, String app, String version) {
+	}
+
+	/** Body of a scale request. */
+	public record ScaleRequest(int replicas) {
 	}
 
 	public record ErrorResponse(String error, String message) {

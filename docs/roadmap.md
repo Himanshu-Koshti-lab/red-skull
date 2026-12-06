@@ -12,20 +12,20 @@ Legend: 🔴 next up · 🟡 planned · ⚪ later. Every write action must be AD
 - [ ] **Automated tests**: unit tests for `PodService` (status, app/workload detection) and `EnvService` (resolution, masking, prefixes); API tests with the fabric8 mock server; security tests (401s, CSRF, role checks, encrypted login, replay)
 - [ ] **End-to-end tests** with Playwright: login (typed and quick-login), grouping, logs, env
 - [ ] **CI** (GitHub Actions): build, lint and test on every PR; on tag, build the jar + multi-arch image, push to GHCR, attach to the release
-- [ ] **Persistent audit log** of who did what, when, to which object, before/after (file or DB), with a UI page
+- [x] **Persistent audit log** of write actions (table `rs_action_event` + server log) · [ ] before/after, and a UI page
 - [ ] **Finer permissions**: an `OPERATOR` role (restart/scale, no secrets) and per-namespace access (user × namespace × role)
-- [ ] **Confirmation dialogs** and an undo hint for every write action
+- [x] **Confirmation dialogs** for every write action (typed name for unrecoverable ones) · [ ] undo hint
 
 ## 1. Deployment management 🔴
 
 - [ ] **Workloads view**: Deployments, StatefulSets, DaemonSets, ReplicaSets with desired/ready/updated/available, image(s), strategy, age
-- [ ] **Scale** replicas (± buttons and exact value); show HPA min/max when one controls the workload
-- [ ] **Rollout restart** (`kubectl rollout restart`) with live rollout progress
+- [x] **Scale** replicas (± buttons and exact value) · [ ] show HPA min/max when one controls the workload
+- [x] **Rollout restart** (`kubectl rollout restart`) · [ ] live rollout progress
 - [ ] **Rollout status & history**: revisions, change-cause, which image each revision used
 - [ ] **Rollback / undo** to any revision, with a diff against the current one
 - [ ] **Pause / resume** rollouts
 - [ ] **Update image** (`kubectl set image`) with tag suggestions, and watch the rollout
-- [ ] **Delete pod** (and let the controller recreate it); **evict** pod
+- [x] **Restart one pod** / **delete pod** (the controller recreates it) · [ ] **evict** pod
 - [ ] Rollout events and failed-rollout detection (ProgressDeadlineExceeded, unavailable replicas)
 - [ ] **Jobs & CronJobs**: list runs, success/failure, *trigger now*, suspend/resume a CronJob, logs of a run
 - [ ] **StatefulSet** specifics: ordinal pods, PVCs per replica, partitioned rollouts
@@ -96,6 +96,12 @@ Legend: 🔴 next up · 🟡 planned · ⚪ later. Every write action must be AD
 - [ ] Mobile-friendly read-only layout
 
 ---
+
+### Done in 1.5.0 ✅
+
+- [x] Restart one pod, restart all (rollout restart), scale, delete pod: ADMIN-only, confirmed, audited (`rs_action_event`)
+- [x] Apps scaled to 0 stay visible in the list and the graph, with Scale to bring them back
+- [x] The image is tagged with the real version, so Red Skull shows its own version
 
 ### Done in 1.4.0 ✅
 

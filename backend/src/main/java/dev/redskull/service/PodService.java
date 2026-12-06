@@ -41,7 +41,7 @@ public class PodService {
 		boolean inCluster = cfg.getCurrentContext() == null && System.getenv("KUBERNETES_SERVICE_HOST") != null;
 		boolean admin = Roles.currentUserIsAdmin();
 		return new ClusterInfo(context, cfg.getMasterUrl(), version, nodes, inCluster,
-				props.allowSecretReveal() && admin, props.allowExec() && admin);
+				props.allowSecretReveal() && admin, props.allowExec() && admin, props.allowActions() && admin);
 	}
 
 	public List<NamespaceInfo> namespaces() {

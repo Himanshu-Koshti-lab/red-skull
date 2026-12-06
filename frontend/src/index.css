@@ -401,6 +401,8 @@ td.name { font-weight: 500; max-width: 320px; overflow: hidden; text-overflow: e
 td.empty { text-align: center; color: var(--muted); padding: 32px; }
 .main.split td.name { max-width: 230px; }
 .main.split .app-meta, .main.split .group-app .tag { display: none; }
+/* "scaled to 0" explains the Scale button next to it: keep it in the narrow layout too. */
+.main.split .group-app .tag.scaled { display: inline-block; }
 
 .grouped tr.group-ns td {
   background: var(--card2); border-bottom: 1px solid var(--line);
@@ -720,3 +722,43 @@ mark { background: var(--mark-bg); color: var(--mark-text); border-radius: 2px; 
 .ld-sub { font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .5px; color: var(--faint); margin-bottom: 4px; }
 .ld-table td { padding: 3px 10px 3px 0; border-bottom: none; font-size: 11.5px; white-space: nowrap; }
 .ld-table .badge { font-size: 10.5px; padding: 0 7px; }
+
+/* ============================================================
+   Actions: restart / scale / delete pod, their dialogs, the toast
+   ============================================================ */
+.actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.actions button { padding: 5px 10px; font-size: 12px; }
+.actions.compact button { padding: 4px 9px; font-size: 11.5px; }
+.panel-head .actions { margin-left: auto; margin-right: 6px; }
+button.danger { color: var(--bad-fg); border-color: rgba(251, 113, 133, .35); }
+button.danger:hover:not(:disabled) { background: rgba(251, 113, 133, .1); border-color: rgba(251, 113, 133, .6); color: var(--bad-fg); }
+/* Same strong red in both themes: white text stays readable (the dark theme's --bad is too light for it). */
+button.danger-solid { background: #e11d48; border-color: #e11d48; color: #fff; font-weight: 600; padding: 7px 14px; }
+button.danger-solid:hover:not(:disabled) { background: #be123c; border-color: #be123c; color: #fff; }
+/* Disabled (name not typed yet): an outline with readable text instead of a washed-out fill. */
+button.danger-solid:disabled { opacity: 1; background: transparent; color: var(--bad-fg); border-color: rgba(225, 29, 72, .45); border-style: dashed; font-weight: 500; }
+.action-modal { width: 460px; }
+.action-body { display: flex; flex-direction: column; gap: 8px; font-size: 12.5px; line-height: 1.5; color: var(--text2); }
+.action-body p { margin: 0; }
+.action-body code, .action-modal .field code { font-family: var(--mono); font-size: 11.5px; color: var(--heading); }
+.warn-text { color: var(--warn-fg); }
+.scale-row { display: flex; align-items: center; gap: 6px; }
+.scale-row button { width: 32px; height: 32px; padding: 0; font-size: 16px; }
+.scale-row input { width: 80px; text-align: center; font-size: 15px; font-weight: 600; padding: 5px; }
+.toast {
+  position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 60; max-width: min(640px, calc(100vw - 32px));
+  display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 15px; font-size: 12.5px;
+  background: var(--card); border: 1px solid var(--line-hover); border-radius: 10px; box-shadow: 0 18px 40px -12px var(--shadow-strong);
+}
+.toast.ok { border-color: rgba(52, 211, 153, .45); }
+.toast.bad { border-color: rgba(251, 113, 133, .55); }
+.info-panel .actions button { background: rgba(255, 255, 255, .06); border-color: var(--sp-line); color: var(--sp-text); }
+.info-panel .actions button:hover:not(:disabled) { background: rgba(255, 255, 255, .12); color: #fff; }
+.info-panel .actions button.danger { color: #fda4af; border-color: rgba(251, 113, 133, .4); }
+.ip-actions .ip-workload { margin-right: auto; align-self: center; }
+
+/* Apps scaled to 0 (no pods): a dashed tag in the list, a dashed empty circle in the graph. */
+.scaled-zero { display: inline-flex; align-items: center; gap: 6px; margin-left: 8px; vertical-align: middle; }
+.tag.scaled { text-transform: none; border-style: dashed; color: var(--text2); }
+.sp-app.scaled-zero .sp-app-body { stroke-dasharray: 4 3; fill-opacity: .35; }
+.sp-app-zero { font-size: 11px; font-weight: 700; fill: var(--sp-dim, rgba(255, 255, 255, .55)); pointer-events: none; }

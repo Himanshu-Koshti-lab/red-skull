@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
-import { age, podHealth, type Connection, type Health, type PodSummary } from '../api'
+import { age, podHealth, type Connection, type Health, type PodSummary, type ScaledDown } from '../api'
 import { versionsOf } from '../format'
+import { PodActions, ScaleUp, type Notify } from './Actions'
 
 /*
  * Graph view of the landing page, drawn as a "space" map you can pan, zoom and rearrange:
@@ -13,6 +14,8 @@ import { versionsOf } from '../format'
 interface Props {
   /** Pods after the namespace and search filters. */
   pods: PodSummary[]
+  /** Workloads at 0 replicas (same filters): drawn as empty, dashed apps. */
+  scaledDown: ScaledDown[]
   /** Every pod, for apps at the other end of a connection. */
   allPods: PodSummary[]
   connections: Connection[] | null
@@ -27,6 +30,10 @@ interface Props {
   search: string
   onSearch: (q: string) => void
   compact: boolean
+  /** Show restart / scale / delete pod in the details panel. */
+  canAct: boolean
+  notify: Notify
+  onChanged: () => void
 }
 
 interface AppM {
@@ -42,6 +49,8 @@ interface AppM {
   /** "0.14.1", or "0.14.0 / 0.14.1" while pods run different versions. */
   version: string
   mixed: boolean
+  /** Its workloads at 0 replicas; an app with no pods has only these. */
+  scaled: ScaledDown[]
 }
 
 interface NsM {
@@ -115,10 +124,10 @@ const worst = (list: Health[]) => list.reduce<Health>((h, x) => (SEVERITY[x] > S
 const short = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s)
 
 export default function AppGraph(props: Props) {
-  const { pods, allPods, connections, loading, error, namespaces, selected, onSelect, onPickNs, search, onSearch, compact } = props
+  const { pods, scaledDown, allPods, connections, loading, error, namespaces, selected, onSelect, onPickNs, search, onSearch, compact, canAct, notify, onChanged } = props
   const nsKey = namespaces.join(',')
 
-  const model = useMemo(() => buildModel(pods, allPods, connections ?? []), [pods, allPods, connections])
+  const model = useMemo(() => buildModel(pods, scaledDown, allPods, connections ?? []), [pods, scaledDown, allPods, connections])
   const stars = useMemo(() => starField(), [])
 
   const wrap = useRef<HTMLDivElement>(null)
@@ -397,7 +406,7 @@ export default function AppGraph(props: Props) {
       {error && <div className="banner bad">Failed to load connections: {error}</div>}
 
       <div className="graph-wrap space" ref={wrap}>
-        {pods.length === 0 && <div className="space-empty">{loading ? 'Loading…' : 'No pods match.'}</div>}
+        {pods.length === 0 && scaledDown.length === 0 && <div className="space-empty">{loading ? 'Loading…' : 'No pods match.'}</div>}
         <svg
           ref={svg}
           className="space-svg"
@@ -484,7 +493,7 @@ export default function AppGraph(props: Props) {
                 return (
                   <g
                     key={a.key}
-                    className={`sp-app ${a.health} ${a.ghost ? 'ghost' : ''} ${isSel ? 'sel' : ''} ${related && !related.nodes.has(a.key) ? 'dim' : ''}`}
+                    className={`sp-app ${a.health} ${a.ghost ? 'ghost' : ''} ${a.pods.length === 0 ? 'scaled-zero' : ''} ${isSel ? 'sel' : ''} ${related && !related.nodes.has(a.key) ? 'dim' : ''}`}
                     transform={`translate(${p.x},${p.y})`}
                     onPointerDown={(e) => startDrag(e, 'app', a.key)}
                     onPointerEnter={() => setHover(a.key)}
@@ -509,9 +518,14 @@ export default function AppGraph(props: Props) {
                     <text className="sp-app-label" y={a.r + 12} textAnchor="middle">
                       {short(a.app, 22)}
                     </text>
-                    {a.version && (
+                    {a.pods.length === 0 && (
+                      <text className="sp-app-zero" y={4} textAnchor="middle">
+                        0
+                      </text>
+                    )}
+                    {(a.version || a.pods.length === 0) && (
                       <text className={`sp-app-version ${a.mixed ? 'mixed' : ''}`} y={a.r + 24} textAnchor="middle">
-                        {short(a.version, 24)}
+                        {a.pods.length === 0 ? short(`${a.version ? `${a.version} · ` : ''}scaled to 0`, 26) : short(a.version, 24)}
                       </text>
                     )}
                   </g>
@@ -560,6 +574,7 @@ export default function AppGraph(props: Props) {
             onPickNs={onPickNs}
             onOpenPod={openPod}
             onSelect={setSel}
+            actions={canAct ? { notify, onChanged } : null}
           />
         )}
       </div>
@@ -577,6 +592,7 @@ function InfoPanel({
   onPickNs,
   onOpenPod,
   onSelect,
+  actions,
 }: {
   sel: NonNullable<Selection>
   model: Model
@@ -585,6 +601,8 @@ function InfoPanel({
   onPickNs: (ns: string, additive?: boolean) => void
   onOpenPod: (p: PodSummary) => void
   onSelect: (s: Selection) => void
+  /** Set when the user may act (ADMIN, actions on). */
+  actions: { notify: Notify; onChanged: () => void } | null
 }) {
   let body: ReactNode = null
   if (sel.kind === 'ns') {
@@ -652,6 +670,17 @@ function InfoPanel({
             </button>
           </div>
           <div className="ip-actions">
+            {actions && (
+              <PodActions
+                pod={p}
+                show={['restart-pod', 'delete']}
+                podCount={a.pods.filter((x) => x.workloadKind === p.workloadKind && x.workloadName === p.workloadName).length}
+                notify={actions.notify}
+                onDone={actions.onChanged}
+                onDeleted={() => onSelect({ kind: 'app', key: a.key })}
+                compact
+              />
+            )}
             <button className="primary" onClick={() => onOpenPod(p)}>
               Open pod details
             </button>
@@ -667,6 +696,7 @@ function InfoPanel({
           {a.version && (
             <div className="ip-version">
               <span className="ip-k">Version</span>
+              {a.pods.length === 0 && <span className="tag version">{a.version}</span>}
               {versionsOf(a.pods).map((v) => (
                 <span key={v.version} className={`tag version ${a.mixed ? 'mixed' : ''}`}>
                   {v.version}
@@ -682,7 +712,20 @@ function InfoPanel({
             </button>
             {a.ghost ? ' · outside the current filter' : ''}
           </div>
-          <div className="ip-sec">
+          {a.scaled.length > 0 && (
+            <div className="ip-sec">
+              <div className="ip-k">Scaled to 0</div>
+              {a.scaled.map((w) => (
+                <div key={w.name} className="ip-actions">
+                  <span className="ip-dim ip-workload">
+                    {w.kind} {w.name}: no pods
+                  </span>
+                  {actions && <ScaleUp w={w} notify={actions.notify} onDone={actions.onChanged} />}
+                </div>
+              ))}
+            </div>
+          )}
+          {a.pods.length > 0 && <div className="ip-sec">
             <div className="ip-k">Pods</div>
             <div className="ip-list">
               {a.pods.map((p) => (
@@ -694,7 +737,7 @@ function InfoPanel({
                 </button>
               ))}
             </div>
-          </div>
+          </div>}
           {out.length > 0 && (
             <div className="ip-sec">
               <div className="ip-k">Connects to</div>
@@ -720,6 +763,7 @@ function InfoPanel({
             </div>
           )}
           {out.length === 0 && inc.length === 0 && <div className="ip-sec ip-dim">No configured connections</div>}
+          {actions && <AppActions app={a} actions={actions} />}
         </>
       )
     }
@@ -802,6 +846,21 @@ function ResizablePanel({ children }: { children: ReactNode }) {
   )
 }
 
+/** Restart / scale for an app, when all its pods belong to one workload. */
+function AppActions({ app, actions }: { app: AppM; actions: { notify: Notify; onChanged: () => void } }) {
+  const workloads = new Set(app.pods.map((p) => `${p.workloadKind}/${p.workloadName}`))
+  if (workloads.size !== 1 || app.pods.length === 0) return null
+  const p = app.pods[0]
+  return (
+    <div className="ip-actions">
+      <span className="ip-dim ip-workload">
+        {p.workloadKind} {p.workloadName}
+      </span>
+      <PodActions pod={p} show={['restart', 'scale']} podCount={app.pods.length} notify={actions.notify} onDone={actions.onChanged} compact />
+    </div>
+  )
+}
+
 function Head({ kind, name, health, onClose }: { kind: string; name: string; health: Health; onClose: () => void }) {
   return (
     <div className="ip-head">
@@ -836,7 +895,7 @@ const count = (pods: PodSummary[], h: Health) => pods.filter((p) => podHealth(p)
 
 /* ---------------------------------------------------------------- model, layout, simulation */
 
-function buildModel(pods: PodSummary[], allPods: PodSummary[], connections: Connection[]): Model {
+function buildModel(pods: PodSummary[], scaledDown: ScaledDown[], allPods: PodSummary[], connections: Connection[]): Model {
   const group = (list: PodSummary[]) => {
     const m = new Map<string, PodSummary[]>()
     for (const p of list) {
@@ -851,12 +910,12 @@ function buildModel(pods: PodSummary[], allPods: PodSummary[], connections: Conn
   const everything = group(allPods)
 
   const apps = new Map<string, AppM>()
-  const add = (key: string, list: PodSummary[], ghost: boolean) => {
+  const add = (key: string, list: PodSummary[], ghost: boolean, ns = list[0].namespace, app = list[0].app) => {
     const sorted = [...list].sort((a, b) => a.name.localeCompare(b.name))
     apps.set(key, {
       key,
-      ns: list[0].namespace,
-      app: list[0].app,
+      ns,
+      app,
       pods: sorted,
       health: worst(list.map(podHealth)),
       ghost,
@@ -864,6 +923,7 @@ function buildModel(pods: PodSummary[], allPods: PodSummary[], connections: Conn
       room: 0,
       version: '',
       mixed: false,
+      scaled: [],
     })
     const a = apps.get(key)!
     const vs = versionsOf(list)
@@ -872,6 +932,17 @@ function buildModel(pods: PodSummary[], allPods: PodSummary[], connections: Conn
     a.room = Math.max(a.r + 8, Math.min(Math.max(a.app.length, a.version.length * 0.9), 22) * 3.4 + 6)
   }
   for (const [k, list] of visible) add(k, list, false)
+  // Apps at 0 replicas: an empty circle (or the scaled-down workload noted on an app that still has pods).
+  for (const w of scaledDown) {
+    const k = keyOf(w.namespace, w.app)
+    if (!apps.has(k)) {
+      add(k, [], false, w.namespace, w.app)
+      const a = apps.get(k)!
+      a.version = w.version ?? ''
+      a.room = Math.max(a.r + 8, Math.min(Math.max(a.app.length, 12 + a.version.length * 0.9), 26) * 3.4 + 6)
+    }
+    apps.get(k)!.scaled.push(w)
+  }
 
   const used: Connection[] = []
   for (const c of connections) {

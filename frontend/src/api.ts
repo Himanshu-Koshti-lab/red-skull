@@ -6,6 +6,30 @@ export interface ClusterInfo {
   inCluster: boolean
   allowSecretReveal: boolean
   allowExec: boolean
+  /** Restart, delete pod and scale are allowed for this user (ADMIN, and switched on on the server). */
+  allowActions: boolean
+}
+
+/** A Deployment or StatefulSet at 0 replicas: no pods, so listed separately to stay visible (and scalable). */
+export interface ScaledDown {
+  namespace: string
+  kind: string
+  name: string
+  app: string
+  version: string | null
+}
+
+/** A Deployment, StatefulSet, DaemonSet or ReplicaSet, as the actions see it. */
+export interface WorkloadInfo {
+  namespace: string
+  kind: string
+  name: string
+  replicas: number | null
+  ready: number
+  updated: number
+  available: number
+  canScale: boolean
+  canRestart: boolean
 }
 
 export interface NamespaceInfo {
@@ -192,6 +216,32 @@ async function post(path: string, body?: URLSearchParams): Promise<Response> {
   })
 }
 
+/** A write request (JSON body) with the CSRF token; throws with the server's message on failure. */
+async function send<T>(method: 'POST' | 'PUT' | 'DELETE', path: string, json?: unknown): Promise<T | null> {
+  const csrf = await fetch('/api/auth/csrf', { credentials: 'same-origin' }).then((r) => r.json())
+  const res = await fetch(path, {
+    method,
+    credentials: 'same-origin',
+    headers: { [csrf.headerName]: csrf.token, ...(json === undefined ? {} : { 'Content-Type': 'application/json' }) },
+    body: json === undefined ? undefined : JSON.stringify(json),
+  })
+  if (res.status === 401) {
+    window.dispatchEvent(new Event(AUTH_EXPIRED))
+    throw new AuthError('Not signed in')
+  }
+  if (!res.ok) {
+    let msg = `${res.status} ${res.statusText}`
+    try {
+      const body = await res.json()
+      if (body?.message) msg = body.message
+    } catch {
+      /* not JSON */
+    }
+    throw new Error(msg)
+  }
+  return res.status === 204 ? null : ((await res.json()) as T)
+}
+
 /**
  * Fetches a fresh single-use nonce + the server's RSA public key from /api/auth/challenge and returns an
  * encrypter for `nonce + "\n" + password` (RSA-OAEP, SHA-256). Requests then carry only ciphertext, which only
@@ -273,6 +323,7 @@ export const auth = {
 
 const e = encodeURIComponent
 const podPath = (ns: string, pod: string) => `/api/namespaces/${e(ns)}/pods/${e(pod)}`
+const workloadPath = (ns: string, kind: string, name: string) => `/api/namespaces/${e(ns)}/workloads/${e(kind)}/${e(name)}`
 const containerPath = (ns: string, pod: string, c: string) => `${podPath(ns, pod)}/containers/${e(c)}`
 
 export const api = {
@@ -280,6 +331,14 @@ export const api = {
   namespaces: () => get<NamespaceInfo[]>('/api/namespaces'),
   pods: (ns: string) => get<PodSummary[]>(ns ? `/api/pods?namespace=${e(ns)}` : '/api/pods'),
   connections: () => get<Connection[]>('/api/connections'),
+  scaledDown: () => get<ScaledDown[]>('/api/scaled-down'),
+  /* Write actions: ADMIN-only, audited on the server. */
+  deletePod: (ns: string, pod: string) => send<void>('DELETE', podPath(ns, pod)),
+  restartPod: (ns: string, pod: string) => send<void>('POST', `${podPath(ns, pod)}/restart`),
+  workload: (ns: string, kind: string, name: string) => get<WorkloadInfo>(workloadPath(ns, kind, name)),
+  restart: (ns: string, kind: string, name: string) => send<WorkloadInfo>('POST', `${workloadPath(ns, kind, name)}/restart`),
+  scale: (ns: string, kind: string, name: string, replicas: number) =>
+    send<WorkloadInfo>('PUT', `${workloadPath(ns, kind, name)}/scale`, { replicas }),
   pod: (ns: string, pod: string) => get<PodDetail>(podPath(ns, pod)),
   events: (ns: string, pod: string) => get<EventInfo[]>(`${podPath(ns, pod)}/events`),
   env: (ns: string, pod: string, c: string, mode: 'spec' | 'runtime', reveal: boolean) =>

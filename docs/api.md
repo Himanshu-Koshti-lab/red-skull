@@ -23,7 +23,7 @@ Password-change error codes: `wrong_password`, `weak_password`, `locked`, `rate_
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/api/cluster` | `{context, server, version, nodes, inCluster, allowSecretReveal, allowExec}`. The flags are for the **current user** |
+| GET | `/api/cluster` | `{context, server, version, nodes, inCluster, allowSecretReveal, allowExec, allowActions}`. The flags are for the **current user** |
 | GET | `/api/namespaces` | `[{name, phase, createdAt}]` |
 | GET | `/api/pods?namespace=` | Pod summaries; omit `namespace` for all. Each includes `app`, `workloadKind`, `workloadName`, `status`, `readyContainers`, `totalContainers`, `restarts`, `node`, `podIp`, `createdAt`, `containers[]` |
 | GET | `/api/namespaces/{ns}/pods/{pod}` | Detail: summary, service account, QoS, host IP, restart policy, labels, annotations, owners, conditions, containers (state, last state, ports, resources, command, args) |
@@ -52,9 +52,23 @@ Password-change error codes: `wrong_password`, `weak_password`, `locked`, `rate_
 
 `tail` is capped by `redskull.max-log-lines`.
 
+## Actions
+
+ADMIN-only, and only while `redskull.allow-actions` is on (otherwise `403 forbidden`). CSRF token required. Every
+call, refused or failed ones included, is written to table `rs_action_event` and the server log.
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/api/scaled-down` | Deployments and StatefulSets at 0 replicas, all namespaces: `[{namespace, kind, name, app, version}]`. Any signed-in user |
+| GET | `/api/namespaces/{ns}/workloads/{kind}/{name}` | `{namespace, kind, name, replicas, ready, updated, available, canScale, canRestart}`. `kind`: `Deployment`, `StatefulSet`, `DaemonSet`, `ReplicaSet` |
+| POST | `/api/namespaces/{ns}/workloads/{kind}/{name}/restart` | Rollout restart (stamps `kubectl.kubernetes.io/restartedAt` on the pod template). Not for ReplicaSets |
+| PUT | `/api/namespaces/{ns}/workloads/{kind}/{name}/scale` | Body `{"replicas": n}`, 0–50. Not for DaemonSets |
+| POST | `/api/namespaces/{ns}/pods/{pod}/restart` | Restart one pod: delete it so its controller replaces it. `403` for a pod without a controller or a static pod. `204` |
+| DELETE | `/api/namespaces/{ns}/pods/{pod}` | Delete a pod; its controller (if any) creates a replacement. `204` |
+
 ## Errors
 
-`{ "error": "<code>", "message": "<text>" }`: `not_found` (404), `kubernetes` (403/404/400/502 mapped from the API server).
+`{ "error": "<code>", "message": "<text>" }`: `not_found` (404), `forbidden` (403: role or switched off), `bad_request` (400), `kubernetes` (403/404/400/502 mapped from the API server).
 
 ## Health
 

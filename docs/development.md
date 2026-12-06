@@ -28,14 +28,14 @@ To work on the UI against the in-cluster Red Skull instead of a local backend, p
 | `make backend` / `make frontend` | Dev servers |
 | `make build` | `npm ci && npm run build`, then `mvnw package` → `backend/target/red-skull-<version>.jar` with the UI inside |
 | `make run` | `build`, then run the jar with the dev profile |
-| `make image` | `docker build -t red-skull:dev .` |
+| `make image` | `docker build -t red-skull:<version> .`, the version read from `backend/pom.xml` |
 | `make pgaas-token` | Store the PGaas app token (asked for, not echoed) in Secret `red-skull-pgaas-token` |
 | `make check-token` | Fail with a hint when that Secret is missing (`make deploy` runs it first) |
 | `make kind-load` / `make deploy` | Load the image into kind; apply the app + pgaas-agent, wait for the database, roll out |
 | `make undeploy` | Delete the in-cluster install |
 | `make clean` | Remove build output |
 
-Variables: `IMAGE` (default `red-skull:dev`), `KIND_CLUSTER` (default `learn`).
+Variables: `IMAGE` (default `red-skull:<version from backend/pom.xml>`, so the console shows Red Skull's real version), `KIND_CLUSTER` (default `learn`).
 
 ## Layout
 
@@ -98,7 +98,8 @@ There are no automated tests yet. They're the first item on the [roadmap](roadma
 
 1. **Feature PR** with a `CHANGELOG.md` entry under *Unreleased*. If the UI changed, retake the matching screenshots.
 2. **Version-bump PR** (`release/x.y.z`): `backend/pom.xml`, `frontend/package.json` and its lock file, the jar names in
-   `docs/configuration.md` and `docs/deployment.md`, and the CHANGELOG section with its compare link.
+   `docs/configuration.md` and `docs/deployment.md`, the image tag in `deploy/red-skull.yaml` (for plain
+   `kubectl apply`; `make deploy` sets it from `backend/pom.xml` anyway), and the CHANGELOG section with its compare link.
 3. After the merge: `git tag -a vX.Y.Z -m "vX.Y.Z: <summary>"`, then push the tag.
 4. `make build`, `sha256sum` the jar, then `gh release create vX.Y.Z red-skull-X.Y.Z.jar red-skull-X.Y.Z.jar.sha256 --title "Red Skull X.Y.Z"`.
 5. `make deploy`.
