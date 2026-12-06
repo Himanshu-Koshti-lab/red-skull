@@ -4,6 +4,8 @@ All notable changes to Red Skull. Versions follow [Semantic Versioning](https://
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-06
+
 ### Added
 - **Prometheus metrics** on `/actuator/prometheus` (public, like health), with HTTP latency histograms, read by the monitoring stack. `infra-dev` gets the NetworkPolicy `allow-monitoring`.
 
@@ -174,7 +176,8 @@ First release.
 - Dev-profile quick login.
 - Dockerfile, in-cluster manifest with RBAC, Makefile.
 
-[Unreleased]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.6.1...HEAD
+[Unreleased]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.7.0...HEAD
+[1.7.0]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.6.1...v1.7.0
 [1.6.1]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.4.0...v1.5.0

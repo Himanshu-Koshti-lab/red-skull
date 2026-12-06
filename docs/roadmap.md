@@ -97,6 +97,10 @@ Legend: 🔴 next up · 🟡 planned · ⚪ later. Every write action must be AD
 
 ---
 
+### Done in 1.7.0 ✅
+
+- Prometheus metrics on `/actuator/prometheus` for the monitoring stack (monitoring-infrastructure).
+
 ### Done in 1.6.1 ✅
 
 - Pause / resume a whole namespace (an environment) to free its memory, with the replica counts remembered.
