@@ -4,6 +4,11 @@ All notable changes to Red Skull. Versions follow [Semantic Versioning](https://
 
 ## [Unreleased]
 
+### Fixed
+- **Red Skull failed to start** after the pause/resume change (#19): `WorkloadService` gained a second constructor, so
+  Spring could not pick one ("No default constructor found"). The public one is now `@Autowired`, and a new test
+  builds the bean the way Spring does.
+
 ### Added
 - **Pause and resume a namespace.** With one namespace selected, ADMINs get **⏸ Pause** (scales every Deployment
   and StatefulSet to 0, remembering each replica count in the annotation `redskull.dev/paused-replicas`) and
