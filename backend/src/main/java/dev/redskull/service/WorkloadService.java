@@ -152,6 +152,31 @@ public class WorkloadService {
 		});
 	}
 
+	/**
+	 * Restart one pod: delete it so its controller (ReplicaSet, StatefulSet, DaemonSet, Job) creates a fresh one,
+	 * while the workload's other pods keep running. Refused for a pod without a controller, which would not come
+	 * back, and for a static pod (its controller is the Node: deleting the API copy restarts nothing).
+	 */
+	public void restartPod(String namespace, String name) {
+		act("RESTART_POD", namespace, null, name, null, () -> {
+			Pod pod = client.pods().inNamespace(namespace).withName(name).get();
+			if (pod == null) throw new NotFoundException("Pod " + namespace + "/" + name + " not found");
+			var owner = pod.getMetadata().getOwnerReferences() == null ? null
+					: pod.getMetadata().getOwnerReferences().stream()
+							.filter(o -> Boolean.TRUE.equals(o.getController())).findFirst().orElse(null);
+			if (owner == null) {
+				throw new ForbiddenException("Pod " + name + " has no controller, so it would not come back. "
+						+ "Use Delete pod if that is what you want.");
+			}
+			if ("Node".equals(owner.getKind())) {
+				throw new ForbiddenException("Pod " + name + " is a static pod: the kubelet runs it from a manifest "
+						+ "file, so deleting it restarts nothing.");
+			}
+			client.pods().inNamespace(namespace).withName(name).delete();
+			return null;
+		});
+	}
+
 	/** Its controller (if any) creates a replacement; a pod without one is gone for good. */
 	public void deletePod(String namespace, String name) {
 		act("DELETE_POD", namespace, null, name, null, () -> {

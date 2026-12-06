@@ -85,7 +85,7 @@ Remove it with `make undeploy`. The database stays in PGaas, so users and histor
 | `get` on `secrets` | Resolving Secret-backed env (masked or revealed), listing `envFrom` secret keys |
 | `get, create` on `pods/exec` | Runtime env |
 | `get, list, patch` on `deployments, statefulsets, daemonsets, replicasets` (apps) | Restart and scale; `list` finds apps scaled to 0 |
-| `delete` on `pods` | Delete pod |
+| `delete` on `pods` | Restart pod and Delete pod |
 
 **Read-only install**: delete the `secrets`, `pods/exec`, `apps` patch and `pods` delete rules and set
 `REDSKULL_ALLOW_SECRET_REVEAL=false`, `REDSKULL_ALLOW_EXEC=false`, `REDSKULL_ALLOW_ACTIONS=false`. Secret-backed variables then show a "cannot read Secret" warning instead of a masked value.

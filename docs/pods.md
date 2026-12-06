@@ -90,19 +90,26 @@ Connections are refreshed every 30 s while *Live* is on, and only while the grap
 
 ## Actions (ADMIN)
 
-The pod details header has **↻ Restart**, **⇅ Scale** and **🗑 Delete pod**; the graph's details panel has Restart and
-Scale for an app (when all its pods belong to one workload) and Delete pod for a pod.
+The pod details header has **↻ Restart pod**, **⟳ Restart all (N)** and **⇅ Scale** (or **🗑 Delete pod** for a pod
+nothing would recreate). The graph's details panel has Restart all and Scale for an app (when all its pods belong to
+one workload), and Restart pod / Delete pod for a pod.
 
 ![Pod actions in the details header](screenshots/21-pod-actions.png)
 
 ![Scale dialog](screenshots/22-scale.png)
 
-- **Restart**: a rollout restart of the pod's Deployment, StatefulSet or DaemonSet, like `kubectl rollout restart`.
-  Pods are replaced gradually, following the update strategy.
+- **Restart pod**: only this pod. It is deleted and its controller creates a fresh one; the workload's other pods
+  keep running. Refused for a pod without a controller (it would not come back) and for a static pod.
+- **Restart all (N)**: a rollout restart of the pod's Deployment, StatefulSet or DaemonSet, like
+  `kubectl rollout restart`: **every** pod is replaced, gradually, following the update strategy.
 - **Scale**: set the replicas of a Deployment, StatefulSet or ReplicaSet (0–50) with − / + or a number. Scaling a
   running workload to 0 needs its name typed in.
-- **Delete pod**: its controller creates a replacement. A pod **without a controller** does not come back, so its
-  name must be typed in first.
+- **Delete pod**: only for pods nothing recreates (a bare pod, or a static pod). A pod **without a controller** does
+  not come back, so its name must be typed in first. For any other pod, use Restart pod.
+
+![Restart only this pod](screenshots/26-restart-pod.png)
+
+![Restart all pods](screenshots/25-restart-all.png)
 
 ![Scaling to 0 needs the name typed in](screenshots/24-scale-to-zero-confirmed.png)
 

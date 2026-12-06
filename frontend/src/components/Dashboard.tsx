@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { api, podHealth, type Health, type Me } from '../api'
+import { api, podHealth, type Health, type Me, type PodSummary } from '../api'
 import { readQuery, usePoll, writeQuery } from '../hooks'
 import { Toast, type Notify } from './Actions'
 import AppGraph from './AppGraph'
@@ -238,6 +238,7 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
               canAct={canAct}
               notify={notify}
               onChanged={afterAction}
+              podCount={workloadPods(pods.data ?? [], selected.ns, selected.name)}
             />
           )}
         </main>
@@ -254,4 +255,11 @@ function Stat({ label, value, tone }: { label: string; value: number; tone?: str
       <span className="stat-value">{value}</span>
     </div>
   )
+}
+
+/** How many pods share the selected pod's workload (undefined while unknown). */
+function workloadPods(pods: PodSummary[], ns: string, name: string): number | undefined {
+  const p = pods.find((x) => x.namespace === ns && x.name === name)
+  if (!p) return undefined
+  return pods.filter((x) => x.namespace === ns && x.workloadKind === p.workloadKind && x.workloadName === p.workloadName).length
 }

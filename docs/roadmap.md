@@ -25,7 +25,7 @@ Legend: 🔴 next up · 🟡 planned · ⚪ later. Every write action must be AD
 - [ ] **Rollback / undo** to any revision, with a diff against the current one
 - [ ] **Pause / resume** rollouts
 - [ ] **Update image** (`kubectl set image`) with tag suggestions, and watch the rollout
-- [x] **Delete pod** (and let the controller recreate it) · [ ] **evict** pod
+- [x] **Restart one pod** / **delete pod** (the controller recreates it) · [ ] **evict** pod
 - [ ] Rollout events and failed-rollout detection (ProgressDeadlineExceeded, unavailable replicas)
 - [ ] **Jobs & CronJobs**: list runs, success/failure, *trigger now*, suspend/resume a CronJob, logs of a run
 - [ ] **StatefulSet** specifics: ordinal pods, PVCs per replica, partitioned rollouts

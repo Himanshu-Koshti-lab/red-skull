@@ -3,47 +3,66 @@ import { createPortal } from 'react-dom'
 import { api, type PodSummary, type ScaledDown, type WorkloadInfo } from '../api'
 
 /*
- * Write actions: rollout restart, scale, delete pod. Shown only to ADMINs while the server allows actions
+ * Write actions: restart one pod, restart all (rollout restart), scale, delete pod. Shown only to ADMINs while the server allows actions
  * (ClusterInfo.allowActions). Every action asks for confirmation first; the server checks again and audits it.
  */
 
 const RESTARTABLE = ['Deployment', 'StatefulSet', 'DaemonSet']
 const SCALABLE = ['Deployment', 'StatefulSet', 'ReplicaSet']
-const CONTROLLED = [...RESTARTABLE, 'ReplicaSet', 'Job', 'CronJob']
 const MAX_REPLICAS = 50
 
 export type Notify = (message: string, tone?: 'ok' | 'bad') => void
 
 type Target = Pick<PodSummary, 'namespace' | 'name' | 'workloadKind' | 'workloadName'>
 
-/** The buttons for one pod (and its workload). `onDeleted` runs after the pod is deleted. */
+type Action = 'restart-pod' | 'restart' | 'scale' | 'delete'
+
+/**
+ * The buttons for one pod and its workload:
+ * - Restart pod: only this pod (deleted, its controller creates a fresh one; the others keep running).
+ * - Restart all: rollout restart of the workload, every pod replaced.
+ * - Scale: the workload's replicas.
+ * - Delete pod: only for pods nothing would recreate (for the others it is the same as Restart pod).
+ * `podCount`: the workload's pods, to say how many Restart all replaces. `onDeleted` runs once the pod is gone.
+ */
 export function PodActions({
   pod,
-  show = ['restart', 'scale', 'delete'],
+  show = ['restart-pod', 'restart', 'scale', 'delete'],
+  podCount,
   onDone,
   onDeleted,
   notify,
   compact,
 }: {
   pod: Target
-  show?: ('restart' | 'scale' | 'delete')[]
+  show?: Action[]
+  podCount?: number
   onDone: () => void
   onDeleted?: () => void
   notify: Notify
   compact?: boolean
 }) {
-  const [open, setOpen] = useState<'restart' | 'scale' | 'delete' | null>(null)
+  const [open, setOpen] = useState<Action | null>(null)
   const kind = pod.workloadKind
+  // workloadKind 'Pod' = no owner, 'Static' = the kubelet's; any other owner (operators included) recreates it.
+  const controlled = kind !== 'Pod' && kind !== 'Static'
+  const canRestartPod = show.includes('restart-pod') && controlled
   const canRestart = show.includes('restart') && RESTARTABLE.includes(kind)
   const canScale = show.includes('scale') && SCALABLE.includes(kind)
-  const canDelete = show.includes('delete')
-  if (!canRestart && !canScale && !canDelete) return null
+  const canDelete = show.includes('delete') && !controlled
+  if (!canRestartPod && !canRestart && !canScale && !canDelete) return null
+  const all = podCount ? `all ${podCount} pod${podCount === 1 ? '' : 's'}` : 'every pod'
 
   return (
     <div className={`actions ${compact ? 'compact' : ''}`}>
+      {canRestartPod && (
+        <button onClick={() => setOpen('restart-pod')} title={`Restart only ${pod.name}; the other pods keep running`}>
+          ↻ Restart pod
+        </button>
+      )}
       {canRestart && (
-        <button onClick={() => setOpen('restart')} title={`Rollout restart of ${kind} ${pod.workloadName}`}>
-          ↻ Restart
+        <button onClick={() => setOpen('restart')} title={`Rollout restart of ${kind} ${pod.workloadName}: replaces ${all}`}>
+          ⟳ Restart all{podCount ? ` (${podCount})` : ''}
         </button>
       )}
       {canScale && (
@@ -57,21 +76,46 @@ export function PodActions({
         </button>
       )}
 
+      {open === 'restart-pod' && (
+        <Confirm
+          title={`Restart pod ${pod.name}?`}
+          confirmLabel="Restart pod"
+          onClose={() => setOpen(null)}
+          onConfirm={async () => {
+            await api.restartPod(pod.namespace, pod.name)
+            notify(`Restarting pod ${pod.namespace}/${pod.name}: ${kind} ${pod.workloadName} is creating a fresh one.`)
+            onDone()
+            onDeleted?.()
+          }}
+        >
+          <p>
+            Only this pod: it is stopped and its <b>{kind}</b> <code>{pod.workloadName}</code> creates a fresh one in its
+            place (with a new name). {podCount === 2 ? 'The other pod keeps running.' : podCount && podCount > 2 ? `The other ${podCount - 1} keep running.` : ''}
+          </p>
+          {podCount === 1 && <p className="warn-text">It is the only pod of {pod.workloadName}: the app is down until the new one is ready.</p>}
+        </Confirm>
+      )}
+
       {open === 'restart' && (
         <Confirm
-          title={`Restart ${pod.workloadName}?`}
-          confirmLabel="Restart"
+          title={`Restart all pods of ${pod.workloadName}?`}
+          confirmLabel={`Restart ${all}`}
           onClose={() => setOpen(null)}
           onConfirm={async () => {
             await api.restart(pod.namespace, kind, pod.workloadName)
-            notify(`Restarting ${kind} ${pod.namespace}/${pod.workloadName}: new pods roll out one by one.`)
+            notify(`Restarting ${all} of ${kind} ${pod.namespace}/${pod.workloadName}, one by one.`)
             onDone()
           }}
         >
           <p>
-            Rolls out fresh pods for <b>{kind}</b> <code>{pod.namespace}/{pod.workloadName}</code>, like{' '}
-            <code>kubectl rollout restart</code>. Pods are replaced gradually, following the {kind}'s update strategy.
+            Replaces <b>{all}</b> of <b>{kind}</b> <code>{pod.namespace}/{pod.workloadName}</code> with fresh ones, like{' '}
+            <code>kubectl rollout restart</code>, gradually, following the {kind}'s update strategy.
           </p>
+          {canRestartPod && (
+            <p className="muted small">
+              To restart only <code>{pod.name}</code>, use <b>Restart pod</b> instead.
+            </p>
+          )}
         </Confirm>
       )}
 
@@ -82,7 +126,7 @@ export function PodActions({
           title={`Delete pod ${pod.name}?`}
           confirmLabel="Delete pod"
           danger
-          requireText={CONTROLLED.includes(kind) ? undefined : pod.name}
+          requireText={kind === 'Static' ? undefined : pod.name}
           onClose={() => setOpen(null)}
           onConfirm={async () => {
             await api.deletePod(pod.namespace, pod.name)
@@ -91,12 +135,7 @@ export function PodActions({
             onDeleted?.()
           }}
         >
-          {CONTROLLED.includes(kind) ? (
-            <p>
-              Its <b>{kind}</b> <code>{pod.workloadName}</code> creates a replacement pod. Use this for one stuck or
-              misbehaving pod; to restart them all, use <b>Restart</b>.
-            </p>
-          ) : kind === 'Static' ? (
+          {kind === 'Static' ? (
             <p>
               A <b>static pod</b>: the node's kubelet recreates it from its manifest file. Deleting it here only
               removes the API's copy for a moment.

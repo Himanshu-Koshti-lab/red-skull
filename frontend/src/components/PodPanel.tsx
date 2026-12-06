@@ -24,9 +24,11 @@ interface Props {
   canAct: boolean
   notify: Notify
   onChanged: () => void
+  /** Pods of the same workload (for "Restart all (N)"). */
+  podCount?: number
 }
 
-export default function PodPanel({ namespace, name, cluster, onClose, canAct, notify, onChanged }: Props) {
+export default function PodPanel({ namespace, name, cluster, onClose, canAct, notify, onChanged, podCount }: Props) {
   const [tab, setTab] = useState<Tab>(() => (TABS.some((t) => t.id === readQuery('tab')) ? (readQuery('tab') as Tab) : 'logs'))
   const [container, setContainer] = useState(() => readQuery('c'))
   const detail = usePoll(() => api.pod(namespace, name), [namespace, name], 5000)
@@ -91,7 +93,7 @@ export default function PodPanel({ namespace, name, cluster, onClose, canAct, no
             )}
           </div>
         </div>
-        {canAct && s && <PodActions pod={s} notify={notify} onDone={onChanged} onDeleted={onClose} compact />}
+        {canAct && s && <PodActions pod={s} podCount={podCount} notify={notify} onDone={onChanged} onDeleted={onClose} compact />}
         <button className="icon close" onClick={onClose} title="Close (Esc)">
           ✕
         </button>

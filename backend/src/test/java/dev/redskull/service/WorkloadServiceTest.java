@@ -94,6 +94,26 @@ class WorkloadServiceTest {
 	}
 
 	@Test
+	void restartPodReplacesOnlyAControlledPod() {
+		client.pods().inNamespace("shop").resource(new PodBuilder()
+				.withNewMetadata().withName("web-xyz").withNamespace("shop")
+				.addNewOwnerReference().withKind("ReplicaSet").withName("web-1").withApiVersion("apps/v1")
+				.withUid("u1").withController(true).endOwnerReference()
+				.endMetadata().build()).create();
+		var s = service(true);
+		s.restartPod("shop", "web-xyz");
+		assertNull(client.pods().inNamespace("shop").withName("web-xyz").get());
+		assertNotNull(client.pods().inNamespace("shop").withName("web-abc").get(), "other pods untouched");
+		assertEquals(2, web().getSpec().getReplicas());
+		assertEquals("alice RESTART_POD Pod shop/web-xyz null -> OK", audited.getLast());
+
+		// web-abc has no controller: restarting it would delete it for good.
+		var e = assertThrows(ForbiddenException.class, () -> s.restartPod("shop", "web-abc"));
+		assertTrue(e.getMessage().contains("no controller"));
+		assertNotNull(client.pods().inNamespace("shop").withName("web-abc").get());
+	}
+
+	@Test
 	void viewersCannotActAndTheAttemptIsAudited() {
 		signIn("bob", "VIEWER");
 		assertThrows(ForbiddenException.class, () -> service(true).scale("shop", "Deployment", "web", 0));

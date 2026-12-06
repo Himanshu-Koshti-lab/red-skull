@@ -334,6 +334,7 @@ export const api = {
   scaledDown: () => get<ScaledDown[]>('/api/scaled-down'),
   /* Write actions: ADMIN-only, audited on the server. */
   deletePod: (ns: string, pod: string) => send<void>('DELETE', podPath(ns, pod)),
+  restartPod: (ns: string, pod: string) => send<void>('POST', `${podPath(ns, pod)}/restart`),
   workload: (ns: string, kind: string, name: string) => get<WorkloadInfo>(workloadPath(ns, kind, name)),
   restart: (ns: string, kind: string, name: string) => send<WorkloadInfo>('POST', `${workloadPath(ns, kind, name)}/restart`),
   scale: (ns: string, kind: string, name: string, replicas: number) =>

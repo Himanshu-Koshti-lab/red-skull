@@ -673,7 +673,8 @@ function InfoPanel({
             {actions && (
               <PodActions
                 pod={p}
-                show={['delete']}
+                show={['restart-pod', 'delete']}
+                podCount={a.pods.filter((x) => x.workloadKind === p.workloadKind && x.workloadName === p.workloadName).length}
                 notify={actions.notify}
                 onDone={actions.onChanged}
                 onDeleted={() => onSelect({ kind: 'app', key: a.key })}
@@ -855,7 +856,7 @@ function AppActions({ app, actions }: { app: AppM; actions: { notify: Notify; on
       <span className="ip-dim ip-workload">
         {p.workloadKind} {p.workloadName}
       </span>
-      <PodActions pod={p} show={['restart', 'scale']} notify={actions.notify} onDone={actions.onChanged} compact />
+      <PodActions pod={p} show={['restart', 'scale']} podCount={app.pods.length} notify={actions.notify} onDone={actions.onChanged} compact />
     </div>
   )
 }

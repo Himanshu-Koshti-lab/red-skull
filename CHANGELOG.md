@@ -5,9 +5,10 @@ All notable changes to Red Skull. Versions follow [Semantic Versioning](https://
 ## [Unreleased]
 
 ### Added
-- **Restart, scale and delete pod** (ADMIN). In the pod details header and the graph's details panel. Restart is a
-  rollout restart of the Deployment, StatefulSet or DaemonSet; scale sets 0–50 replicas; delete pod lets the
-  controller replace it. Every action asks for confirmation (a typed name for a pod that won't come back or for
+- **Restart pod, restart all, scale and delete pod** (ADMIN). In the pod details header and the graph's details
+  panel. *Restart pod* replaces only that pod (its controller recreates it, the others keep running); *Restart all
+  (N)* is a rollout restart of the Deployment, StatefulSet or DaemonSet; scale sets 0–50 replicas; *delete pod* is
+  for pods nothing recreates. Every action asks for confirmation (a typed name for a pod that won't come back or for
   scaling to 0) and is audited, refusals included, in the new table `rs_action_event` and the server log.
   Switch: `REDSKULL_ALLOW_ACTIONS`. RBAC gains `get, list, patch` on apps workloads and `delete` on pods.
 - **Apps scaled to 0 stay visible**: in the list (tagged *scaled to 0*) and the graph (an empty dashed circle), with

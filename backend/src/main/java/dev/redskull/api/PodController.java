@@ -73,6 +73,13 @@ public class PodController {
 		return workloads.scaledDown();
 	}
 
+	/** Restart one pod: delete it so its controller replaces it (refused without a controller). */
+	@PostMapping("/namespaces/{ns}/pods/{pod}/restart")
+	public ResponseEntity<Void> restartPod(@PathVariable String ns, @PathVariable String pod) {
+		workloads.restartPod(ns, pod);
+		return ResponseEntity.noContent().build();
+	}
+
 	@GetMapping("/namespaces/{ns}/workloads/{kind}/{name}")
 	public WorkloadInfo workload(@PathVariable String ns, @PathVariable String kind, @PathVariable String name) {
 		return workloads.workload(ns, kind, name);
