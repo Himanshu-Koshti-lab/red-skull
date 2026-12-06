@@ -57,7 +57,7 @@ spec:
       enableServiceLinks: false
       containers:
         - name: red-skull
-          image: red-skull:1.6.0 # make deploy sets the version from backend/pom.xml
+          image: red-skull:1.6.1 # make deploy sets the version from backend/pom.xml
           imagePullPolicy: IfNotPresent
           ports:
             - name: http

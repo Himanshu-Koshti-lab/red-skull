@@ -97,6 +97,11 @@ Legend: 🔴 next up · 🟡 planned · ⚪ later. Every write action must be AD
 
 ---
 
+### Done in 1.6.1 ✅
+
+- Pause / resume a whole namespace (an environment) to free its memory, with the replica counts remembered.
+- `make metrics-server` for `kubectl top` on kind; lighter JVM settings and right-sized requests.
+
 ### Done in 1.6.0 ✅
 
 - Namespaces grouped by their `group` / `env` labels in the sidebar, with environment chips.

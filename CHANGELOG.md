@@ -4,6 +4,8 @@ All notable changes to Red Skull. Versions follow [Semantic Versioning](https://
 
 ## [Unreleased]
 
+## [1.6.1] - 2026-12-06
+
 ### Fixed
 - **Red Skull failed to start** after the pause/resume change (#19): `WorkloadService` gained a second constructor, so
   Spring could not pick one ("No default constructor found"). The public one is now `@Autowired`, and a new test
@@ -169,7 +171,8 @@ First release.
 - Dev-profile quick login.
 - Dockerfile, in-cluster manifest with RBAC, Makefile.
 
-[Unreleased]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.6.0...HEAD
+[Unreleased]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.6.1...HEAD
+[1.6.1]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.3.0...v1.4.0
