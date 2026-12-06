@@ -4,6 +4,10 @@ All notable changes to Red Skull. Versions follow [Semantic Versioning](https://
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-06
+
+A graph view of the cluster, several namespaces at once, and the version each app runs.
+
 ### Added
 - **App versions.** Each pod now carries a `version` (its `app.kubernetes.io/version` or `version` label, else the
   main container's image tag). The list shows it as a chip on each app row, the graph under each app's name and in
@@ -15,8 +19,10 @@ All notable changes to Red Skull. Versions follow [Semantic Versioning](https://
   `?view=graph`) shows the cluster as a space map: namespaces are big circles, apps smaller circles inside them,
   pods dots inside their app, all coloured by health. Arrows show app-to-app connections found in env vars and
   ConfigMaps that name another app's Service (`GET /api/connections`; Secrets are not read, and no values are
-  returned). Pan, zoom, drag apps and namespaces; click any circle for its details bottom right (a panel you can resize by its edges or corner). The ClusterRole
-  now also needs `list` on `services`.
+  returned). Pan, zoom, drag apps and namespaces; click any circle for its details bottom right (a panel you can
+  resize by its edges or corner). The ClusterRole now also needs `list` on `services`.
+- **`make port-forward`** opens the cluster's Red Skull on `http://localhost:8091` (`LOCAL_PORT` to change it), like
+  the other apps' Makefiles.
 
 ### Changed
 - **Settings dialog.** The sidebar's *Change password* button is now **Settings**. It opens a dialog with two
@@ -110,7 +116,8 @@ First release.
 - Dev-profile quick login.
 - Dockerfile, in-cluster manifest with RBAC, Makefile.
 
-[Unreleased]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.0.1...v1.1.0
