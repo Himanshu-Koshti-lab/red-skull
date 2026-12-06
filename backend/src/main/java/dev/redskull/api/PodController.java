@@ -67,6 +67,12 @@ public class PodController {
 		return ResponseEntity.noContent().build();
 	}
 
+	/** Deployments and StatefulSets at 0 replicas (no pods, so not in /pods). */
+	@GetMapping("/scaled-down")
+	public List<ScaledDown> scaledDown() {
+		return workloads.scaledDown();
+	}
+
 	@GetMapping("/namespaces/{ns}/workloads/{kind}/{name}")
 	public WorkloadInfo workload(@PathVariable String ns, @PathVariable String kind, @PathVariable String name) {
 		return workloads.workload(ns, kind, name);

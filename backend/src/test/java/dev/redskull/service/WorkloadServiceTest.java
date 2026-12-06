@@ -119,6 +119,16 @@ class WorkloadServiceTest {
 	}
 
 	@Test
+	void scaledToZeroIsListedWithItsAppAndVersion() {
+		var s = service(true);
+		assertEquals(List.of(), s.scaledDown());
+		s.scale("shop", "Deployment", "web", 0);
+		assertEquals(List.of(new dev.redskull.dto.Dtos.ScaledDown("shop", "Deployment", "web", "web", "1.0")), s.scaledDown());
+		s.scale("shop", "Deployment", "web", 1);
+		assertEquals(List.of(), s.scaledDown());
+	}
+
+	@Test
 	void workloadInfoSaysWhatIsPossible() {
 		var d = service(true).workload("shop", "Deployment", "web");
 		assertEquals(2, d.replicas());

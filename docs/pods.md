@@ -110,6 +110,13 @@ Scale for an app (when all its pods belong to one workload) and Delete pod for a
 
 ![Restart and Scale in the graph](screenshots/28-graph-app-actions.png)
 
+**Scaled to 0.** A Deployment or StatefulSet at 0 replicas has no pods, but it stays in the list (tagged
+*scaled to 0*) and in the graph (an empty dashed circle with a 0), with **Scale** for ADMINs to bring it back.
+
+![Scaled to 0 in the list](screenshots/32-scaled-to-zero-list.png)
+
+![Scaled to 0 in the graph](screenshots/33-scaled-to-zero-graph.png)
+
 Each one asks for confirmation, is checked again on the server, and is recorded with your user name, success or
 failure, in table `rs_action_event` and in the server log. Viewers see no buttons. Turn actions off for everyone with
 `REDSKULL_ALLOW_ACTIONS=false` (see [configuration.md](configuration.md)).

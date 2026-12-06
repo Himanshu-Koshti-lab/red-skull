@@ -1,11 +1,15 @@
 import { Fragment, useEffect, useMemo, useState } from 'react'
-import { age, podHealth, type Health, type PodSummary } from '../api'
+import { age, podHealth, type Health, type PodSummary, type ScaledDown } from '../api'
+import { ScaleUp, type Notify } from './Actions'
 import { versionsOf } from '../format'
 
 type SortKey = 'name' | 'status' | 'restarts' | 'age' | 'node'
 
 interface Props {
   pods: PodSummary[]
+  /** Workloads at 0 replicas: shown as apps without pods, with Scale for ADMINs. */
+  scaledDown: ScaledDown[]
+  actions: { notify: Notify; onChanged: () => void } | null
   loading: boolean
   error: string | null
   /** Narrow layout (detail panel open): hide the less important columns. */
@@ -21,6 +25,8 @@ interface AppGroup {
   app: string
   workloads: string[]
   pods: PodSummary[]
+  /** Its workloads at 0 replicas (the only thing an app without pods has). */
+  scaled: ScaledDown[]
   health: Health
   ready: number
   total: number
@@ -38,7 +44,7 @@ interface NsGroup {
 const SEVERITY: Record<Health, number> = { bad: 3, warn: 2, ok: 1, idle: 0 }
 const COLLAPSED_KEY = 'redskull.collapsed'
 
-export default function PodList({ pods, loading, error, compact, selected, onSelect, search, onSearch }: Props) {
+export default function PodList({ pods, scaledDown, actions, loading, error, compact, selected, onSelect, search, onSearch }: Props) {
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'name', dir: 1 })
   const [collapsed, setCollapsed] = useState<Set<string>>(() => {
     try {
@@ -60,7 +66,7 @@ export default function PodList({ pods, loading, error, compact, selected, onSel
       return n
     })
 
-  const groups = useMemo(() => buildGroups(pods, sort), [pods, sort])
+  const groups = useMemo(() => buildGroups(pods, scaledDown, sort), [pods, scaledDown, sort])
 
   // Make sure the selected pod is visible (e.g. when opened from a deep link).
   useEffect(() => {
@@ -103,6 +109,7 @@ export default function PodList({ pods, loading, error, compact, selected, onSel
         {!compact && (
           <span className="muted small">
             {groups.length} namespace{groups.length === 1 ? '' : 's'} · {groups.reduce((n, g) => n + g.apps.length, 0)} apps · {pods.length} pods
+            {scaledDown.length > 0 && ` · ${scaledDown.length} scaled to 0`}
           </span>
         )}
         <span className="spacer" />
@@ -185,15 +192,30 @@ export default function PodList({ pods, loading, error, compact, selected, onSel
                               <span className={`caret ${appOpen ? 'open' : ''}`} />
                               <span className="app-name">{a.app}</span>
                               <Versions pods={a.pods} />
+                              {a.pods.length === 0 && a.scaled[0]?.version && (
+                                <span className="tag version" title={`Version ${a.scaled[0].version}`}>
+                                  {a.scaled[0].version}
+                                </span>
+                              )}
                               {a.workloads.map((w) => (
                                 <span key={w} className="tag">
                                   {w}
                                 </span>
                               ))}
                               <span className="muted small app-meta">
-                                {a.pods.length} pod{a.pods.length === 1 ? '' : 's'} · {a.ready}/{a.total} containers ready
+                                {a.pods.length === 0
+                                  ? 'no pods'
+                                  : `${a.pods.length} pod${a.pods.length === 1 ? '' : 's'} · ${a.ready}/${a.total} containers ready`}
                               </span>
                               {a.restarts > 0 && <span className="hc restarts">↻ {a.restarts}</span>}
+                              {a.scaled.map((w) => (
+                                <span key={w.name} className="scaled-zero">
+                                  <span className="tag scaled" title={`${w.kind} ${w.name} has 0 replicas`}>
+                                    {w.kind === 'Deployment' && w.name === a.app ? '' : `${w.kind}/${w.name} `}scaled to 0
+                                  </span>
+                                  {actions && <ScaleUp w={w} notify={actions.notify} onDone={actions.onChanged} />}
+                                </span>
+                              ))}
                             </td>
                           </tr>
                           {appOpen &&
@@ -259,7 +281,7 @@ function PodRow({ p, compact, selected, onSelect }: { p: PodSummary; compact: bo
   )
 }
 
-function buildGroups(pods: PodSummary[], sort: { key: SortKey; dir: 1 | -1 }): NsGroup[] {
+function buildGroups(pods: PodSummary[], scaledDown: ScaledDown[], sort: { key: SortKey; dir: 1 | -1 }): NsGroup[] {
   const val = (p: PodSummary): string | number => {
     switch (sort.key) {
       case 'restarts':
@@ -288,6 +310,15 @@ function buildGroups(pods: PodSummary[], sort: { key: SortKey; dir: 1 | -1 }): N
     apps.set(p.app, list)
     list.push(p)
   }
+  // Apps at 0 replicas have no pods: make sure their namespace and app exist (with an empty pod list).
+  const scaledBy = new Map<string, ScaledDown[]>()
+  for (const w of scaledDown) {
+    const apps = byNs.get(w.namespace) ?? new Map<string, PodSummary[]>()
+    byNs.set(w.namespace, apps)
+    if (!apps.has(w.app)) apps.set(w.app, [])
+    const k = `${w.namespace}/${w.app}`
+    scaledBy.set(k, [...(scaledBy.get(k) ?? []), w])
+  }
 
   return [...byNs.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
@@ -313,7 +344,9 @@ function buildGroups(pods: PodSummary[], sort: { key: SortKey; dir: 1 | -1 }): N
           total += list.length
           restarts += r
           const workloads = [...new Set(list.map((p) => (p.workloadKind === 'Static' ? 'Static pod' : p.workloadName === app ? p.workloadKind : `${p.workloadKind}/${p.workloadName}`)))]
-          return { key: `app:${ns}/${app}`, app, workloads, pods: [...list].sort(cmp), health, ready, total: containers, restarts: r }
+          const scaled = scaledBy.get(`${ns}/${app}`) ?? []
+          if (list.length === 0) workloads.push(...[...new Set(scaled.map((w) => (w.name === app ? w.kind : `${w.kind}/${w.name}`)))])
+          return { key: `app:${ns}/${app}`, app, workloads, pods: [...list].sort(cmp), scaled, health, ready, total: containers, restarts: r }
         })
       return { ns, apps: appGroups, pods: total, restarts, counts }
     })

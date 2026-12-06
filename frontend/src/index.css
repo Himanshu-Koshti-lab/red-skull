@@ -401,6 +401,8 @@ td.name { font-weight: 500; max-width: 320px; overflow: hidden; text-overflow: e
 td.empty { text-align: center; color: var(--muted); padding: 32px; }
 .main.split td.name { max-width: 230px; }
 .main.split .app-meta, .main.split .group-app .tag { display: none; }
+/* "scaled to 0" explains the Scale button next to it: keep it in the narrow layout too. */
+.main.split .group-app .tag.scaled { display: inline-block; }
 
 .grouped tr.group-ns td {
   background: var(--card2); border-bottom: 1px solid var(--line);
@@ -754,3 +756,9 @@ button.danger-solid:disabled { opacity: 1; background: transparent; color: var(-
 .info-panel .actions button:hover:not(:disabled) { background: rgba(255, 255, 255, .12); color: #fff; }
 .info-panel .actions button.danger { color: #fda4af; border-color: rgba(251, 113, 133, .4); }
 .ip-actions .ip-workload { margin-right: auto; align-self: center; }
+
+/* Apps scaled to 0 (no pods): a dashed tag in the list, a dashed empty circle in the graph. */
+.scaled-zero { display: inline-flex; align-items: center; gap: 6px; margin-left: 8px; vertical-align: middle; }
+.tag.scaled { text-transform: none; border-style: dashed; color: var(--text2); }
+.sp-app.scaled-zero .sp-app-body { stroke-dasharray: 4 3; fill-opacity: .35; }
+.sp-app-zero { font-size: 11px; font-weight: 700; fill: var(--sp-dim, rgba(255, 255, 255, .55)); pointer-events: none; }

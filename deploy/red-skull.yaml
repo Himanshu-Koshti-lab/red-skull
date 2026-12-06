@@ -29,7 +29,7 @@ rules:
   # Actions (restart, scale, delete pod). Drop these two rules (and set REDSKULL_ALLOW_ACTIONS=false) for read-only.
   - apiGroups: ["apps"]
     resources: ["deployments", "statefulsets", "daemonsets", "replicasets"]
-    verbs: ["get", "patch"]
+    verbs: ["get", "list", "patch"]
   - apiGroups: [""]
     resources: ["pods"]
     verbs: ["delete"]

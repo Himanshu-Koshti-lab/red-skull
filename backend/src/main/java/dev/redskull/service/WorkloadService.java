@@ -1,10 +1,15 @@
 package dev.redskull.service;
 
 import dev.redskull.config.RedSkullProperties;
+import dev.redskull.dto.Dtos.ScaledDown;
 import dev.redskull.dto.Dtos.WorkloadInfo;
 import dev.redskull.security.Roles;
 import io.fabric8.kubernetes.api.model.HasMetadata;
+import io.fabric8.kubernetes.api.model.ObjectMeta;
 import io.fabric8.kubernetes.api.model.Pod;
+import io.fabric8.kubernetes.api.model.PodBuilder;
+import io.fabric8.kubernetes.api.model.PodSpec;
+import io.fabric8.kubernetes.api.model.PodTemplateSpec;
 import io.fabric8.kubernetes.api.model.apps.DaemonSet;
 import io.fabric8.kubernetes.api.model.apps.Deployment;
 import io.fabric8.kubernetes.api.model.apps.ReplicaSet;
@@ -17,6 +22,9 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Objects;
 import java.util.function.Supplier;
 
@@ -86,6 +94,34 @@ public class WorkloadService {
 			}
 			default -> throw new IllegalStateException();
 		};
+	}
+
+	/**
+	 * Deployments and StatefulSets set to 0 replicas, all namespaces. Read-only, for every signed-in user: they have
+	 * no pods, so the UI lists them from here (and offers Scale to ADMINs).
+	 */
+	public List<ScaledDown> scaledDown() {
+		List<ScaledDown> out = new ArrayList<>();
+		for (Deployment d : client.apps().deployments().inAnyNamespace().list().getItems()) {
+			Integer r = d.getSpec() == null ? null : d.getSpec().getReplicas();
+			if (r != null && r == 0) out.add(scaledDown(d.getMetadata(), Kind.Deployment, d.getSpec().getTemplate()));
+		}
+		for (StatefulSet s : client.apps().statefulSets().inAnyNamespace().list().getItems()) {
+			Integer r = s.getSpec() == null ? null : s.getSpec().getReplicas();
+			if (r != null && r == 0) out.add(scaledDown(s.getMetadata(), Kind.StatefulSet, s.getSpec().getTemplate()));
+		}
+		out.sort(Comparator.comparing(ScaledDown::namespace).thenComparing(ScaledDown::app).thenComparing(ScaledDown::name));
+		return out;
+	}
+
+	/** App and version as a pod from this template would get them (same rules as {@link PodService}). */
+	private static ScaledDown scaledDown(ObjectMeta meta, Kind kind, PodTemplateSpec template) {
+		Pod pod = new PodBuilder()
+				.withMetadata(template == null || template.getMetadata() == null ? new ObjectMeta() : template.getMetadata())
+				.withSpec(template == null || template.getSpec() == null ? new PodSpec() : template.getSpec())
+				.build();
+		String app = PodService.appOf(pod, meta.getName());
+		return new ScaledDown(meta.getNamespace(), kind.name(), meta.getName(), app, PodService.versionOf(pod, app));
 	}
 
 	/** Same as {@code kubectl rollout restart}: a new pod-template annotation, so the controller replaces the pods. */

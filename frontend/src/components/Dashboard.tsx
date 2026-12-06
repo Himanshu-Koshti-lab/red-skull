@@ -26,6 +26,8 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
   const namespaces = usePoll(api.namespaces, [], 30000)
   // All pods are fetched once and filtered here, so the sidebar can show per-namespace health.
   const pods = usePoll(() => api.pods(''), [], autoRefresh ? 5000 : 0)
+  // Deployments / StatefulSets at 0 replicas: they have no pods, so they come from here to stay visible.
+  const scaledDown = usePoll(api.scaledDown, [], autoRefresh ? 10000 : 0)
   // Connections change only when apps are redeployed: fetched for the graph view only, and polled slowly.
   const connections = usePoll(() => (view === 'graph' ? api.connections() : Promise.resolve(null)), [view], autoRefresh ? 30000 : 0)
 
@@ -37,6 +39,16 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
     const set = new Set(nsFilter)
     return (pods.data ?? []).filter((p) => set.size === 0 || set.has(p.namespace))
   }, [pods.data, nsFilter])
+
+  const idle = useMemo(() => {
+    const set = new Set(nsFilter)
+    const q = search.trim().toLowerCase()
+    return (scaledDown.data ?? []).filter(
+      (w) =>
+        (set.size === 0 || set.has(w.namespace)) &&
+        (!q || [w.name, w.app, w.namespace, w.version ?? '', 'scaled'].some((s) => s.toLowerCase().includes(q))),
+    )
+  }, [scaledDown.data, nsFilter, search])
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -96,10 +108,12 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
   const [toast, setToast] = useState<{ message: string; tone: 'ok' | 'bad' } | null>(null)
   const notify: Notify = useCallback((message, tone = 'ok') => setToast({ message, tone }), [])
   const refreshPods = pods.refresh
+  const refreshIdle = scaledDown.refresh
   const afterAction = useCallback(() => {
     refreshPods()
+    refreshIdle()
     setTimeout(refreshPods, 1500) // the controller reacts a moment later
-  }, [refreshPods])
+  }, [refreshPods, refreshIdle])
 
   const c = cluster.data
   return (
@@ -184,6 +198,7 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
           {view === 'graph' ? (
             <AppGraph
               pods={filtered}
+              scaledDown={idle}
               allPods={pods.data ?? []}
               connections={connections.data}
               loading={pods.loading && !pods.data}
@@ -202,6 +217,8 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
           ) : (
             <PodList
               pods={filtered}
+              scaledDown={idle}
+              actions={canAct ? { notify, onChanged: afterAction } : null}
               loading={pods.loading && !pods.data}
               error={pods.error}
               compact={!!selected}

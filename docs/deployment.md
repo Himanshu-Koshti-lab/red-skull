@@ -84,7 +84,7 @@ Remove it with `make undeploy`. The database stays in PGaas, so users and histor
 | `get, list, watch` on `namespaces, pods, pods/log, events, configmaps, nodes, services` | Everything read-only; `services` for the graph view's connections |
 | `get` on `secrets` | Resolving Secret-backed env (masked or revealed), listing `envFrom` secret keys |
 | `get, create` on `pods/exec` | Runtime env |
-| `get, patch` on `deployments, statefulsets, daemonsets, replicasets` (apps) | Restart and scale |
+| `get, list, patch` on `deployments, statefulsets, daemonsets, replicasets` (apps) | Restart and scale; `list` finds apps scaled to 0 |
 | `delete` on `pods` | Delete pod |
 
 **Read-only install**: delete the `secrets`, `pods/exec`, `apps` patch and `pods` delete rules and set

@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { api, type PodSummary, type WorkloadInfo } from '../api'
+import { api, type PodSummary, type ScaledDown, type WorkloadInfo } from '../api'
 
 /*
  * Write actions: rollout restart, scale, delete pod. Shown only to ADMINs while the server allows actions
@@ -162,7 +162,7 @@ function Confirm({
   // Portal to <body>: opened from the graph's info panel, the dialog would otherwise be clipped by the graph and
   // pick up the panel's button styles.
   return createPortal(
-    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()} onPointerDown={(e) => e.stopPropagation()}>
+    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
       <div className="modal card action-modal" role="dialog" aria-label={title}>
         <div className="modal-head">
           <div className="modal-title">{title}</div>
@@ -273,6 +273,21 @@ function ScaleDialog({ pod, onClose, onDone, notify }: { pod: Target; onClose: (
         </>
       )}
     </Confirm>
+  )
+}
+
+/** Scale button for a workload at 0 replicas (no pod to start from). */
+export function ScaleUp({ w, notify, onDone }: { w: ScaledDown; notify: Notify; onDone: () => void }) {
+  return (
+    <span onClick={(e) => e.stopPropagation()}>
+      <PodActions
+        pod={{ namespace: w.namespace, name: w.name, workloadKind: w.kind, workloadName: w.name }}
+        show={['scale']}
+        notify={notify}
+        onDone={onDone}
+        compact
+      />
+    </span>
   )
 }
 

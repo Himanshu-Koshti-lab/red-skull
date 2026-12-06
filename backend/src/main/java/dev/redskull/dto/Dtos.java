@@ -74,6 +74,13 @@ public final class Dtos {
 			int available, boolean canScale, boolean canRestart) {
 	}
 
+	/**
+	 * A Deployment or StatefulSet scaled to 0 replicas: it has no pods, so without this it would vanish from the
+	 * list and the graph. {@code app} and {@code version} come from its pod template, as they would from a pod.
+	 */
+	public record ScaledDown(String namespace, String kind, String name, String app, String version) {
+	}
+
 	/** Body of a scale request. */
 	public record ScaleRequest(int replicas) {
 	}

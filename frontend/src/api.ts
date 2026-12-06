@@ -10,6 +10,15 @@ export interface ClusterInfo {
   allowActions: boolean
 }
 
+/** A Deployment or StatefulSet at 0 replicas: no pods, so listed separately to stay visible (and scalable). */
+export interface ScaledDown {
+  namespace: string
+  kind: string
+  name: string
+  app: string
+  version: string | null
+}
+
 /** A Deployment, StatefulSet, DaemonSet or ReplicaSet, as the actions see it. */
 export interface WorkloadInfo {
   namespace: string
@@ -322,6 +331,7 @@ export const api = {
   namespaces: () => get<NamespaceInfo[]>('/api/namespaces'),
   pods: (ns: string) => get<PodSummary[]>(ns ? `/api/pods?namespace=${e(ns)}` : '/api/pods'),
   connections: () => get<Connection[]>('/api/connections'),
+  scaledDown: () => get<ScaledDown[]>('/api/scaled-down'),
   /* Write actions: ADMIN-only, audited on the server. */
   deletePod: (ns: string, pod: string) => send<void>('DELETE', podPath(ns, pod)),
   workload: (ns: string, kind: string, name: string) => get<WorkloadInfo>(workloadPath(ns, kind, name)),
