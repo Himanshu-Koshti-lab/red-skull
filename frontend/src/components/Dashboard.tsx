@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api, podHealth, type Health, type Me } from '../api'
 import { readQuery, usePoll, writeQuery } from '../hooks'
+import { Toast, type Notify } from './Actions'
 import AppGraph from './AppGraph'
 import PodList from './PodList'
 import PodPanel from './PodPanel'
@@ -89,6 +90,16 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
     setNsFilter(next)
     if (selected && next.length && !next.includes(selected.ns)) setSelected(null)
   }
+
+  // Write actions (restart / scale / delete pod): ADMIN and switched on on the server; results in a toast.
+  const canAct = !!cluster.data?.allowActions
+  const [toast, setToast] = useState<{ message: string; tone: 'ok' | 'bad' } | null>(null)
+  const notify: Notify = useCallback((message, tone = 'ok') => setToast({ message, tone }), [])
+  const refreshPods = pods.refresh
+  const afterAction = useCallback(() => {
+    refreshPods()
+    setTimeout(refreshPods, 1500) // the controller reacts a moment later
+  }, [refreshPods])
 
   const c = cluster.data
   return (
@@ -181,6 +192,9 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
               selected={selected}
               onSelect={(p) => setSelected({ ns: p.namespace, name: p.name })}
               onPickNs={pickNs}
+              canAct={canAct}
+              notify={notify}
+              onChanged={afterAction}
               search={search}
               onSearch={setSearch}
               compact={!!selected}
@@ -204,10 +218,14 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
               name={selected.name}
               cluster={c}
               onClose={() => setSelected(null)}
+              canAct={canAct}
+              notify={notify}
+              onChanged={afterAction}
             />
           )}
         </main>
       </div>
+      {toast && <Toast message={toast.message} tone={toast.tone} onClose={() => setToast(null)} />}
     </div>
   )
 }

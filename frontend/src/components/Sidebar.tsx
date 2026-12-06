@@ -134,7 +134,7 @@ function Session({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
               </span>
             ))}
           </div>
-          <div className="sb-user-cap">{me.admin ? 'Can reveal secrets & runtime env' : 'Read-only · secrets masked'}</div>
+          <div className="sb-user-cap">{me.admin ? 'Can reveal secrets, restart, scale & delete pods' : 'Read-only · secrets masked'}</div>
         </div>
       </div>
       <dl className="sb-meta">

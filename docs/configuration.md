@@ -14,6 +14,7 @@ passed as an argument (`--redskull.allow-exec=false`).
 | `server.port` | `PORT` | `8090` | HTTP port |
 | `redskull.allow-secret-reveal` | `REDSKULL_ALLOW_SECRET_REVEAL` | `true` | Allow ADMINs to decode Secret values |
 | `redskull.allow-exec` | `REDSKULL_ALLOW_EXEC` | `true` | Allow ADMINs to run `env` in containers (runtime env) |
+| `redskull.allow-actions` | `REDSKULL_ALLOW_ACTIONS` | `true` | Allow ADMINs to restart workloads, scale and delete pods (audited in `rs_action_event`) |
 | `redskull.max-log-lines` | `REDSKULL_MAX_LOG_LINES` | `5000` | Largest `tail` a client may request |
 | `spring.datasource.url` | `SPRING_DATASOURCE_URL` | from PGaas | JDBC URL of Red Skull's database. In Kubernetes it comes from the Secret `red-skull-db` (pgaas-agent); locally from `scripts/pgaas-db.sh` |
 | `spring.datasource.username` / `.password` | `SPRING_DATASOURCE_USERNAME` / `_PASSWORD` | from PGaas | Its login |

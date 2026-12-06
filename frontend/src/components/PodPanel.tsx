@@ -5,6 +5,7 @@ import Overview from './Overview'
 import LogViewer from './LogViewer'
 import EnvViewer from './EnvViewer'
 import Events from './Events'
+import { PodActions, type Notify } from './Actions'
 
 type Tab = 'overview' | 'logs' | 'env' | 'events'
 const TABS: { id: Tab; label: string }[] = [
@@ -19,9 +20,13 @@ interface Props {
   name: string
   cluster: ClusterInfo | null
   onClose: () => void
+  /** Show restart / scale / delete pod. */
+  canAct: boolean
+  notify: Notify
+  onChanged: () => void
 }
 
-export default function PodPanel({ namespace, name, cluster, onClose }: Props) {
+export default function PodPanel({ namespace, name, cluster, onClose, canAct, notify, onChanged }: Props) {
   const [tab, setTab] = useState<Tab>(() => (TABS.some((t) => t.id === readQuery('tab')) ? (readQuery('tab') as Tab) : 'logs'))
   const [container, setContainer] = useState(() => readQuery('c'))
   const detail = usePoll(() => api.pod(namespace, name), [namespace, name], 5000)
@@ -86,6 +91,7 @@ export default function PodPanel({ namespace, name, cluster, onClose }: Props) {
             )}
           </div>
         </div>
+        {canAct && s && <PodActions pod={s} notify={notify} onDone={onChanged} onDeleted={onClose} compact />}
         <button className="icon close" onClick={onClose} title="Close (Esc)">
           ✕
         </button>

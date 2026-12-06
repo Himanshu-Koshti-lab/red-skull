@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { age, podHealth, type Connection, type Health, type PodSummary } from '../api'
 import { versionsOf } from '../format'
+import { PodActions, type Notify } from './Actions'
 
 /*
  * Graph view of the landing page, drawn as a "space" map you can pan, zoom and rearrange:
@@ -27,6 +28,10 @@ interface Props {
   search: string
   onSearch: (q: string) => void
   compact: boolean
+  /** Show restart / scale / delete pod in the details panel. */
+  canAct: boolean
+  notify: Notify
+  onChanged: () => void
 }
 
 interface AppM {
@@ -115,7 +120,7 @@ const worst = (list: Health[]) => list.reduce<Health>((h, x) => (SEVERITY[x] > S
 const short = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s)
 
 export default function AppGraph(props: Props) {
-  const { pods, allPods, connections, loading, error, namespaces, selected, onSelect, onPickNs, search, onSearch, compact } = props
+  const { pods, allPods, connections, loading, error, namespaces, selected, onSelect, onPickNs, search, onSearch, compact, canAct, notify, onChanged } = props
   const nsKey = namespaces.join(',')
 
   const model = useMemo(() => buildModel(pods, allPods, connections ?? []), [pods, allPods, connections])
@@ -560,6 +565,7 @@ export default function AppGraph(props: Props) {
             onPickNs={onPickNs}
             onOpenPod={openPod}
             onSelect={setSel}
+            actions={canAct ? { notify, onChanged } : null}
           />
         )}
       </div>
@@ -577,6 +583,7 @@ function InfoPanel({
   onPickNs,
   onOpenPod,
   onSelect,
+  actions,
 }: {
   sel: NonNullable<Selection>
   model: Model
@@ -585,6 +592,8 @@ function InfoPanel({
   onPickNs: (ns: string, additive?: boolean) => void
   onOpenPod: (p: PodSummary) => void
   onSelect: (s: Selection) => void
+  /** Set when the user may act (ADMIN, actions on). */
+  actions: { notify: Notify; onChanged: () => void } | null
 }) {
   let body: ReactNode = null
   if (sel.kind === 'ns') {
@@ -652,6 +661,16 @@ function InfoPanel({
             </button>
           </div>
           <div className="ip-actions">
+            {actions && (
+              <PodActions
+                pod={p}
+                show={['delete']}
+                notify={actions.notify}
+                onDone={actions.onChanged}
+                onDeleted={() => onSelect({ kind: 'app', key: a.key })}
+                compact
+              />
+            )}
             <button className="primary" onClick={() => onOpenPod(p)}>
               Open pod details
             </button>
@@ -720,6 +739,7 @@ function InfoPanel({
             </div>
           )}
           {out.length === 0 && inc.length === 0 && <div className="ip-sec ip-dim">No configured connections</div>}
+          {actions && <AppActions app={a} actions={actions} />}
         </>
       )
     }
@@ -798,6 +818,21 @@ function ResizablePanel({ children }: { children: ReactNode }) {
       {handle('top', false, true, 'Drag to resize')}
       {handle('corner', true, true, 'Drag to resize')}
       <div className="ip-content">{children}</div>
+    </div>
+  )
+}
+
+/** Restart / scale for an app, when all its pods belong to one workload. */
+function AppActions({ app, actions }: { app: AppM; actions: { notify: Notify; onChanged: () => void } }) {
+  const workloads = new Set(app.pods.map((p) => `${p.workloadKind}/${p.workloadName}`))
+  if (workloads.size !== 1 || app.pods.length === 0) return null
+  const p = app.pods[0]
+  return (
+    <div className="ip-actions">
+      <span className="ip-dim ip-workload">
+        {p.workloadKind} {p.workloadName}
+      </span>
+      <PodActions pod={p} show={['restart', 'scale']} notify={actions.notify} onDone={actions.onChanged} compact />
     </div>
   )
 }

@@ -4,6 +4,18 @@ All notable changes to Red Skull. Versions follow [Semantic Versioning](https://
 
 ## [Unreleased]
 
+### Added
+- **Restart, scale and delete pod** (ADMIN). In the pod details header and the graph's details panel. Restart is a
+  rollout restart of the Deployment, StatefulSet or DaemonSet; scale sets 0–50 replicas; delete pod lets the
+  controller replace it. Every action asks for confirmation (a typed name for a pod that won't come back or for
+  scaling to 0) and is audited, refusals included, in the new table `rs_action_event` and the server log.
+  Switch: `REDSKULL_ALLOW_ACTIONS`. RBAC gains `get, patch` on apps workloads and `delete` on pods.
+
+### Fixed
+- **Red Skull shows its own version.** The image was always tagged `red-skull:dev`, so the console listed itself as
+  `dev`. `make image` / `make deploy` now tag it with the version in `backend/pom.xml` (`red-skull:1.4.0`), and the
+  manifest names that tag.
+
 ## [1.4.0] - 2026-12-06
 
 A graph view of the cluster, several namespaces at once, and the version each app runs.

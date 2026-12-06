@@ -26,11 +26,11 @@ It uses `~/.kube/config` (current context).
 ## 2. Docker
 
 ```bash
-make image                                     # docker build -t red-skull:dev .
+make image                                     # docker build -t red-skull:<version> . (version from backend/pom.xml)
 docker run --rm -p 8090:8090 \
   -v "$HOME/.kube/config:/home/app/.kube/config:ro" \
   -e REDSKULL_ADMIN_PASSWORD='…' -e REDSKULL_VIEWER_PASSWORD='…' \
-  red-skull:dev
+  red-skull:1.4.0
 ```
 
 The multi-stage `Dockerfile`:
@@ -84,9 +84,11 @@ Remove it with `make undeploy`. The database stays in PGaas, so users and histor
 | `get, list, watch` on `namespaces, pods, pods/log, events, configmaps, nodes, services` | Everything read-only; `services` for the graph view's connections |
 | `get` on `secrets` | Resolving Secret-backed env (masked or revealed), listing `envFrom` secret keys |
 | `get, create` on `pods/exec` | Runtime env |
+| `get, patch` on `deployments, statefulsets, daemonsets, replicasets` (apps) | Restart and scale |
+| `delete` on `pods` | Delete pod |
 
-**Read-only install**: delete the `secrets` and `pods/exec` rules and set `REDSKULL_ALLOW_SECRET_REVEAL=false`,
-`REDSKULL_ALLOW_EXEC=false`. Secret-backed variables then show a "cannot read Secret" warning instead of a masked value.
+**Read-only install**: delete the `secrets`, `pods/exec`, `apps` patch and `pods` delete rules and set
+`REDSKULL_ALLOW_SECRET_REVEAL=false`, `REDSKULL_ALLOW_EXEC=false`, `REDSKULL_ALLOW_ACTIONS=false`. Secret-backed variables then show a "cannot read Secret" warning instead of a masked value.
 
 **Namespace-scoped install**: replace the ClusterRole/Binding with a Role/RoleBinding per namespace. The namespace
 list and the *All namespaces* view need cluster-wide `list`, so users should then pick their namespace.

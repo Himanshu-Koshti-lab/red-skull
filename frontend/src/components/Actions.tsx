@@ -1,0 +1,283 @@
+import { useEffect, useState, type ReactNode } from 'react'
+import { api, type PodSummary, type WorkloadInfo } from '../api'
+
+/*
+ * Write actions: rollout restart, scale, delete pod. Shown only to ADMINs while the server allows actions
+ * (ClusterInfo.allowActions). Every action asks for confirmation first; the server checks again and audits it.
+ */
+
+const RESTARTABLE = ['Deployment', 'StatefulSet', 'DaemonSet']
+const SCALABLE = ['Deployment', 'StatefulSet', 'ReplicaSet']
+const CONTROLLED = [...RESTARTABLE, 'ReplicaSet', 'Job', 'CronJob']
+const MAX_REPLICAS = 50
+
+export type Notify = (message: string, tone?: 'ok' | 'bad') => void
+
+type Target = Pick<PodSummary, 'namespace' | 'name' | 'workloadKind' | 'workloadName'>
+
+/** The buttons for one pod (and its workload). `onDeleted` runs after the pod is deleted. */
+export function PodActions({
+  pod,
+  show = ['restart', 'scale', 'delete'],
+  onDone,
+  onDeleted,
+  notify,
+  compact,
+}: {
+  pod: Target
+  show?: ('restart' | 'scale' | 'delete')[]
+  onDone: () => void
+  onDeleted?: () => void
+  notify: Notify
+  compact?: boolean
+}) {
+  const [open, setOpen] = useState<'restart' | 'scale' | 'delete' | null>(null)
+  const kind = pod.workloadKind
+  const canRestart = show.includes('restart') && RESTARTABLE.includes(kind)
+  const canScale = show.includes('scale') && SCALABLE.includes(kind)
+  const canDelete = show.includes('delete')
+  if (!canRestart && !canScale && !canDelete) return null
+
+  return (
+    <div className={`actions ${compact ? 'compact' : ''}`}>
+      {canRestart && (
+        <button onClick={() => setOpen('restart')} title={`Rollout restart of ${kind} ${pod.workloadName}`}>
+          ↻ Restart
+        </button>
+      )}
+      {canScale && (
+        <button onClick={() => setOpen('scale')} title={`Change the replicas of ${kind} ${pod.workloadName}`}>
+          ⇅ Scale
+        </button>
+      )}
+      {canDelete && (
+        <button className="danger" onClick={() => setOpen('delete')} title={`Delete pod ${pod.name}`}>
+          🗑 Delete pod
+        </button>
+      )}
+
+      {open === 'restart' && (
+        <Confirm
+          title={`Restart ${pod.workloadName}?`}
+          confirmLabel="Restart"
+          onClose={() => setOpen(null)}
+          onConfirm={async () => {
+            await api.restart(pod.namespace, kind, pod.workloadName)
+            notify(`Restarting ${kind} ${pod.namespace}/${pod.workloadName}: new pods roll out one by one.`)
+            onDone()
+          }}
+        >
+          <p>
+            Rolls out fresh pods for <b>{kind}</b> <code>{pod.namespace}/{pod.workloadName}</code>, like{' '}
+            <code>kubectl rollout restart</code>. Pods are replaced gradually, following the {kind}'s update strategy.
+          </p>
+        </Confirm>
+      )}
+
+      {open === 'scale' && <ScaleDialog pod={pod} onClose={() => setOpen(null)} onDone={onDone} notify={notify} />}
+
+      {open === 'delete' && (
+        <Confirm
+          title={`Delete pod ${pod.name}?`}
+          confirmLabel="Delete pod"
+          danger
+          requireText={CONTROLLED.includes(kind) ? undefined : pod.name}
+          onClose={() => setOpen(null)}
+          onConfirm={async () => {
+            await api.deletePod(pod.namespace, pod.name)
+            notify(`Deleted pod ${pod.namespace}/${pod.name}.`)
+            onDone()
+            onDeleted?.()
+          }}
+        >
+          {CONTROLLED.includes(kind) ? (
+            <p>
+              Its <b>{kind}</b> <code>{pod.workloadName}</code> creates a replacement pod. Use this for one stuck or
+              misbehaving pod; to restart them all, use <b>Restart</b>.
+            </p>
+          ) : kind === 'Static' ? (
+            <p>
+              A <b>static pod</b>: the node's kubelet recreates it from its manifest file. Deleting it here only
+              removes the API's copy for a moment.
+            </p>
+          ) : (
+            <p className="warn-text">
+              This pod has <b>no controller</b>: it will <b>not</b> come back.
+            </p>
+          )}
+        </Confirm>
+      )}
+    </div>
+  )
+}
+
+/** A confirmation dialog. `requireText`: the user must type it to enable the button (for unrecoverable actions). */
+function Confirm({
+  title,
+  children,
+  confirmLabel,
+  danger,
+  requireText,
+  onConfirm,
+  onClose,
+}: {
+  title: string
+  children: ReactNode
+  confirmLabel: string
+  danger?: boolean
+  requireText?: string
+  onConfirm: () => Promise<void>
+  onClose: () => void
+}) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [typed, setTyped] = useState('')
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !busy && onClose()
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [busy, onClose])
+
+  const go = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      await onConfirm()
+      onClose()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()} onPointerDown={(e) => e.stopPropagation()}>
+      <div className="modal card action-modal" role="dialog" aria-label={title}>
+        <div className="modal-head">
+          <div className="modal-title">{title}</div>
+          <button type="button" className="icon" onClick={onClose} disabled={busy} title="Close (Esc)">
+            ✕
+          </button>
+        </div>
+        <div className="action-body">{children}</div>
+        {requireText && (
+          <label className="field">
+            <span>
+              Type <code>{requireText}</code> to confirm
+            </span>
+            <input value={typed} onChange={(e) => setTyped(e.target.value)} autoFocus spellCheck={false} />
+          </label>
+        )}
+        {error && <div className="banner bad">{error}</div>}
+        <div className="modal-actions">
+          <button type="button" onClick={onClose} disabled={busy}>
+            Cancel
+          </button>
+          <button
+            className={danger ? 'danger-solid' : 'primary'}
+            onClick={go}
+            disabled={busy || (!!requireText && typed !== requireText)}
+            autoFocus={!requireText}
+          >
+            {busy ? 'Working…' : confirmLabel}
+          </button>
+        </div>
+        <div className="muted small">Recorded in the audit log with your user name.</div>
+      </div>
+    </div>
+  )
+}
+
+function ScaleDialog({ pod, onClose, onDone, notify }: { pod: Target; onClose: () => void; onDone: () => void; notify: Notify }) {
+  const [info, setInfo] = useState<WorkloadInfo | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [n, setN] = useState<number | null>(null)
+
+  useEffect(() => {
+    let live = true
+    api
+      .workload(pod.namespace, pod.workloadKind, pod.workloadName)
+      .then((w) => {
+        if (!live) return
+        setInfo(w)
+        setN(w.replicas ?? 0)
+      })
+      .catch((e) => live && setLoadError(e instanceof Error ? e.message : String(e)))
+    return () => {
+      live = false
+    }
+  }, [pod.namespace, pod.workloadKind, pod.workloadName])
+
+  const current = info?.replicas ?? 0
+  const value = n ?? 0
+  const valid = Number.isInteger(value) && value >= 0 && value <= MAX_REPLICAS
+
+  return (
+    <Confirm
+      title={`Scale ${pod.workloadName}`}
+      confirmLabel={n === null ? 'Scale' : `Scale to ${value}`}
+      danger={value === 0}
+      requireText={value === 0 && current > 0 ? pod.workloadName : undefined}
+      onClose={onClose}
+      onConfirm={async () => {
+        if (!valid) throw new Error(`Replicas must be between 0 and ${MAX_REPLICAS}.`)
+        if (value === current) throw new Error(`${pod.workloadName} already has ${current} replicas.`)
+        await api.scale(pod.namespace, pod.workloadKind, pod.workloadName, value)
+        notify(`Scaled ${pod.workloadKind} ${pod.namespace}/${pod.workloadName} from ${current} to ${value} replicas.`)
+        onDone()
+      }}
+    >
+      {loadError && <div className="banner bad">{loadError}</div>}
+      {!info && !loadError && <div className="muted">Loading…</div>}
+      {info && (
+        <>
+          <p>
+            <b>{info.kind}</b> <code>{info.namespace}/{info.name}</code>: {current} desired · {info.ready} ready ·{' '}
+            {info.available} available
+          </p>
+          <div className="scale-row">
+            <button onClick={() => setN(Math.max(0, value - 1))} disabled={value <= 0} aria-label="One fewer">
+              −
+            </button>
+            <input
+              type="number"
+              min={0}
+              max={MAX_REPLICAS}
+              value={n ?? ''}
+              onChange={(e) => setN(e.target.value === '' ? null : Number(e.target.value))}
+              aria-label="Replicas"
+            />
+            <button onClick={() => setN(Math.min(MAX_REPLICAS, value + 1))} disabled={value >= MAX_REPLICAS} aria-label="One more">
+              +
+            </button>
+            <span className="muted small">
+              {value === current ? 'no change' : `${current} → ${value}`} (0–{MAX_REPLICAS})
+            </span>
+          </div>
+          {value === 0 && current > 0 && <p className="warn-text">Scaling to 0 stops every pod of {info.name}: it goes offline.</p>}
+          {info.kind === 'ReplicaSet' && (
+            <p className="muted small">A ReplicaSet owned by a Deployment is reset by it; scale the Deployment instead.</p>
+          )}
+        </>
+      )}
+    </Confirm>
+  )
+}
+
+/** Small toast for action results, bottom centre. */
+export function Toast({ message, tone, onClose }: { message: string; tone: 'ok' | 'bad'; onClose: () => void }) {
+  useEffect(() => {
+    const id = setTimeout(onClose, 5000)
+    return () => clearTimeout(id)
+  }, [message, onClose])
+  return (
+    <div className={`toast ${tone}`} role="status">
+      <span>{message}</span>
+      <button className="icon" onClick={onClose} title="Dismiss">
+        ✕
+      </button>
+    </div>
+  )
+}
