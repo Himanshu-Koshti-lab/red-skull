@@ -102,6 +102,13 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
     setNsFilter(next)
     if (selected && next.length && !next.includes(selected.ns)) setSelected(null)
   }
+  /** A group or environment from the sidebar: exactly these namespaces, or all when they are already the selection. */
+  const pickSet = (names: string[]) => {
+    const same = names.length === nsFilter.length && names.every((n) => nsFilter.includes(n))
+    const next = same ? [] : [...names].sort()
+    setNsFilter(next)
+    if (selected && next.length && !next.includes(selected.ns)) setSelected(null)
+  }
 
   // Write actions (restart / scale / delete pod): ADMIN and switched on on the server; results in a toast.
   const canAct = !!cluster.data?.allowActions
@@ -125,6 +132,7 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
         total={nsStats.total}
         current={nsFilter}
         onPick={pickNs}
+        onPickSet={pickSet}
         onSignOut={onSignOut}
       />
 

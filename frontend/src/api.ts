@@ -36,6 +36,9 @@ export interface NamespaceInfo {
   name: string
   phase: string
   createdAt: string
+  /** The namespace's `group` / `env` labels (infra-dev: infra / dev), when set. */
+  group: string | null
+  env: string | null
 }
 
 export interface ContainerSummary {

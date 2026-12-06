@@ -1,0 +1,9 @@
+# Infra apps of one environment share one namespace: infra-dev holds PGaas, vault-manager, RPaaS and Red Skull.
+# Every infra repo applies this same object, so it is never deleted by one app's `make undeploy`.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: infra-dev
+  labels:
+    group: infra
+    env: dev

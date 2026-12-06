@@ -47,35 +47,44 @@ The multi-stage `Dockerfile`:
 Red Skull needs its PostgreSQL database from [PGaas](https://github.com/Himanshu-Koshti-lab/PGaas): PGaas running in
 the cluster, `red-skull/dev` in its registry, and an app token from a PGaas admin (Registry → red-skull/dev → issue token).
 
+It goes into the namespace `infra-<env>`, shared with PGaas and the other infra apps. `ENV` picks the environment,
+default `dev` (`make deploy ENV=dev`). One Red Skull per cluster is enough, because it watches every namespace; it
+lives in `infra-dev` until there is a prod environment.
+
 ```bash
 make pgaas-token                                 # once: stores the token in Secret red-skull-pgaas-token
-kubectl -n red-skull create secret generic red-skull-auth \
+kubectl -n infra-dev create secret generic red-skull-auth \
   --from-literal=admin-password='…' --from-literal=viewer-password='…'   # seed passwords, first start only
 make deploy KIND_CLUSTER=learn                  # build image, kind load, apply, wait for the database and rollout
 make port-forward                               # → http://localhost:8091
 ```
 
-`make deploy` runs: `docker build` → `kind load docker-image` → `kubectl apply -f deploy/red-skull.yaml -f deploy/30-pgaas-agent.yaml` →
+`make deploy` runs: `docker build` → `kind load docker-image` → `kubectl kustomize deploy/overlays/dev` with the image tag set → `kubectl apply` →
 `rollout restart` → waits for the agent, then for Red Skull. On a cluster that isn't kind, push the image to a registry and set
 `image:` in the manifest instead of using `kind load`.
 
-`deploy/red-skull.yaml` contains:
+The manifests use [Kustomize](https://kubectl.docs.kubernetes.io/references/kustomize/), built into `kubectl`:
+`deploy/base/` is the same in every environment, without a namespace, and `deploy/overlays/dev/` adds the namespace
+`infra-dev` (labels `group: infra`, `env: dev`), the PGaas address for the agent, and dev quick login.
+`kubectl kustomize deploy/overlays/dev` shows the result.
+
+`deploy/base/red-skull.yaml` contains:
 
 | Object | Notes |
 |---|---|
-| `Namespace red-skull` | |
 | `ServiceAccount red-skull` | Identity used for every Kubernetes call |
 | `ClusterRole` / `ClusterRoleBinding red-skull` | See RBAC below |
 | `Deployment red-skull` | 1 replica; reads the Secret `red-skull-db` with `envFrom` (waits until it exists); startup/readiness/liveness probes on `/actuator/health/*`; non-root, read-only root FS; requests 50m CPU / 192Mi, limit 512Mi |
 | `Service red-skull` | ClusterIP, port 80 → 8090 |
 
-`deploy/30-pgaas-agent.yaml` runs **pgaas-agent** (`pgaas-agent:0.11.0`) with its own ServiceAccount, a Role that may
+`deploy/base/pgaas-agent.yaml` runs **pgaas-agent** (`pgaas-agent:0.11.0`) with its own ServiceAccount, a Role that may
 only create Secrets and read/patch `red-skull-db`, and a Service PGaas delivers the credentials to.
 
 Seed passwords come from the optional Secret `red-skull-auth` (`admin-password`, `viewer-password`) and are used only
-when a user is created. Without it, random passwords are logged once: `kubectl -n red-skull logs deploy/red-skull | grep "generated password"`.
+when a user is created. Without it, random passwords are logged once: `kubectl -n infra-dev logs deploy/red-skull | grep "generated password"`.
 
-Remove it with `make undeploy`. The database stays in PGaas, so users and history survive a redeploy.
+Remove it with `make undeploy`: its objects, cluster role and Secrets go, and the shared namespace stays. The database
+stays in PGaas, so users and history survive a redeploy.
 
 ### RBAC
 

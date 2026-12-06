@@ -24,7 +24,7 @@ Password-change error codes: `wrong_password`, `weak_password`, `locked`, `rate_
 | Method | Path | Description |
 |---|---|---|
 | GET | `/api/cluster` | `{context, server, version, nodes, inCluster, allowSecretReveal, allowExec, allowActions}`. The flags are for the **current user** |
-| GET | `/api/namespaces` | `[{name, phase, createdAt}]` |
+| GET | `/api/namespaces` | `[{name, phase, createdAt, group, env}]`. `group` and `env` are the namespace's labels of those names, or `null` |
 | GET | `/api/pods?namespace=` | Pod summaries; omit `namespace` for all. Each includes `app`, `workloadKind`, `workloadName`, `status`, `readyContainers`, `totalContainers`, `restarts`, `node`, `podIp`, `createdAt`, `containers[]` |
 | GET | `/api/namespaces/{ns}/pods/{pod}` | Detail: summary, service account, QoS, host IP, restart policy, labels, annotations, owners, conditions, containers (state, last state, ports, resources, command, args) |
 | GET | `/api/namespaces/{ns}/pods/{pod}/events` | `[{type, reason, message, count, firstSeen, lastSeen, source}]`, newest first |

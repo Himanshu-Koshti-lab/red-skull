@@ -4,6 +4,19 @@ All notable changes to Red Skull. Versions follow [Semantic Versioning](https://
 
 ## [Unreleased]
 
+### Added
+- **Namespaces grouped by group and environment.** Namespaces with the labels `group` and `env` (`infra-dev`:
+  `infra` / `dev`) are listed under their group in the sidebar, with a pod count and health dot per group.
+  Environment chips above the list show every namespace of one environment. A click on a group or chip shows
+  exactly those namespaces; a second click shows all again. `GET /api/namespaces` returns `group` and `env`.
+
+### Changed
+- **In kind, Red Skull runs in `infra-dev`** (platform-docs#13), shared with PGaas and the other infra apps,
+  instead of its own `red-skull` namespace. One Red Skull per cluster. The manifests use Kustomize:
+  `deploy/base/` and `deploy/overlays/dev/` (namespace, the agent's PGaas address, dev quick login on).
+  `make deploy ENV=dev` is the default; `make undeploy` keeps the shared namespace. `scripts/pgaas-db.sh` reads
+  from `infra-dev` (`REDSKULL_NS` to change it). Starts fresh: new users and an empty database from the new PGaas.
+
 ## [1.5.0] - 2026-12-06
 
 ### Added

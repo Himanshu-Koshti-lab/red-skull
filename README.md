@@ -25,7 +25,7 @@ Red Skull stores its users in a PostgreSQL database that **PGaas** creates for i
 ```bash
 make cluster                       # kind cluster "learn" (skip it if you already have one)
 make pgaas-token                   # paste the PGaas app token (it isn't shown)
-kubectl -n red-skull create secret generic red-skull-auth \
+kubectl -n infra-dev create secret generic red-skull-auth \
   --from-literal=admin-password='choose-an-admin-password' \
   --from-literal=viewer-password='choose-a-viewer-password'
 make deploy                        # build → load into kind → apply → wait for the database

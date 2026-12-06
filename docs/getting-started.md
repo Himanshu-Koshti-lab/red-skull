@@ -86,7 +86,7 @@ The Docker build compiles the UI and the backend, so you don't need Java or Node
 
 ```bash
 # Seed passwords: used only to create the two users on the first start
-kubectl -n red-skull create secret generic red-skull-auth \
+kubectl -n infra-dev create secret generic red-skull-auth \
   --from-literal=admin-password='choose-an-admin-password' \
   --from-literal=viewer-password='choose-a-viewer-password'
 make deploy

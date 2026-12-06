@@ -2,7 +2,7 @@
 # and writes its connection details to the Secret "red-skull-db".
 #
 # 1. PGaas lets it in because registry/databases.json in the PGaas repo lists
-#      {"app": "red-skull", "env": "dev", "url": "http://red-skull-pgaas-agent.red-skull.svc.cluster.local:8080"}
+#      {"app": "red-skull", "env": "dev", "url": "http://red-skull-pgaas-agent.infra-dev.svc.cluster.local:8080"}
 # 2. It proves who it is with the app token a PGaas admin issued (Registry screen), kept in the Secret
 #    "red-skull-pgaas-token" (`make pgaas-token`).
 # 3. PGaas creates red-skull-dev-host-request-db and POSTs the credentials, signed, to the url above.
@@ -10,7 +10,6 @@ apiVersion: v1
 kind: ServiceAccount
 metadata:
   name: red-skull-pgaas-agent
-  namespace: red-skull
   labels: {app.kubernetes.io/name: red-skull-pgaas-agent, app.kubernetes.io/part-of: red-skull}
 ---
 # It may write only the one Secret. "create" cannot be limited to a name in Kubernetes RBAC, so it can create
@@ -19,7 +18,6 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
   name: red-skull-pgaas-agent
-  namespace: red-skull
 rules:
   - apiGroups: [""]
     resources: [secrets]
@@ -33,16 +31,14 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
   name: red-skull-pgaas-agent
-  namespace: red-skull
 roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: red-skull-pgaas-agent}
 subjects:
-  - {kind: ServiceAccount, name: red-skull-pgaas-agent, namespace: red-skull}
+  - {kind: ServiceAccount, name: red-skull-pgaas-agent}
 ---
 apiVersion: v1
 kind: Service
 metadata:
   name: red-skull-pgaas-agent
-  namespace: red-skull
   labels: {app.kubernetes.io/name: red-skull-pgaas-agent, app.kubernetes.io/part-of: red-skull}
 spec:
   selector: {app.kubernetes.io/name: red-skull-pgaas-agent}
@@ -55,7 +51,6 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: red-skull-pgaas-agent
-  namespace: red-skull
   labels: {app.kubernetes.io/name: red-skull-pgaas-agent, app.kubernetes.io/part-of: red-skull}
 spec:
   replicas: 1
@@ -81,8 +76,8 @@ spec:
               containerPort: 8080
           env:
             - {name: PGAAS_APP, value: red-skull}
-            - {name: PGAAS_ENV, value: dev}
-            - {name: PGAAS_URL, value: "http://pgaas.pgaas.svc.cluster.local:8090"}
+            - {name: PGAAS_ENV, value: ENV}                                      # set by the overlay
+            - {name: PGAAS_URL, value: "http://pgaas.NAMESPACE.svc.cluster.local:8090"}   # set by the overlay
             - {name: SECRET_NAME, value: red-skull-db}
             - name: PGAAS_TOKEN
               valueFrom: {secretKeyRef: {name: red-skull-pgaas-token, key: PGAAS_TOKEN}}

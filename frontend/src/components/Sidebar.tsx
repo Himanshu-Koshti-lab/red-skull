@@ -17,14 +17,69 @@ interface Props {
   /** Selected namespaces; empty = all. */
   current: string[]
   onPick: (ns: string, additive?: boolean) => void
+  /** Show exactly these namespaces (a group or an environment); picking the current set again shows all. */
+  onPickSet: (names: string[]) => void
   onSignOut: () => void
 }
 
+const SEVERITY: Record<Health, number> = { bad: 3, warn: 2, ok: 1, idle: 0 }
+/** Environments in promotion order; others follow alphabetically. */
+const ENV_ORDER = ['dev', 'qa', 'stage', 'prod']
+const envRank = (e: string | null) => {
+  const i = ENV_ORDER.indexOf(e ?? '')
+  return i < 0 ? ENV_ORDER.length : i
+}
+const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x))
+
+/** The namespaces of one `group` label (null: no label), in environment order. */
+interface Section {
+  group: string | null
+  items: NamespaceInfo[]
+}
+
+function sections(list: NamespaceInfo[]): Section[] {
+  const by = new Map<string | null, NamespaceInfo[]>()
+  for (const n of list) by.set(n.group, [...(by.get(n.group) ?? []), n])
+  return [...by.entries()]
+    .sort(([a], [b]) => (a === null ? 1 : b === null ? -1 : a.localeCompare(b)))
+    .map(([group, items]) => ({
+      group,
+      items: [...items].sort((a, b) => envRank(a.env) - envRank(b.env) || (a.env ?? '').localeCompare(b.env ?? '') || a.name.localeCompare(b.name)),
+    }))
+}
+
+function sum(names: string[], stats: Map<string, NsStat>): NsStat {
+  const s: NsStat = { pods: 0, health: null }
+  for (const n of names) {
+    const x = stats.get(n)
+    if (!x) continue
+    s.pods += x.pods
+    if (x.health && (!s.health || SEVERITY[x.health] > SEVERITY[s.health])) s.health = x.health
+  }
+  return s
+}
+
 /** Left rail: brand, namespace navigation and the signed-in session. */
-export default function Sidebar({ me, namespaces, stats, total, current, onPick, onSignOut }: Props) {
+export default function Sidebar({ me, namespaces, stats, total, current, onPick, onPickSet, onSignOut }: Props) {
   const [filter, setFilter] = useState('')
   const q = filter.trim().toLowerCase()
-  const list = namespaces.filter((n) => !q || n.name.toLowerCase().includes(q))
+  const list = namespaces.filter((n) => !q || [n.name, n.group ?? '', n.env ?? ''].some((s) => s.toLowerCase().includes(q)))
+  // Namespaces labelled group=<g> (infra-dev, product-dev, ...) are shown under their group; without any, a flat list.
+  const grouped = namespaces.some((n) => n.group)
+  const envs = [...new Set(namespaces.map((n) => n.env).filter((e): e is string => !!e))].sort(
+    (a, b) => envRank(a) - envRank(b) || a.localeCompare(b),
+  )
+  const item = (n: NamespaceInfo) => (
+    <NsItem
+      key={n.name}
+      label={n.name}
+      stat={stats.get(n.name) ?? { pods: 0, health: null }}
+      active={current.includes(n.name)}
+      onClick={() => onPick(n.name, true)}
+      terminating={n.phase === 'Terminating'}
+      nested={grouped}
+    />
+  )
 
   return (
     <aside className="sidebar">
@@ -49,19 +104,50 @@ export default function Sidebar({ me, namespaces, stats, total, current, onPick,
       {namespaces.length > 8 && (
         <input className="sb-filter" placeholder="Find namespace…" value={filter} onChange={(e) => setFilter(e.target.value)} />
       )}
+      {envs.length > 0 && (
+        <div className="sb-envs" role="group" aria-label="Environment">
+          {envs.map((e) => {
+            const names = namespaces.filter((n) => n.env === e).map((n) => n.name)
+            const on = sameSet(names, current)
+            return (
+              <button
+                key={e}
+                className={`env-chip ${on ? 'active' : ''}`}
+                aria-pressed={on}
+                onClick={() => onPickSet(names)}
+                title={on ? 'Show all namespaces' : `Show the ${e} namespaces: ${names.join(', ')}`}
+              >
+                {e}
+              </button>
+            )
+          })}
+        </div>
+      )}
 
       <nav className="sb-nav">
         <NsItem label="All namespaces" stat={total} active={current.length === 0} onClick={() => onPick('')} all />
-        {list.map((n) => (
-          <NsItem
-            key={n.name}
-            label={n.name}
-            stat={stats.get(n.name) ?? { pods: 0, health: null }}
-            active={current.includes(n.name)}
-            onClick={() => onPick(n.name, true)}
-            terminating={n.phase === 'Terminating'}
-          />
-        ))}
+        {grouped
+          ? sections(list).map((s) => {
+              const names = s.items.map((n) => n.name)
+              const stat = sum(names, stats)
+              const on = sameSet(names, current)
+              return (
+                <div key={s.group ?? ''} className="sb-group">
+                  <button
+                    className={`sb-group-head ${on ? 'active' : ''}`}
+                    onClick={() => onPickSet(names)}
+                    aria-pressed={on}
+                    title={on ? 'Show all namespaces' : `Show only ${s.group ?? 'the namespaces without a group'}: ${names.join(', ')}`}
+                  >
+                    <span className={`dot small ${stat.health ?? 'none'}`} />
+                    <span className="ns-label">{s.group ?? 'other'}</span>
+                    <span className="ns-num">{stat.pods}</span>
+                  </button>
+                  {s.items.map(item)}
+                </div>
+              )
+            })
+          : list.map(item)}
         {list.length === 0 && q && <div className="sb-empty">No namespace matches.</div>}
         <div className="sb-hint">Click to add or remove namespaces</div>
       </nav>
@@ -78,6 +164,7 @@ function NsItem({
   onClick,
   all,
   terminating,
+  nested,
 }: {
   label: string
   stat: NsStat
@@ -85,10 +172,12 @@ function NsItem({
   onClick: () => void
   all?: boolean
   terminating?: boolean
+  /** Under a group heading: indented. */
+  nested?: boolean
 }) {
   return (
     <button
-      className={`ns-item ${active ? 'active' : ''} ${stat.pods ? '' : 'empty-ns'}`}
+      className={`ns-item ${active ? 'active' : ''} ${stat.pods ? '' : 'empty-ns'} ${nested ? 'nested' : ''}`}
       onClick={onClick}
       title={all ? 'Show all namespaces' : active ? `Remove ${label} from the view` : `Add ${label} to the view`}
       aria-pressed={all ? undefined : active}

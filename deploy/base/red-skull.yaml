@@ -2,15 +2,9 @@
 # cluster-wide, and can exec `env` in containers (runtime env view).
 # Drop the `secrets` / `pods/exec` rules (and set the env flags below to false) for a read-only install.
 apiVersion: v1
-kind: Namespace
-metadata:
-  name: red-skull
----
-apiVersion: v1
 kind: ServiceAccount
 metadata:
   name: red-skull
-  namespace: red-skull
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
@@ -45,13 +39,12 @@ roleRef:
 subjects:
   - kind: ServiceAccount
     name: red-skull
-    namespace: red-skull
+    namespace: NAMESPACE   # set by the overlay
 ---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: red-skull
-  namespace: red-skull
 spec:
   replicas: 1
   selector:
@@ -70,7 +63,7 @@ spec:
             - name: http
               containerPort: 8090
           # SPRING_DATASOURCE_URL, _USERNAME and _PASSWORD (and DATABASE_URL, PG*), written by pgaas-agent
-          # (deploy/30-pgaas-agent.yaml). The pod waits in CreateContainerConfigError until the Secret exists.
+          # (pgaas-agent.yaml). The pod waits in CreateContainerConfigError until the Secret exists.
           envFrom:
             - secretRef: { name: red-skull-db }
           env:
@@ -82,7 +75,7 @@ spec:
               value: "true"
             # SEED passwords, used only when the user does not exist in the database yet (first start).
             # After that users change their password in the UI and these are ignored. Create them with:
-            #   kubectl -n red-skull create secret generic red-skull-auth \
+            #   kubectl -n infra-dev create secret generic red-skull-auth \
             #     --from-literal=admin-password='...' --from-literal=viewer-password='...'
             # Without the Secret, random passwords are generated and printed in the pod log once.
             - name: REDSKULL_ADMIN_PASSWORD
@@ -114,7 +107,6 @@ apiVersion: v1
 kind: Service
 metadata:
   name: red-skull
-  namespace: red-skull
 spec:
   selector: { app: red-skull }
   ports:

@@ -11,7 +11,8 @@ public final class Dtos {
 			boolean allowSecretReveal, boolean allowExec, boolean allowActions) {
 	}
 
-	public record NamespaceInfo(String name, String phase, String createdAt) {
+	/** {@code group} and {@code env}: the namespace's labels of those names (infra-dev: infra / dev), or null. */
+	public record NamespaceInfo(String name, String phase, String createdAt, String group, String env) {
 	}
 
 	public record ContainerSummary(String name, String image, boolean ready, int restarts, String state,

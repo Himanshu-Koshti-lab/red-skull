@@ -46,9 +46,12 @@ public class PodService {
 
 	public List<NamespaceInfo> namespaces() {
 		return client.namespaces().list().getItems().stream()
-				.map(ns -> new NamespaceInfo(ns.getMetadata().getName(),
-						ns.getStatus() != null ? ns.getStatus().getPhase() : null,
-						ns.getMetadata().getCreationTimestamp()))
+				.map(ns -> {
+					Map<String, String> labels = ns.getMetadata().getLabels() != null ? ns.getMetadata().getLabels() : Map.of();
+					return new NamespaceInfo(ns.getMetadata().getName(),
+							ns.getStatus() != null ? ns.getStatus().getPhase() : null,
+							ns.getMetadata().getCreationTimestamp(), labels.get("group"), labels.get("env"));
+				})
 				.sorted(Comparator.comparing(NamespaceInfo::name))
 				.toList();
 	}
