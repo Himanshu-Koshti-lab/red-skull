@@ -62,8 +62,9 @@ frontend/                        React 19 + TypeScript + Vite
   src/api.ts                     typed API client, encrypted login, 401 handling
   src/hooks.ts                   polling hook (drops stale responses), query-string state
   src/theme.tsx                  Dark / Light switch (same as PGaas)
-  src/components/                LoginPage, Dashboard, Sidebar (namespaces + session), ChangePasswordDialog,
-                                 LoginDetails (temporary dev panel), PodList (grouping), PodPanel,
+  src/components/                LoginPage, Dashboard, Sidebar (namespaces + session),
+                                 SettingsDialog (SignInDetails + ChangePasswordForm tabs),
+                                 PodList (grouping), PodPanel,
                                  Overview, LogViewer, EnvViewer, Events
 deploy/
   red-skull.yaml                 in-cluster install + RBAC

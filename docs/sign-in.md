@@ -28,21 +28,25 @@ The bottom of the sidebar shows who you are and how you signed in:
 | Idle limit | Idle timeout, 30 minutes by default |
 | ⚠ failed attempts | Wrong passwords on *your* account since your previous sign-in |
 
-## Change password
+## Settings
+
+Sidebar → **Settings** opens a dialog with two tabs: **Sign-in details** and **Change password**.
+
+### Change password
 
 ![Change password](screenshots/14-change-password.png)
 
-Sidebar → **Change password**: enter your current password, then the new one twice.
+Settings → **Change password**: enter your current password, then the new one twice.
 
 - The new password needs at least 12 characters, must not contain your username, and must differ from the current one.
 - A wrong current password counts towards the lockout.
 - Both passwords are encrypted before they are sent, and the new one is stored as a bcrypt hash.
 
-## Sign-in details (temporary)
+### Sign-in details
 
 ![Sign-in details panel](screenshots/13-signin-details.png)
 
-While database-backed login is new, the landing page shows a **Sign-in details** panel, tagged `dev`. It shows:
+Settings → **Sign-in details** (the tab it opens on) shows:
 
 - this sign-in and the previous one
 - failed attempts since the previous one
@@ -50,11 +54,11 @@ While database-backed login is new, the landing page shows a **Sign-in details**
 - the lockout and rate-limit rules
 - your last 10 events
 
-The panel will be removed later. The sidebar keeps the short version.
+The sidebar shows the short version.
 
 ## Theme
 
-The **Dark / Light** switch is in the sidebar, above *Change password*, and at the top right of the login page.
+The **Dark / Light** switch is in the sidebar, above *Settings*, and at the top right of the login page.
 Your browser remembers the choice. Until you pick one, Red Skull follows your OS setting.
 
 | Login | Landing page |
