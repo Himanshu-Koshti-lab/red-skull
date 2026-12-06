@@ -76,7 +76,7 @@ prod overlays: one Red Skull watches every environment, and `make deploy ENV=qa`
 |---|---|
 | `ServiceAccount red-skull` | Identity used for every Kubernetes call |
 | `ClusterRole` / `ClusterRoleBinding red-skull` | See RBAC below |
-| `Deployment red-skull` | 1 replica; reads the Secret `red-skull-db` with `envFrom` (waits until it exists); startup/readiness/liveness probes on `/actuator/health/*`; non-root, read-only root FS; requests 50m CPU / 192Mi, limit 512Mi |
+| `Deployment red-skull` | 1 replica; reads the Secret `red-skull-db` with `envFrom` (waits until it exists); startup/readiness/liveness probes on `/actuator/health/*`; non-root, read-only root FS; requests 25m CPU / 320Mi, limit 512Mi |
 | `Service red-skull` | ClusterIP, port 80 → 8090 |
 
 `deploy/base/pgaas-agent.yaml` runs **pgaas-agent** (`pgaas-agent:0.11.0`) with its own ServiceAccount, a Role that may
@@ -113,5 +113,6 @@ context (HTTPS or localhost), and HTTPS protects the session cookie.
 
 - **Single replica.** Sessions, the login-encryption key and the rate-limit counters are in memory ([roadmap](roadmap.md#8-scale--operations-) for HA).
   Users and sign-in history are in PostgreSQL, so they survive restarts.
-- Memory: about 150–250 MiB in use. `-XX:MaxRAMPercentage=75` sizes the heap from the container limit.
+- Memory: about 250–320 MiB in use (request 320 Mi, limit 512 Mi). `JAVA_TOOL_OPTIONS` in the `Dockerfile` sizes the heap
+  to 60 % of the container limit, with the serial GC, the C1 compiler only and 512 KiB thread stacks.
 - Logs are streamed straight from the Kubernetes API, and nothing is stored. Each open log view holds one watch connection.

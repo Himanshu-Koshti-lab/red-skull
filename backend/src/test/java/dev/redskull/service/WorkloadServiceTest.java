@@ -35,7 +35,7 @@ class WorkloadServiceTest {
 				audited.add(u + " " + a + " " + k + " " + ns + "/" + n + " " + d + " -> " + (error == null ? "OK" : error));
 			}
 		};
-		return new WorkloadService(client, new RedSkullProperties(true, true, 5000, allowActions), audit);
+		return new WorkloadService(client, new RedSkullProperties(true, true, 5000, allowActions), audit, "infra-dev");
 	}
 
 	private static void signIn(String user, String role) {
@@ -111,6 +111,66 @@ class WorkloadServiceTest {
 		var e = assertThrows(ForbiddenException.class, () -> s.restartPod("shop", "web-abc"));
 		assertTrue(e.getMessage().contains("no controller"));
 		assertNotNull(client.pods().inNamespace("shop").withName("web-abc").get());
+	}
+
+	@Test
+	void pauseScalesTheNamespaceToZeroAndResumeBringsTheCountsBack() {
+		client.namespaces().resource(new io.fabric8.kubernetes.api.model.NamespaceBuilder()
+				.withNewMetadata().withName("shop").endMetadata().build()).create();
+		client.apps().statefulSets().inNamespace("shop").resource(new io.fabric8.kubernetes.api.model.apps.StatefulSetBuilder()
+				.withNewMetadata().withName("db").withNamespace("shop").endMetadata()
+				.withNewSpec().withReplicas(1).withServiceName("db")
+				.withNewSelector().withMatchLabels(Map.of("app", "db")).endSelector()
+				.withNewTemplate().withNewMetadata().withLabels(Map.of("app", "db")).endMetadata()
+				.withNewSpec().addNewContainer().withName("db").withImage("postgres:17").endContainer().endSpec()
+				.endTemplate().endSpec().build()).create();
+		var s = service(true);
+
+		var paused = s.pause("shop");
+		assertEquals(List.of("Deployment/web 2→0", "StatefulSet/db 1→0"), paused.changed());
+		assertEquals(0, web().getSpec().getReplicas());
+		assertEquals("2", web().getMetadata().getAnnotations().get(WorkloadService.PAUSED_REPLICAS));
+		assertEquals(0, client.apps().statefulSets().inNamespace("shop").withName("db").get().getSpec().getReplicas());
+		assertEquals(List.of(new dev.redskull.dto.Dtos.PauseState("shop", 0, 2, null)), s.pauseStates());
+		assertEquals("alice PAUSE Namespace shop/shop Deployment/web 2→0, StatefulSet/db 1→0 -> OK", audited.getLast());
+
+		// Pausing again changes nothing and keeps the remembered counts.
+		assertEquals(List.of(), s.pause("shop").changed());
+		assertEquals("2", web().getMetadata().getAnnotations().get(WorkloadService.PAUSED_REPLICAS));
+
+		var resumed = s.resume("shop");
+		assertEquals(List.of("Deployment/web 0→2", "StatefulSet/db 0→1"), resumed.changed());
+		assertEquals(2, web().getSpec().getReplicas());
+		assertNull(web().getMetadata().getAnnotations() == null ? null
+				: web().getMetadata().getAnnotations().get(WorkloadService.PAUSED_REPLICAS));
+		assertEquals(List.of(new dev.redskull.dto.Dtos.PauseState("shop", 2, 0, null)), s.pauseStates());
+	}
+
+	@Test
+	void resumeKeepsACountSetWhilePaused() {
+		client.namespaces().resource(new io.fabric8.kubernetes.api.model.NamespaceBuilder()
+				.withNewMetadata().withName("shop").endMetadata().build()).create();
+		var s = service(true);
+		s.pause("shop");
+		s.scale("shop", "Deployment", "web", 3); // e.g. a redeploy while paused
+		assertEquals(List.of("Deployment/web 3→3"), s.resume("shop").changed());
+		assertEquals(3, web().getSpec().getReplicas());
+	}
+
+	@Test
+	void redSkullsOwnAndKubernetesNamespacesCannotBePaused() {
+		var s = service(true);
+		var home = assertThrows(ForbiddenException.class, () -> s.pause("infra-dev"));
+		assertTrue(home.getMessage().contains("runs Red Skull itself"));
+		assertThrows(ForbiddenException.class, () -> s.pause("kube-system"));
+		assertTrue(audited.getLast().startsWith("alice PAUSE Namespace kube-system/kube-system"));
+		assertTrue(audited.getLast().contains("Kubernetes' own namespaces"));
+
+		signIn("bob", "VIEWER");
+		client.namespaces().resource(new io.fabric8.kubernetes.api.model.NamespaceBuilder()
+				.withNewMetadata().withName("shop").endMetadata().build()).create();
+		assertThrows(ForbiddenException.class, () -> s.pause("shop"));
+		assertEquals(2, web().getSpec().getReplicas());
 	}
 
 	@Test

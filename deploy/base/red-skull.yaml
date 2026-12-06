@@ -91,8 +91,8 @@ spec:
           livenessProbe:
             httpGet: { path: /actuator/health/liveness, port: http }
           resources:
-            requests: { cpu: 50m, memory: 192Mi }
-            limits: { memory: 512Mi }
+            requests: { cpu: 25m, memory: 320Mi }   # measured: ~310 MiB; it was under-reserved at 192Mi
+            limits: { memory: 512Mi }    # the JVM heap is 60% of this (JAVA_TOOL_OPTIONS in the Dockerfile)
           securityContext:
             runAsNonRoot: true
             allowPrivilegeEscalation: false

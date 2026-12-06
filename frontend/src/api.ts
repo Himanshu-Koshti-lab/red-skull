@@ -32,6 +32,21 @@ export interface WorkloadInfo {
   canRestart: boolean
 }
 
+/** A namespace's Deployments / StatefulSets: running, and paused (scaled to 0 by Pause, counts remembered). */
+export interface PauseState {
+  namespace: string
+  running: number
+  paused: number
+  /** Why it can't be paused (Kubernetes' own, or Red Skull's), or null. */
+  protectedReason: string | null
+}
+
+export interface PauseResult {
+  namespace: string
+  /** "Deployment/web 2→0", ... */
+  changed: string[]
+}
+
 export interface NamespaceInfo {
   name: string
   phase: string
@@ -335,8 +350,11 @@ export const api = {
   pods: (ns: string) => get<PodSummary[]>(ns ? `/api/pods?namespace=${e(ns)}` : '/api/pods'),
   connections: () => get<Connection[]>('/api/connections'),
   scaledDown: () => get<ScaledDown[]>('/api/scaled-down'),
+  pauseStates: () => get<PauseState[]>('/api/pause-states'),
   /* Write actions: ADMIN-only, audited on the server. */
   deletePod: (ns: string, pod: string) => send<void>('DELETE', podPath(ns, pod)),
+  pause: (ns: string) => send<PauseResult>('POST', `/api/namespaces/${e(ns)}/pause`),
+  resume: (ns: string) => send<PauseResult>('POST', `/api/namespaces/${e(ns)}/resume`),
   restartPod: (ns: string, pod: string) => send<void>('POST', `${podPath(ns, pod)}/restart`),
   workload: (ns: string, kind: string, name: string) => get<WorkloadInfo>(workloadPath(ns, kind, name)),
   restart: (ns: string, kind: string, name: string) => send<WorkloadInfo>('POST', `${workloadPath(ns, kind, name)}/restart`),

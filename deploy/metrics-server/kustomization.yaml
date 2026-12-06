@@ -1,0 +1,14 @@
+# metrics-server for the kind cluster: makes `kubectl top nodes` / `kubectl top pods -A` work (about 20 MiB).
+# The official release manifest, plus one flag kind needs: its kubelets serve self-signed certificates, so
+# metrics-server must not verify them. Fine for a local kind cluster; don't use this flag on a real cluster.
+# Applied by `make metrics-server` (and `make cluster`).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - https://github.com/kubernetes-sigs/metrics-server/releases/download/v0.9.1/components.yaml
+patches:
+  - target: {kind: Deployment, name: metrics-server, namespace: kube-system}
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/args/-
+        value: --kubelet-insecure-tls

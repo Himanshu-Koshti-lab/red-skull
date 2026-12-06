@@ -1,4 +1,4 @@
-.PHONY: cluster backend frontend build run image kind-load pgaas-token check-token deploy port-forward undeploy clean
+.PHONY: cluster metrics-server backend frontend build run image kind-load pgaas-token check-token deploy port-forward undeploy clean
 
 # The version in backend/pom.xml (bumped at each release) tags the image, so Red Skull's list and graph show it.
 VERSION := $(shell awk '/<artifactId>red-skull<\/artifactId>/{f=1} f && /<version>/{gsub(/.*<version>|<\/version>.*/, ""); print; exit}' backend/pom.xml)
@@ -19,6 +19,12 @@ SHELL := /bin/bash
 ## Create the local kind cluster (1 control plane + 2 workers)
 cluster:
 	kind create cluster --name $(KIND_CLUSTER) --config deploy/kind-cluster.yaml
+	$(MAKE) metrics-server
+
+## kubectl top nodes / pods, from metrics-server (deploy/metrics-server/: the release manifest + one kind flag)
+metrics-server:
+	kubectl apply -k deploy/metrics-server
+	kubectl -n kube-system rollout status deploy/metrics-server --timeout=120s
 
 ## Local development: run `make backend` and `make frontend` in two terminals, open http://localhost:5173
 ## The backend uses Red Skull's PGaas database from kind (scripts/pgaas-db.sh), so `make deploy` must have run once.

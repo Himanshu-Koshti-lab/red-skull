@@ -1,6 +1,8 @@
 package dev.redskull.service;
 
 import dev.redskull.config.RedSkullProperties;
+import dev.redskull.dto.Dtos.PauseResult;
+import dev.redskull.dto.Dtos.PauseState;
 import dev.redskull.dto.Dtos.ScaledDown;
 import dev.redskull.dto.Dtos.WorkloadInfo;
 import dev.redskull.security.Roles;
@@ -21,22 +23,37 @@ import io.fabric8.kubernetes.client.dsl.base.PatchType;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.TreeMap;
 import java.util.function.Supplier;
 
 /**
- * The write actions: rollout restart of a workload, delete a pod, scale a workload. ADMIN-only, and only while
- * {@code redskull.allow-actions} is on. Each one is recorded by {@link ActionAuditService}, failures included.
+ * The write actions: rollout restart of a workload, delete a pod, scale a workload, pause / resume a namespace.
+ * ADMIN-only, and only while {@code redskull.allow-actions} is on. Each one is recorded by
+ * {@link ActionAuditService}, failures included.
  */
 @Service
 public class WorkloadService {
 
 	/** Upper bound for a scale request, so a typo can't ask for thousands of pods. */
 	public static final int MAX_REPLICAS = 50;
+
+	/** Set by Pause on each Deployment / StatefulSet it scales to 0: the replica count Resume brings back. */
+	public static final String PAUSED_REPLICAS = "redskull.dev/paused-replicas";
+
+	/** Kubernetes' own namespaces, never paused. */
+	static final Set<String> SYSTEM_NAMESPACES = Set.of("kube-system", "kube-public", "kube-node-lease", "local-path-storage");
+
+	private static final Path SA_NAMESPACE = Path.of("/var/run/secrets/kubernetes.io/serviceaccount/namespace");
 
 	enum Kind {
 		Deployment(true, true), StatefulSet(true, true), DaemonSet(false, true), ReplicaSet(true, false);
@@ -59,11 +76,29 @@ public class WorkloadService {
 	private final KubernetesClient client;
 	private final RedSkullProperties props;
 	private final ActionAuditService audit;
+	/** The namespace Red Skull runs in (with its database): pausing it would stop this console. */
+	private final String home;
 
 	public WorkloadService(KubernetesClient client, RedSkullProperties props, ActionAuditService audit) {
+		this(client, props, audit, homeNamespace());
+	}
+
+	WorkloadService(KubernetesClient client, RedSkullProperties props, ActionAuditService audit, String home) {
 		this.client = client;
 		this.props = props;
 		this.audit = audit;
+		this.home = home;
+	}
+
+	/** In the cluster: the service account's namespace. A local run sets POD_NAMESPACE (scripts/pgaas-db.sh). */
+	private static String homeNamespace() {
+		String env = System.getenv("POD_NAMESPACE");
+		if (env != null && !env.isBlank()) return env.trim();
+		try {
+			return Files.exists(SA_NAMESPACE) ? Files.readString(SA_NAMESPACE).trim() : null;
+		} catch (IOException e) {
+			return null;
+		}
 	}
 
 	public WorkloadInfo workload(String namespace, String kind, String name) {
@@ -177,6 +212,124 @@ public class WorkloadService {
 		});
 	}
 
+	/**
+	 * Every namespace with Deployments or StatefulSets: how many run and how many Pause scaled to 0. Read-only, for
+	 * every signed-in user (the UI shows "paused"; ADMINs also get the buttons).
+	 */
+	public List<PauseState> pauseStates() {
+		Map<String, int[]> counts = new TreeMap<>(); // namespace -> {running, paused}
+		for (HasMetadata w : scalable(null)) {
+			int[] c = counts.computeIfAbsent(w.getMetadata().getNamespace(), k -> new int[2]);
+			int r = replicas(w);
+			if (r > 0) c[0]++;
+			else if (pausedReplicas(w) != null) c[1]++;
+		}
+		List<PauseState> out = new ArrayList<>();
+		counts.forEach((ns, c) -> out.add(new PauseState(ns, c[0], c[1], protectedReason(ns))));
+		return out;
+	}
+
+	/**
+	 * Pause a namespace: scale every running Deployment and StatefulSet to 0, remembering its replica count in the
+	 * annotation {@value #PAUSED_REPLICAS}. Volumes, Secrets and Services stay; DaemonSets keep running. Refused for
+	 * Kubernetes' own namespaces and for the one Red Skull runs in.
+	 */
+	public PauseResult pause(String namespace) {
+		List<String> changed = new ArrayList<>();
+		actOn("PAUSE", namespace, "Namespace", namespace, null, () -> {
+			String reason = protectedReason(namespace);
+			if (reason != null) throw new ForbiddenException(reason);
+			requireNamespace(namespace);
+			for (HasMetadata w : scalable(namespace)) {
+				int r = replicas(w);
+				if (r == 0) continue;
+				patch(w, "{\"metadata\":{\"annotations\":{\"%s\":\"%d\"}},\"spec\":{\"replicas\":0}}"
+						.formatted(PAUSED_REPLICAS, r));
+				changed.add(kindOf(w) + "/" + w.getMetadata().getName() + " " + r + "→0");
+			}
+			return changed.isEmpty() ? "nothing running" : String.join(", ", changed);
+		});
+		return new PauseResult(namespace, changed);
+	}
+
+	/** Resume a paused namespace: every workload Pause scaled to 0 gets its replica count back. */
+	public PauseResult resume(String namespace) {
+		List<String> changed = new ArrayList<>();
+		actOn("RESUME", namespace, "Namespace", namespace, null, () -> {
+			requireNamespace(namespace);
+			for (HasMetadata w : scalable(namespace)) {
+				Integer back = pausedReplicas(w);
+				if (back == null) continue;
+				// Someone scaled it up meanwhile (or redeployed): keep that count, only drop the note.
+				int now = replicas(w);
+				int target = now > 0 ? now : back;
+				patch(w, "{\"metadata\":{\"annotations\":{\"%s\":null}},\"spec\":{\"replicas\":%d}}"
+						.formatted(PAUSED_REPLICAS, target));
+				changed.add(kindOf(w) + "/" + w.getMetadata().getName() + " " + now + "→" + target);
+			}
+			return changed.isEmpty() ? "nothing paused" : String.join(", ", changed);
+		});
+		return new PauseResult(namespace, changed);
+	}
+
+	/** Why this namespace can't be paused, or null. */
+	String protectedReason(String namespace) {
+		if (SYSTEM_NAMESPACES.contains(namespace)) return namespace + " is one of Kubernetes' own namespaces.";
+		if (namespace.equals(home)) {
+			return namespace + " runs Red Skull itself and its database: pausing it would stop this console.";
+		}
+		return null;
+	}
+
+	private void requireNamespace(String namespace) {
+		if (client.namespaces().withName(namespace).get() == null) {
+			throw new NotFoundException("Namespace " + namespace + " not found");
+		}
+	}
+
+	/** Deployments and StatefulSets of one namespace, or of all (null). */
+	private List<HasMetadata> scalable(String namespace) {
+		var apps = client.apps();
+		List<HasMetadata> out = new ArrayList<>();
+		out.addAll(namespace == null ? apps.deployments().inAnyNamespace().list().getItems()
+				: apps.deployments().inNamespace(namespace).list().getItems());
+		out.addAll(namespace == null ? apps.statefulSets().inAnyNamespace().list().getItems()
+				: apps.statefulSets().inNamespace(namespace).list().getItems());
+		return out;
+	}
+
+	/** Items of a list may carry no kind, so it comes from the class. */
+	private static Kind kindOf(HasMetadata w) {
+		return w instanceof Deployment ? Kind.Deployment : Kind.StatefulSet;
+	}
+
+	private void patch(HasMetadata w, String json) {
+		Kind k = kindOf(w);
+		resource(w.getMetadata().getNamespace(), k, w.getMetadata().getName()).patch(PatchContext.of(PatchType.JSON_MERGE), json);
+	}
+
+	private static int replicas(HasMetadata w) {
+		Integer r = switch (w) {
+			case Deployment d -> d.getSpec() == null ? null : d.getSpec().getReplicas();
+			case StatefulSet s -> s.getSpec() == null ? null : s.getSpec().getReplicas();
+			default -> null;
+		};
+		return r == null ? 1 : r; // Kubernetes' default
+	}
+
+	/** The count Pause noted, or null when not paused (or the note is unreadable). */
+	private static Integer pausedReplicas(HasMetadata w) {
+		var a = w.getMetadata().getAnnotations();
+		String v = a == null ? null : a.get(PAUSED_REPLICAS);
+		if (v == null) return null;
+		try {
+			int n = Integer.parseInt(v.trim());
+			return n > 0 && n <= MAX_REPLICAS ? n : null;
+		} catch (NumberFormatException e) {
+			return null;
+		}
+	}
+
 	/** Its controller (if any) creates a replacement; a pod without one is gone for good. */
 	public void deletePod(String namespace, String name) {
 		act("DELETE_POD", namespace, null, name, null, () -> {
@@ -187,17 +340,23 @@ public class WorkloadService {
 		});
 	}
 
-	/** Checks the role and the server switch, runs the action, and audits it either way. */
-	private void act(String action, String namespace, Kind kind, String name, String detail, Supplier<Void> body) {
+	private void act(String action, String namespace, Kind kind, String name, String detail, Supplier<String> body) {
+		actOn(action, namespace, kind == null ? "Pod" : kind.name(), name, detail, body);
+	}
+
+	/**
+	 * Checks the role and the server switch, runs the action, and audits it either way. The body may return a detail
+	 * for the audit (what it changed), used when {@code detail} is null.
+	 */
+	private void actOn(String action, String namespace, String kindName, String name, String detail, Supplier<String> body) {
 		String user = currentUser();
-		String kindName = kind == null ? "Pod" : kind.name();
 		try {
 			if (!props.allowActions()) {
 				throw new ForbiddenException("Actions are disabled on the server (redskull.allow-actions=false).");
 			}
 			if (!Roles.currentUserIsAdmin()) throw new ForbiddenException("This action needs the ADMIN role.");
-			body.get();
-			audit.record(user, action, namespace, kindName, name, detail, null);
+			String done = body.get();
+			audit.record(user, action, namespace, kindName, name, detail != null ? detail : done, null);
 		} catch (RuntimeException e) {
 			audit.record(user, action, namespace, kindName, name, detail,
 					Objects.requireNonNullElse(e.getMessage(), e.getClass().getSimpleName()));

@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { api, type PodSummary, type ScaledDown, type WorkloadInfo } from '../api'
+import { api, type PauseState, type PodSummary, type ScaledDown, type WorkloadInfo } from '../api'
 
 /*
  * Write actions: restart one pod, restart all (rollout restart), scale, delete pod. Shown only to ADMINs while the server allows actions
@@ -327,6 +327,75 @@ export function ScaleUp({ w, notify, onDone }: { w: ScaledDown; notify: Notify; 
         compact
       />
     </span>
+  )
+}
+
+/**
+ * Pause / Resume a whole namespace (an environment): every Deployment and StatefulSet to 0 and back, with the
+ * replica counts remembered on the server. Pausing asks to type the namespace name.
+ */
+export function PauseButton({ state, notify, onDone }: { state: PauseState; notify: Notify; onDone: () => void }) {
+  const [open, setOpen] = useState<'pause' | 'resume' | null>(null)
+  const ns = state.namespace
+  const canPause = state.running > 0 && !state.protectedReason
+  return (
+    <>
+      {state.paused > 0 && (
+        <button className="primary" onClick={() => setOpen('resume')} title={`Bring back the ${state.paused} workloads Pause stopped`}>
+          ▶ Resume {ns}
+        </button>
+      )}
+      {state.running > 0 && (
+        <button
+          className="danger"
+          onClick={() => setOpen('pause')}
+          disabled={!canPause}
+          title={state.protectedReason ?? `Scale every Deployment and StatefulSet of ${ns} to 0 to free its memory`}
+        >
+          ⏸ Pause {ns}
+        </button>
+      )}
+      {open === 'pause' && (
+        <Confirm
+          title={`Pause ${ns}`}
+          confirmLabel={`Pause ${state.running} workloads`}
+          danger
+          requireText={ns}
+          onClose={() => setOpen(null)}
+          onConfirm={async () => {
+            const r = await api.pause(ns)
+            notify(`Paused ${ns}: ${r?.changed.length ?? 0} workloads scaled to 0.`)
+            onDone()
+          }}
+        >
+          <p>
+            Scales all <b>{state.running}</b> running Deployments and StatefulSets of <code>{ns}</code> to 0, so every app
+            in it goes offline and its memory is freed.
+          </p>
+          <p className="muted small">
+            Volumes, Secrets, Services and settings stay. Each workload remembers its replica count; Resume brings them
+            back. A redeploy while paused may start an app again.
+          </p>
+        </Confirm>
+      )}
+      {open === 'resume' && (
+        <Confirm
+          title={`Resume ${ns}`}
+          confirmLabel={`Resume ${state.paused} workloads`}
+          onClose={() => setOpen(null)}
+          onConfirm={async () => {
+            const r = await api.resume(ns)
+            notify(`Resumed ${ns}: ${r?.changed.join(', ') || 'nothing to resume'}.`)
+            onDone()
+          }}
+        >
+          <p>
+            Brings back the <b>{state.paused}</b> workloads of <code>{ns}</code> that Pause scaled to 0, each with its
+            remembered replica count.
+          </p>
+        </Confirm>
+      )}
+    </>
   )
 }
 

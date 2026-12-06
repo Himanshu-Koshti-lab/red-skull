@@ -781,3 +781,6 @@ button.danger-solid:disabled { opacity: 1; background: transparent; color: var(-
 .tag.scaled { text-transform: none; border-style: dashed; color: var(--text2); }
 .sp-app.scaled-zero .sp-app-body { stroke-dasharray: 4 3; fill-opacity: .35; }
 .sp-app-zero { font-size: 11px; font-weight: 700; fill: var(--sp-dim, rgba(255, 255, 255, .55)); pointer-events: none; }
+
+/* Pause / Resume (a whole namespace) */
+.tag.paused { color: var(--warn-fg, #fbbf24); border-color: rgba(251, 191, 36, .4); }

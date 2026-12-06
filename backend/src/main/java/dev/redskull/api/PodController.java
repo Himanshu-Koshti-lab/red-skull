@@ -80,6 +80,24 @@ public class PodController {
 		return ResponseEntity.noContent().build();
 	}
 
+	/** Per namespace: running and paused Deployments / StatefulSets, and why it can't be paused (if so). */
+	@GetMapping("/pause-states")
+	public List<PauseState> pauseStates() {
+		return workloads.pauseStates();
+	}
+
+	/** Scale every Deployment and StatefulSet of the namespace to 0, remembering their counts. */
+	@PostMapping("/namespaces/{ns}/pause")
+	public PauseResult pause(@PathVariable String ns) {
+		return workloads.pause(ns);
+	}
+
+	/** Bring back what Pause scaled to 0. */
+	@PostMapping("/namespaces/{ns}/resume")
+	public PauseResult resume(@PathVariable String ns) {
+		return workloads.resume(ns);
+	}
+
 	@GetMapping("/namespaces/{ns}/workloads/{kind}/{name}")
 	public WorkloadInfo workload(@PathVariable String ns, @PathVariable String kind, @PathVariable String name) {
 		return workloads.workload(ns, kind, name);

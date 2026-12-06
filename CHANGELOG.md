@@ -4,6 +4,19 @@ All notable changes to Red Skull. Versions follow [Semantic Versioning](https://
 
 ## [Unreleased]
 
+### Added
+- **Pause and resume a namespace.** With one namespace selected, ADMINs get **⏸ Pause** (scales every Deployment
+  and StatefulSet to 0, remembering each replica count in the annotation `redskull.dev/paused-replicas`) and
+  **▶ Resume** (brings the counts back). For environments nobody is using, such as qa, to free their memory. Pausing
+  asks to type the namespace name; Kubernetes' namespaces and Red Skull's own are refused. A paused namespace is
+  tagged *paused* in the sidebar. Audited as `PAUSE` / `RESUME`. New endpoints `GET /api/pause-states`,
+  `POST /api/namespaces/{ns}/pause` and `/resume`.
+- **`make metrics-server`** (also run by `make cluster`): `kubectl top` on the kind cluster.
+
+### Changed
+- **Less memory.** The JVM now uses the serial GC, the C1 compiler only and 512 KiB thread stacks, with the heap at
+  60 % of the limit. Memory request 192 → 320 Mi (it used ~310 Mi, so it was under-reserved), CPU request 50 → 25m.
+
 ## [1.6.0] - 2026-12-06
 
 ### Added

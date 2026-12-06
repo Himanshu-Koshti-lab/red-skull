@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api, podHealth, type Health, type Me, type PodSummary } from '../api'
 import { readQuery, usePoll, writeQuery } from '../hooks'
-import { Toast, type Notify } from './Actions'
+import { PauseButton, Toast, type Notify } from './Actions'
 import AppGraph from './AppGraph'
 import PodList from './PodList'
 import PodPanel from './PodPanel'
@@ -28,6 +28,8 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
   const pods = usePoll(() => api.pods(''), [], autoRefresh ? 5000 : 0)
   // Deployments / StatefulSets at 0 replicas: they have no pods, so they come from here to stay visible.
   const scaledDown = usePoll(api.scaledDown, [], autoRefresh ? 10000 : 0)
+  // Per namespace: running / paused workloads, for the Pause and Resume buttons and the sidebar's "paused" tag.
+  const pauseStates = usePoll(api.pauseStates, [], autoRefresh ? 10000 : 0)
   // Connections change only when apps are redeployed: fetched for the graph view only, and polled slowly.
   const connections = usePoll(() => (view === 'graph' ? api.connections() : Promise.resolve(null)), [view], autoRefresh ? 30000 : 0)
 
@@ -116,11 +118,19 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
   const notify: Notify = useCallback((message, tone = 'ok') => setToast({ message, tone }), [])
   const refreshPods = pods.refresh
   const refreshIdle = scaledDown.refresh
+  const refreshPause = pauseStates.refresh
   const afterAction = useCallback(() => {
     refreshPods()
     refreshIdle()
+    refreshPause()
     setTimeout(refreshPods, 1500) // the controller reacts a moment later
-  }, [refreshPods, refreshIdle])
+  }, [refreshPods, refreshIdle, refreshPause])
+  // Pause / Resume act on one namespace: shown when exactly one is selected.
+  const pauseState = nsFilter.length === 1 ? (pauseStates.data ?? []).find((s) => s.namespace === nsFilter[0]) : undefined
+  const pausedNs = useMemo(
+    () => new Set((pauseStates.data ?? []).filter((s) => s.paused > 0 && s.running === 0).map((s) => s.namespace)),
+    [pauseStates.data],
+  )
 
   const c = cluster.data
   return (
@@ -133,6 +143,7 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
         current={nsFilter}
         onPick={pickNs}
         onPickSet={pickSet}
+        paused={pausedNs}
         onSignOut={onSignOut}
       />
 
@@ -169,6 +180,7 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
             )}
           </div>
           <div className="spacer" />
+          {canAct && pauseState && <PauseButton state={pauseState} notify={notify} onDone={afterAction} />}
           <div className="segmented view-switch" role="tablist" aria-label="View">
             <button className={view === 'list' ? 'active' : ''} onClick={() => setView('list')} title="Pods grouped by namespace and app">
               ☰ List

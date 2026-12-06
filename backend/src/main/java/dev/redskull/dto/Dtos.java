@@ -83,6 +83,17 @@ public final class Dtos {
 	}
 
 	/** Body of a scale request. */
+	/**
+	 * A namespace's Deployments and StatefulSets for pause / resume: {@code running} have replicas, {@code paused}
+	 * were scaled to 0 by Pause and remember their count. {@code protectedReason}: why it can't be paused, or null.
+	 */
+	public record PauseState(String namespace, int running, int paused, String protectedReason) {
+	}
+
+	/** What a pause or resume changed: "Deployment/web 2→0", ... */
+	public record PauseResult(String namespace, List<String> changed) {
+	}
+
 	public record ScaleRequest(int replicas) {
 	}
 
