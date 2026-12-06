@@ -93,7 +93,9 @@ Connections are refreshed every 30 s while *Live* is on, and only while the grap
 The pod details header has **↻ Restart**, **⇅ Scale** and **🗑 Delete pod**; the graph's details panel has Restart and
 Scale for an app (when all its pods belong to one workload) and Delete pod for a pod.
 
-![Scale dialog](screenshots/21-scale.png)
+![Pod actions in the details header](screenshots/21-pod-actions.png)
+
+![Scale dialog](screenshots/22-scale.png)
 
 - **Restart**: a rollout restart of the pod's Deployment, StatefulSet or DaemonSet, like `kubectl rollout restart`.
   Pods are replaced gradually, following the update strategy.
@@ -101,6 +103,12 @@ Scale for an app (when all its pods belong to one workload) and Delete pod for a
   running workload to 0 needs its name typed in.
 - **Delete pod**: its controller creates a replacement. A pod **without a controller** does not come back, so its
   name must be typed in first.
+
+![Scaling to 0 needs the name typed in](screenshots/24-scale-to-zero-confirmed.png)
+
+![Deleting a pod without a controller](screenshots/27-delete-standalone.png)
+
+![Restart and Scale in the graph](screenshots/28-graph-app-actions.png)
 
 Each one asks for confirmation, is checked again on the server, and is recorded with your user name, success or
 failure, in table `rs_action_event` and in the server log. Viewers see no buttons. Turn actions off for everyone with

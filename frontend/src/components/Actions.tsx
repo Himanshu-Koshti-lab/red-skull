@@ -134,10 +134,16 @@ function Confirm({
   const [error, setError] = useState<string | null>(null)
   const [typed, setTyped] = useState('')
 
+  // Capture phase + stopImmediatePropagation: Esc closes only this dialog, not the pod panel behind it
+  // (which closes on Esc too).
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !busy && onClose()
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.stopImmediatePropagation()
+      if (!busy) onClose()
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
   }, [busy, onClose])
 
   const go = async () => {
