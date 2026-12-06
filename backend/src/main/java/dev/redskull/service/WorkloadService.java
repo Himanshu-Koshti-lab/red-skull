@@ -20,6 +20,7 @@ import io.fabric8.kubernetes.client.KubernetesClient;
 import io.fabric8.kubernetes.client.dsl.Resource;
 import io.fabric8.kubernetes.client.dsl.base.PatchContext;
 import io.fabric8.kubernetes.client.dsl.base.PatchType;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
@@ -79,6 +80,7 @@ public class WorkloadService {
 	/** The namespace Red Skull runs in (with its database): pausing it would stop this console. */
 	private final String home;
 
+	@Autowired // two constructors: Spring must be told which one (the other is for tests)
 	public WorkloadService(KubernetesClient client, RedSkullProperties props, ActionAuditService audit) {
 		this(client, props, audit, homeNamespace());
 	}
