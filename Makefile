@@ -1,8 +1,9 @@
-.PHONY: cluster backend frontend build run image kind-load pgaas-token check-token deploy undeploy clean
+.PHONY: cluster backend frontend build run image kind-load pgaas-token check-token deploy port-forward undeploy clean
 
 IMAGE ?= red-skull:dev
 KIND_CLUSTER ?= learn
 NS ?= red-skull
+LOCAL_PORT ?= 8091
 SHELL := /bin/bash
 
 ## Create the local kind cluster (1 control plane + 2 workers)
@@ -52,7 +53,11 @@ deploy: kind-load check-token
 	@# Red Skull waits for the Secret red-skull-db, which pgaas-agent writes once PGaas sends the credentials.
 	kubectl -n $(NS) rollout status deploy/red-skull --timeout=300s || \
 	  { echo "Still waiting for the database: kubectl -n $(NS) logs deploy/red-skull-pgaas-agent"; exit 1; }
-	@echo "Now: kubectl -n red-skull port-forward svc/red-skull 8091:80  ->  http://localhost:8091"
+	@echo "Now: make port-forward  ->  http://localhost:$(LOCAL_PORT)"
+
+## Open the cluster's Red Skull on http://localhost:$(LOCAL_PORT) (Ctrl-C to stop)
+port-forward:
+	kubectl -n $(NS) port-forward svc/red-skull $(LOCAL_PORT):80
 
 ## Removes Red Skull from the cluster. Its database stays in PGaas (delete it there if you want the users gone).
 undeploy:

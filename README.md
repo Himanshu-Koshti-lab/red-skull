@@ -29,7 +29,7 @@ kubectl -n red-skull create secret generic red-skull-auth \
   --from-literal=admin-password='choose-an-admin-password' \
   --from-literal=viewer-password='choose-a-viewer-password'
 make deploy                        # build → load into kind → apply → wait for the database
-kubectl -n red-skull port-forward svc/red-skull 8091:80
+make port-forward                  # → http://localhost:8091
 ```
 
 Open **http://localhost:8091** and sign in as `admin` or `viewer` with those passwords. They are used only to
