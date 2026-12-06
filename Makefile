@@ -9,6 +9,10 @@ KIND_CLUSTER ?= learn
 ENV ?= dev
 NS := infra-$(ENV)
 OVERLAY := deploy/overlays/$(ENV)
+# Stop early on an environment without an overlay (Red Skull is one per cluster: dev only).
+ifeq ($(wildcard $(OVERLAY)/kustomization.yaml),)
+$(error No overlay for ENV=$(ENV): see deploy/overlays/)
+endif
 LOCAL_PORT ?= 8091
 SHELL := /bin/bash
 
@@ -60,7 +64,7 @@ deploy: kind-load check-token
 	@# Red Skull waits for the Secret red-skull-db, which pgaas-agent writes once PGaas sends the credentials.
 	kubectl -n $(NS) rollout status deploy/red-skull --timeout=300s || \
 	  { echo "Still waiting for the database: kubectl -n $(NS) logs deploy/red-skull-pgaas-agent"; exit 1; }
-	@echo "Now: make port-forward  ->  http://localhost:$(LOCAL_PORT)"
+	@echo "Now: make port-forward ENV=$(ENV)  ->  http://localhost:$(LOCAL_PORT)"
 
 ## Open the cluster's Red Skull on http://localhost:$(LOCAL_PORT) (Ctrl-C to stop)
 port-forward:

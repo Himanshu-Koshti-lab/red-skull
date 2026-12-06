@@ -65,7 +65,9 @@ make port-forward                               # → http://localhost:8091
 
 The manifests use [Kustomize](https://kubectl.docs.kubernetes.io/references/kustomize/), built into `kubectl`:
 `deploy/base/` is the same in every environment, without a namespace, and `deploy/overlays/dev/` adds the namespace
-`infra-dev` (labels `group: infra`, `env: dev`), the PGaas address for the agent, and dev quick login.
+`infra-dev` (labels `group: infra`, `env: dev`), the PGaas address for the agent, and dev quick login. Its
+`namespace.yaml` also holds the shared NetworkPolicy, ResourceQuota and LimitRange of `infra-dev`. There are no qa or
+prod overlays: one Red Skull watches every environment, and `make deploy ENV=qa` stops with an error.
 `kubectl kustomize deploy/overlays/dev` shows the result.
 
 `deploy/base/red-skull.yaml` contains:

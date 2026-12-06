@@ -11,6 +11,9 @@ All notable changes to Red Skull. Versions follow [Semantic Versioning](https://
   exactly those namespaces; a second click shows all again. `GET /api/namespaces` returns `group` and `env`.
 
 ### Changed
+- **The `infra-dev` namespace gets its network policy, quota and container defaults** (in
+  `deploy/overlays/dev/namespace.yaml`, the same as in every infra repo). `make deploy ENV=qa|prod` stops with an
+  error: one Red Skull watches every environment. Screenshot retaken with dev, qa and prod.
 - **In kind, Red Skull runs in `infra-dev`** (platform-docs#13), shared with PGaas and the other infra apps,
   instead of its own `red-skull` namespace. One Red Skull per cluster. The manifests use Kustomize:
   `deploy/base/` and `deploy/overlays/dev/` (namespace, the agent's PGaas address, dev quick login on).
