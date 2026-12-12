@@ -64,6 +64,8 @@ export interface ContainerSummary {
   state: string
   reason: string | null
   init: boolean
+  /** An init container with restartPolicy: Always (native sidecar): runs beside the app's containers. */
+  sidecar: boolean
 }
 
 export interface PodSummary {
@@ -103,6 +105,8 @@ export interface ContainerDetail {
   image: string
   imageId: string | null
   init: boolean
+  /** An init container with restartPolicy: Always (native sidecar): runs beside the app's containers. */
+  sidecar: boolean
   ready: boolean
   restarts: number
   state: string
