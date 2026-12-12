@@ -38,7 +38,7 @@ export default function PodPanel({ namespace, name, cluster, onClose, canAct, no
   useEffect(() => {
     if (!containers.length) return
     if (!containers.some((c) => c.name === container)) {
-      setContainer((containers.find((c) => !c.init) ?? containers[0]).name)
+      setContainer((containers.find((c) => !c.init && !c.sidecar) ?? containers[0]).name)
     }
   }, [containers, container])
 
@@ -122,6 +122,7 @@ export default function PodPanel({ namespace, name, cluster, onClose, canAct, no
               >
                 <span className={`dot small ${c.ready ? 'ok' : c.state === 'terminated' && c.init ? 'idle' : 'warn'}`} />
                 {c.init && <span className="tag">init</span>}
+                {c.sidecar && <span className="tag">sidecar</span>}
                 {c.name}
               </button>
             ))}

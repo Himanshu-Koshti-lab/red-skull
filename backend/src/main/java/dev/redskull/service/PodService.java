@@ -94,6 +94,7 @@ public class PodService {
 				.forEach(cs -> statuses.put(cs.getName(), cs));
 		Set<String> initNames = new HashSet<>();
 		safe(spec.getInitContainers()).forEach(c -> initNames.add(c.getName()));
+		Set<String> sidecars = sidecarNames(pod);
 
 		List<ContainerDetail> containers = allContainers(pod).map(c -> {
 			ContainerStatus cs = statuses.get(c.getName());
@@ -105,7 +106,8 @@ public class PodService {
 					? cs.getLastState().getTerminated().getFinishedAt() : null;
 			var res = c.getResources();
 			return new ContainerDetail(c.getName(), c.getImage(), cs == null ? null : cs.getImageID(),
-					initNames.contains(c.getName()), cs != null && Boolean.TRUE.equals(cs.getReady()),
+					initNames.contains(c.getName()) && !sidecars.contains(c.getName()), sidecars.contains(c.getName()),
+					cs != null && Boolean.TRUE.equals(cs.getReady()),
 					cs == null || cs.getRestartCount() == null ? 0 : cs.getRestartCount(),
 					st.state, st.reason, st.message, st.startedAt,
 					"unknown".equals(last.state) ? null : last.state,
@@ -152,28 +154,42 @@ public class PodService {
 				safe(pod.getSpec().getContainers()).stream());
 	}
 
+	/** Init containers with {@code restartPolicy: Always}: native sidecars, running beside the app's containers. */
+	static Set<String> sidecarNames(Pod pod) {
+		Set<String> names = new HashSet<>();
+		for (var c : safe(pod.getSpec().getInitContainers())) {
+			if ("Always".equals(c.getRestartPolicy())) names.add(c.getName());
+		}
+		return names;
+	}
+
 	static PodSummary summarize(Pod pod) {
 		var status = pod.getStatus();
 		List<ContainerStatus> main = safe(status.getContainerStatuses());
 		List<ContainerStatus> init = safe(status.getInitContainerStatuses());
+		Set<String> sidecars = sidecarNames(pod);
 		Map<String, String> images = new HashMap<>();
 		allContainers(pod).forEach(c -> images.put(c.getName(), c.getImage()));
 
 		List<ContainerSummary> containers = new ArrayList<>();
 		for (var c : safe(pod.getSpec().getInitContainers())) {
-			containers.add(containerSummary(c.getName(), images.get(c.getName()), find(init, c.getName()), true));
+			boolean sidecar = sidecars.contains(c.getName());
+			containers.add(containerSummary(c.getName(), images.get(c.getName()), find(init, c.getName()), !sidecar, sidecar));
 		}
 		for (var c : safe(pod.getSpec().getContainers())) {
-			containers.add(containerSummary(c.getName(), images.get(c.getName()), find(main, c.getName()), false));
+			containers.add(containerSummary(c.getName(), images.get(c.getName()), find(main, c.getName()), false, false));
 		}
-		int ready = (int) main.stream().filter(cs -> Boolean.TRUE.equals(cs.getReady())).count();
-		int restarts = main.stream().mapToInt(cs -> cs.getRestartCount() == null ? 0 : cs.getRestartCount()).sum();
+		// Like kubectl's READY column: the app's containers and the sidecars, not the one-shot init containers.
+		List<ContainerStatus> counted = new ArrayList<>(main);
+		init.stream().filter(cs -> sidecars.contains(cs.getName())).forEach(counted::add);
+		int ready = (int) counted.stream().filter(cs -> Boolean.TRUE.equals(cs.getReady())).count();
+		int restarts = counted.stream().mapToInt(cs -> cs.getRestartCount() == null ? 0 : cs.getRestartCount()).sum();
 
 		String[] workload = workloadOf(pod);
 		String app = appOf(pod, workload[1]);
 		return new PodSummary(pod.getMetadata().getNamespace(), pod.getMetadata().getName(), app, versionOf(pod, app),
 				workload[0], workload[1], status.getPhase(), displayStatus(pod), ready,
-				safe(pod.getSpec().getContainers()).size(), restarts, pod.getSpec().getNodeName(), status.getPodIP(),
+				safe(pod.getSpec().getContainers()).size() + sidecars.size(), restarts, pod.getSpec().getNodeName(), status.getPodIP(),
 				pod.getMetadata().getCreationTimestamp(), containers);
 	}
 
@@ -263,9 +279,12 @@ public class PodService {
 		if (status.getReason() != null) {
 			return status.getReason(); // e.g. Evicted
 		}
+		Set<String> sidecars = sidecarNames(pod);
 		for (var cs : safe(status.getInitContainerStatuses())) {
 			var s = cs.getState();
 			if (s == null) continue;
+			// A sidecar never finishes: once it has started, the pod is past it (kubectl does the same).
+			if (sidecars.contains(cs.getName()) && Boolean.TRUE.equals(cs.getStarted())) continue;
 			if (s.getTerminated() != null && s.getTerminated().getExitCode() == 0) continue;
 			if (s.getTerminated() != null) return "Init:" + Objects.requireNonNullElse(s.getTerminated().getReason(), "Error");
 			if (s.getWaiting() != null && s.getWaiting().getReason() != null
@@ -288,10 +307,11 @@ public class PodService {
 		return result;
 	}
 
-	private static ContainerSummary containerSummary(String name, String image, ContainerStatus cs, boolean init) {
+	private static ContainerSummary containerSummary(String name, String image, ContainerStatus cs, boolean init,
+			boolean sidecar) {
 		StateInfo st = stateOf(cs == null ? null : cs.getState());
 		return new ContainerSummary(name, image, cs != null && Boolean.TRUE.equals(cs.getReady()),
-				cs == null || cs.getRestartCount() == null ? 0 : cs.getRestartCount(), st.state, st.reason, init);
+				cs == null || cs.getRestartCount() == null ? 0 : cs.getRestartCount(), st.state, st.reason, init, sidecar);
 	}
 
 	private record StateInfo(String state, String reason, String message, String startedAt) {

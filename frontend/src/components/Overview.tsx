@@ -24,6 +24,7 @@ export default function Overview({ pod }: { pod: PodDetail }) {
             <div className="container-head">
               <span className="mono strong">{c.name}</span>
               {c.init && <span className="tag">init</span>}
+              {c.sidecar && <span className="tag">sidecar</span>}
               <span className={`badge ${c.state === 'running' ? (c.ready ? 'ok' : 'warn') : c.state === 'terminated' && c.init ? 'idle' : 'warn'}`}>
                 {c.state}
                 {c.reason ? `: ${c.reason}` : ''}

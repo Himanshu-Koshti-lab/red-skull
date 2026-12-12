@@ -4,6 +4,14 @@ All notable changes to Red Skull. Versions follow [Semantic Versioning](https://
 
 ## [Unreleased]
 
+### Fixed
+- **Pods with a native sidecar showed as `Init` forever.** An init container with `restartPolicy: Always` (a
+  Kubernetes sidecar, like pgaas-agent inside Falcon's pod) never finishes, so Red Skull treated the pod as still
+  starting. Once the sidecar has started it now counts as a running container, as `kubectl get pods` does: status
+  `Running`, ready `2/2` instead of `1/1`. A sidecar that hasn't started still shows `Init:<reason>`. Containers carry a
+  new `sidecar` flag and the UI tags them **sidecar** instead of **init**; the log viewer opens the app's container,
+  not the sidecar.
+
 ### Added
 - **Collapsible sidebar**, as in PGaas: **«** next to the brand (or Ctrl+B / ⌘B) folds it into a 60 px rail. The rail
   shows all namespaces, the groups with their health dot, the environments, the avatar (Settings), a one-button theme

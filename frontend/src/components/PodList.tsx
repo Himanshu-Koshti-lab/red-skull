@@ -266,7 +266,7 @@ function PodRow({ p, compact, selected, onSelect }: { p: PodSummary; compact: bo
               <span
                 key={c.name}
                 className={`chip ${c.init ? 'init' : ''} ${c.ready ? 'ok' : c.state === 'terminated' && c.init ? 'idle' : 'warn'}`}
-                title={`${c.init ? 'init: ' : ''}${c.name}\n${c.image}\n${c.state}${c.reason ? ` (${c.reason})` : ''}\nrestarts: ${c.restarts}`}
+                title={`${c.init ? 'init: ' : c.sidecar ? 'sidecar: ' : ''}${c.name}\n${c.image}\n${c.state}${c.reason ? ` (${c.reason})` : ''}\nrestarts: ${c.restarts}`}
               >
                 {c.name}
               </span>

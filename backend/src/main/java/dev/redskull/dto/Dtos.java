@@ -15,8 +15,12 @@ public final class Dtos {
 	public record NamespaceInfo(String name, String phase, String createdAt, String group, String env) {
 	}
 
+	/**
+	 * {@code init}: a one-shot init container. {@code sidecar}: an init container with {@code restartPolicy: Always}
+	 * (Kubernetes native sidecar), which runs for the pod's whole life like a normal container.
+	 */
 	public record ContainerSummary(String name, String image, boolean ready, int restarts, String state,
-			String reason, boolean init) {
+			String reason, boolean init, boolean sidecar) {
 	}
 
 	/** {@code version}: the app version this pod runs (version label, else the main container's image tag). */
@@ -37,7 +41,7 @@ public final class Dtos {
 	public record PortInfo(String name, Integer containerPort, String protocol) {
 	}
 
-	public record ContainerDetail(String name, String image, String imageId, boolean init, boolean ready,
+	public record ContainerDetail(String name, String image, String imageId, boolean init, boolean sidecar, boolean ready,
 			int restarts, String state, String reason, String message, String startedAt, String lastState,
 			String lastReason, Integer lastExitCode, String lastFinishedAt, List<PortInfo> ports,
 			Map<String, String> requests, Map<String, String> limits, List<String> command, List<String> args) {
