@@ -5,11 +5,14 @@ All notable changes to Red Skull. Versions follow [Semantic Versioning](https://
 ## [Unreleased]
 
 ### Changed
-- **Graph: helpers are moons, links are calmer.** Workloads named `<app>-…-agent` (the pgaas-agents) and native
-  sidecars are no longer apps of their own: they sit on their app's rim as small moons (sidecar solid, helper pod
-  dashed), cutting the dev graph from 34 to 28 apps. Their links start at the moon and are drawn thin, dashed and
-  faint until the app is in focus. Connected apps lean towards each other, and stacked apps keep room for their
-  labels, so lines cross less and names no longer overlap. The legend explains moons and helper links.
+- **Graph: boxes instead of circles.** Namespaces are boxes packed in rows, and apps are boxes in a grid inside
+  them, each with the app's name and version, a border coloured by the app's health and one square per pod coloured
+  by that pod's health. The layout is fixed (no more floating), so the same cluster always looks the same; dragging
+  a namespace still moves it. Links run from box edge to box edge.
+- **Graph: helpers are chips, links are calmer.** Workloads named `<app>-…-agent` (the pgaas-agents) and native
+  sidecars are no longer apps of their own: they are chips inside their app's box (sidecar solid border, helper pod
+  dashed), cutting the dev graph from 34 to 28 apps. Their links leave from the chip and are drawn thin, dashed and
+  faint until the app is in focus. The legend explains chips and helper links.
 - **Connections say when a sidecar holds them:** `/api/connections` adds `sidecars` (the sidecar containers whose
   config names the Service) and `direct` (the app's own containers do too); `via` notes `(sidecar <name>)`.
 

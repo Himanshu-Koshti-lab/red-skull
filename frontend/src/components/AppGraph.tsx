@@ -4,14 +4,16 @@ import { versionsOf } from '../format'
 import { PodActions, ScaleUp, type Notify } from './Actions'
 
 /*
- * Graph view of the landing page, drawn as a "space" map you can pan, zoom and rearrange:
- *   namespace = big circle, app = small circle inside it, pod = dot inside its app (coloured by health),
+ * Graph view of the landing page, a map you can pan, zoom and rearrange:
+ *   namespace = big box, app = box inside it with its name and version (border = health),
+ *   pod = small square inside its app (coloured by health),
  *   arrow = app A is configured (env vars / ConfigMaps, see ConnectionService) to reach app B.
- * Helpers sit on their app's rim as small "moons" instead of being apps of their own: a native sidecar (solid, inside
- * the app's pod) or a companion workload such as <app>-pgaas-agent (dashed ring, its own pod). Their connections start
- * at the moon and are drawn faint until the app is in focus, so the real app-to-app links stand out.
- * A small simulation keeps circles apart; dragged circles stay where they are dropped. Apps outside the
- * current filter that a visible app connects to are drawn faded. Clicking shows details bottom right.
+ * Helpers are chips inside their app's box instead of apps of their own: a native sidecar (solid border, same pod) or
+ * a companion workload such as <app>-pgaas-agent (dashed border, its own pod). Their links leave from the chip and
+ * are drawn faint until the app is in focus, so the real app-to-app links stand out.
+ * Apps sit in a grid per namespace and namespaces are packed in rows; dragging a namespace (or an app in it) moves
+ * the namespace. Apps outside the current filter that a visible app connects to are drawn faded. Clicking shows
+ * details bottom right.
  */
 
 interface Props {
@@ -46,9 +48,6 @@ interface AppM {
   pods: PodSummary[]
   health: Health
   ghost: boolean
-  r: number
-  /** Room the app needs, label included (it sits under the circle). */
-  room: number
   /** "0.14.1", or "0.14.0 / 0.14.1" while pods run different versions. */
   version: string
   mixed: boolean
@@ -72,7 +71,6 @@ interface NsM {
   apps: AppM[]
   ghost: boolean
   health: Health
-  r: number
 }
 
 interface Edge {
@@ -91,36 +89,26 @@ interface Model {
 }
 
 /** Simulation bodies. Namespaces live in world coordinates; apps relative to their namespace's centre. */
-interface Body {
-  x: number
-  y: number
-  vx: number
-  vy: number
-  r: number
-  pinned: boolean
-}
-interface Sim {
-  ns: Map<string, Body>
-  apps: Map<string, Body & { ns: string; room: number }>
-  alpha: number
-  /** Canvas width / height: gravity pulls harder vertically on a wide canvas, so the map fills it. */
-  aspect: number
-}
 interface View {
   tx: number
   ty: number
   k: number
 }
+interface Off {
+  dx: number
+  dy: number
+}
 interface Snap {
-  ns: Map<string, { x: number; y: number }>
-  apps: Map<string, { x: number; y: number }>
   view: View
+  /** Namespaces the user dragged: their offset from the packed layout. */
+  moved: Map<string, Off>
 }
 
 type Selection = { kind: 'ns'; ns: string } | { kind: 'app'; key: string } | { kind: 'pod'; key: string; pod: string } | null
 type Drag = {
-  kind: 'pan' | 'ns' | 'app'
+  kind: 'pan' | 'ns'
   id: string
+  app?: string
   pod?: string
   sx: number
   sy: number
@@ -130,11 +118,6 @@ type Drag = {
 }
 
 const SEVERITY: Record<Health, number> = { bad: 3, warn: 2, ok: 1, idle: 0 }
-const GOLDEN = Math.PI * (3 - Math.sqrt(5))
-const POD_R = 3.8
-const MOON_R = 4.8
-const NS_GAP = 48
-const APP_GAP = 18
 const keyOf = (ns: string, app: string) => `${ns}/${app}`
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
 const worst = (list: Health[]) => list.reduce<Health>((h, x) => (SEVERITY[x] > SEVERITY[h] ? x : h), 'idle')
@@ -149,140 +132,68 @@ export default function AppGraph(props: Props) {
 
   const wrap = useRef<HTMLDivElement>(null)
   const svg = useRef<SVGSVGElement>(null)
-  const sim = useRef<Sim>({ ns: new Map(), apps: new Map(), alpha: 0, aspect: 1.8 })
   const view = useRef<View>({ tx: 0, ty: 0, k: 1 })
   const size = useRef({ w: 0, h: 0 })
-  const modelRef = useRef(model)
+  /** Namespaces the user dragged: their offset from the packed layout. */
+  const moved = useRef(new Map<string, { dx: number; dy: number }>())
   const drag = useRef<Drag | null>(null)
-  const raf = useRef(0)
   const fitKey = useRef<string | null>(null)
 
-  const [snap, setSnap] = useState<Snap | null>(null)
+  const [aspect, setAspect] = useState(1.8)
+  const [snap, setSnap] = useState<Snap>(() => ({ view: { tx: 0, ty: 0, k: 1 }, moved: new Map() }))
   const [hover, setHover] = useState<string | null>(null)
   const [sel, setSel] = useState<Selection>(null)
+  /** Copies the view and the drag offsets into state, for rendering. */
+  const rerender = useCallback(() => setSnap({ view: { ...view.current }, moved: new Map(moved.current) }), [])
 
-  /** Copies the simulation into React state, for rendering. */
-  const publish = useCallback(() => {
-    const s = sim.current
-    const ns = new Map<string, { x: number; y: number }>()
-    const apps = new Map<string, { x: number; y: number }>()
-    for (const [id, b] of s.ns) ns.set(id, { x: b.x, y: b.y })
-    for (const [id, a] of s.apps) {
-      const n = s.ns.get(a.ns)
-      if (n) apps.set(id, { x: n.x + a.x, y: n.y + a.y })
-    }
-    setSnap({ ns, apps, view: { ...view.current } })
-  }, [])
+  const base = useMemo(() => layout(model, aspect), [model, aspect])
+  const lay = useMemo(() => withOffsets(base, snap.moved), [base, snap.moved])
 
   const fit = useCallback(() => {
     const { w, h } = size.current
-    const bodies = [...sim.current.ns.values()]
-    if (!w || !h || bodies.length === 0) return false
-    const minX = Math.min(...bodies.map((b) => b.x - b.r))
-    const maxX = Math.max(...bodies.map((b) => b.x + b.r))
-    const minY = Math.min(...bodies.map((b) => b.y - b.r - 26)) // namespace labels sit above the circles
-    const maxY = Math.max(...bodies.map((b) => b.y + b.r))
-    const k = clamp(Math.min(w / (maxX - minX + 80), h / (maxY - minY + 80)), 0.15, 1.6)
-    view.current = { k, tx: w / 2 - ((minX + maxX) / 2) * k, ty: h / 2 - ((minY + maxY) / 2) * k }
+    const l = withOffsets(layout(model, aspect), moved.current)
+    const boxes = [...l.ns.values()]
+    if (!w || !h || boxes.length === 0) return false
+    const minX = Math.min(...boxes.map((b) => b.x))
+    const maxX = Math.max(...boxes.map((b) => b.x + b.w))
+    const minY = Math.min(...boxes.map((b) => b.y))
+    const maxY = Math.max(...boxes.map((b) => b.y + b.h))
+    const k = clamp(Math.min(w / (maxX - minX + 60), (h - 30) / (maxY - minY + 60)), 0.2, 1.4)
+    view.current = { k, tx: w / 2 - ((minX + maxX) / 2) * k, ty: (h + 26) / 2 - ((minY + maxY) / 2) * k }
     return true
-  }, [])
+  }, [model, aspect])
 
-  /** Runs the simulation until it settles (or while something is being dragged). */
-  const run = useCallback(() => {
-    if (raf.current) return
-    const step = () => {
-      const s = sim.current
-      if (drag.current && drag.current.kind !== 'pan') s.alpha = Math.max(s.alpha, 0.25)
-      tick(s, modelRef.current, s.alpha)
-      s.alpha *= 0.95
-      publish()
-      raf.current = s.alpha > 0.008 ? requestAnimationFrame(step) : 0
-    }
-    raf.current = requestAnimationFrame(step)
-  }, [publish])
-
-  useEffect(() => () => cancelAnimationFrame(raf.current), [])
-
-  // Keep the simulation in step with the data: place new circles, drop gone ones, keep everything else put.
+  // A new filter gets a fresh, fitted layout; data refreshes keep the view where it is.
   useLayoutEffect(() => {
-    modelRef.current = model
-    const s = sim.current
-    let changed = false
-    for (const id of [...s.ns.keys()]) {
-      if (model.nss.has(id)) continue
-      s.ns.delete(id)
-      changed = true
-    }
-    for (const id of [...s.apps.keys()]) {
-      if (model.apps.has(id)) continue
-      s.apps.delete(id)
-      changed = true
-    }
-    for (const n of model.nss.values()) {
-      const b = s.ns.get(n.ns)
-      if (b) {
-        if (b.r !== n.r) {
-          b.r = n.r
-          changed = true
-        }
-        continue
-      }
-      const i = s.ns.size
-      const d = i === 0 ? 0 : 230 * Math.sqrt(i)
-      s.ns.set(n.ns, { x: Math.cos(i * GOLDEN) * d, y: Math.sin(i * GOLDEN) * d, vx: 0, vy: 0, r: n.r, pinned: false })
-      changed = true
-    }
-    for (const n of model.nss.values()) {
-      n.apps.forEach((a, j) => {
-        const b = s.apps.get(a.key)
-        if (b) {
-          b.r = a.r
-          b.room = a.room
-          return
-        }
-        const d = n.apps.length === 1 ? 0 : n.r * 0.5 * Math.sqrt((j + 0.5) / n.apps.length)
-        s.apps.set(a.key, { ns: a.ns, room: a.room, x: Math.cos(j * GOLDEN) * d, y: Math.sin(j * GOLDEN) * d, vx: 0, vy: 0, r: a.r, pinned: false })
-        changed = true
-      })
-    }
-
-    // A new filter gets a fresh, settled and fitted layout; data refreshes only nudge what changed.
     const key = `${nsKey}|${search}`
     if (fitKey.current !== key) {
-      for (let i = 0; i < 320; i++) tick(s, model, 1 - i / 320)
-      s.alpha = 0
+      moved.current.clear()
       if (fit()) fitKey.current = key
-      requestAnimationFrame(publish)
-    } else if (changed) {
-      s.alpha = Math.max(s.alpha, 0.4)
-      run()
-    } else {
-      requestAnimationFrame(publish)
+      rerender()
     }
-  }, [model, nsKey, search, fit, run, publish])
+  }, [nsKey, search, fit, rerender])
 
-  // Canvas size; the first time it is known, fit the layout into it.
   useEffect(() => {
     const el = wrap.current
     if (!el) return
     const ro = new ResizeObserver(([e]) => {
       size.current = { w: e.contentRect.width, h: e.contentRect.height }
-      if (e.contentRect.height > 0) sim.current.aspect = clamp(e.contentRect.width / e.contentRect.height, 0.6, 3)
+      if (e.contentRect.height > 0) setAspect(clamp(e.contentRect.width / e.contentRect.height, 0.8, 3))
       if (fitKey.current === null && fit()) fitKey.current = `${nsKey}|${search}`
-      publish()
+      rerender()
     })
     ro.observe(el)
     return () => ro.disconnect()
-  }, [fit, publish, nsKey, search])
+  }, [fit, rerender, nsKey, search])
 
   const zoomAt = useCallback(
     (mx: number, my: number, factor: number) => {
       const v = view.current
-      const k = clamp(v.k * factor, 0.15, 4)
+      const k = clamp(v.k * factor, 0.2, 4)
       view.current = { k, tx: mx - (mx - v.tx) * (k / v.k), ty: my - (my - v.ty) * (k / v.k) }
-      publish()
+      rerender()
     },
-    [publish],
+    [rerender],
   )
 
   // Wheel zoom around the cursor (a native listener, so the page doesn't scroll).
@@ -298,13 +209,12 @@ export default function AppGraph(props: Props) {
     return () => el.removeEventListener('wheel', onWheel)
   }, [zoomAt])
 
-  const startDrag = (e: ReactPointerEvent, kind: Drag['kind'], id: string, pod?: string) => {
+  const startDrag = (e: ReactPointerEvent, kind: Drag['kind'], id: string, app?: string, pod?: string) => {
     e.stopPropagation()
     if (e.button !== 0) return
     svg.current?.setPointerCapture(e.pointerId)
-    const origin = kind === 'pan' ? { x: view.current.tx, y: view.current.ty } : kind === 'ns' ? sim.current.ns.get(id) : sim.current.apps.get(id)
-    if (!origin) return
-    drag.current = { kind, id, pod, sx: e.clientX, sy: e.clientY, ox: origin.x, oy: origin.y, moved: false }
+    const o = kind === 'pan' ? { x: view.current.tx, y: view.current.ty } : { x: moved.current.get(id)?.dx ?? 0, y: moved.current.get(id)?.dy ?? 0 }
+    drag.current = { kind, id, app, pod, sx: e.clientX, sy: e.clientY, ox: o.x, oy: o.y, moved: false }
   }
 
   const onMove = (e: ReactPointerEvent) => {
@@ -314,25 +224,9 @@ export default function AppGraph(props: Props) {
     const dy = e.clientY - d.sy
     if (!d.moved && Math.hypot(dx, dy) < 4) return
     d.moved = true
-    const k = view.current.k
-    if (d.kind === 'pan') {
-      view.current = { ...view.current, tx: d.ox + dx, ty: d.oy + dy }
-      publish()
-      return
-    }
-    if (d.kind === 'ns') {
-      const b = sim.current.ns.get(d.id)
-      if (!b) return
-      Object.assign(b, { x: d.ox + dx / k, y: d.oy + dy / k, vx: 0, vy: 0, pinned: true })
-    } else {
-      const a = sim.current.apps.get(d.id)
-      const n = a && sim.current.ns.get(a.ns)
-      if (!a || !n) return
-      Object.assign(a, { x: d.ox + dx / k, y: d.oy + dy / k, vx: 0, vy: 0, pinned: true })
-      contain(a, n.r)
-    }
-    sim.current.alpha = Math.max(sim.current.alpha, 0.25)
-    run()
+    if (d.kind === 'pan') view.current = { ...view.current, tx: d.ox + dx, ty: d.oy + dy }
+    else moved.current.set(d.id, { dx: d.ox + dx / view.current.k, dy: d.oy + dy / view.current.k })
+    rerender()
   }
 
   const onUp = () => {
@@ -341,29 +235,16 @@ export default function AppGraph(props: Props) {
     if (!d || d.moved) return
     // A click, not a drag: select what was clicked.
     if (d.kind === 'pan') setSel(null)
-    else if (d.kind === 'ns') setSel({ kind: 'ns', ns: d.id })
-    else if (d.pod) setSel({ kind: 'pod', key: d.id, pod: d.pod })
-    else setSel({ kind: 'app', key: d.id })
+    else if (d.pod && d.app) setSel({ kind: 'pod', key: d.app, pod: d.pod })
+    else if (d.app) setSel({ kind: 'app', key: d.app })
+    else setSel({ kind: 'ns', ns: d.id })
   }
 
   const resetLayout = () => {
-    sim.current = { ns: new Map(), apps: new Map(), alpha: 0, aspect: sim.current.aspect }
-    fitKey.current = null
+    moved.current.clear()
     setSel(null)
-    // Re-run the sync effect's placement with the same model.
-    const s = sim.current
-    const m = modelRef.current
-    ;[...m.nss.values()].forEach((n, i) => {
-      const d = i === 0 ? 0 : 230 * Math.sqrt(i)
-      s.ns.set(n.ns, { x: Math.cos(i * GOLDEN) * d, y: Math.sin(i * GOLDEN) * d, vx: 0, vy: 0, r: n.r, pinned: false })
-      n.apps.forEach((a, j) => {
-        const r = n.apps.length === 1 ? 0 : n.r * 0.5 * Math.sqrt((j + 0.5) / n.apps.length)
-        s.apps.set(a.key, { ns: a.ns, room: a.room, x: Math.cos(j * GOLDEN) * r, y: Math.sin(j * GOLDEN) * r, vx: 0, vy: 0, r: a.r, pinned: false })
-      })
-    })
-    for (let i = 0; i < 320; i++) tick(s, m, 1 - i / 320)
-    if (fit()) fitKey.current = `${nsKey}|${search}`
-    publish()
+    fit()
+    rerender()
   }
 
   const openApp = (a: AppM) => {
@@ -391,7 +272,8 @@ export default function AppGraph(props: Props) {
     return { nodes, edges }
   }, [focusKey, model.edges])
 
-  const v = snap?.view ?? { tx: 0, ty: 0, k: 1 }
+  const routes = useMemo(() => route(model, lay), [model, lay])
+  const v = snap.view
   const visibleNs = [...model.nss.values()].filter((n) => !n.ghost)
   const visibleApps = [...model.apps.values()].filter((a) => !a.ghost).length
 
@@ -449,15 +331,6 @@ export default function AppGraph(props: Props) {
                 ))}
               </pattern>
             ))}
-            <radialGradient id="ns-fill">
-              <stop offset="0%" stopColor="#8b8bff" stopOpacity="0.10" />
-              <stop offset="70%" stopColor="#6d5dfc" stopOpacity="0.06" />
-              <stop offset="100%" stopColor="#6d5dfc" stopOpacity="0.16" />
-            </radialGradient>
-            <radialGradient id="app-fill">
-              <stop offset="0%" stopColor="#ffffff" stopOpacity="0.10" />
-              <stop offset="100%" stopColor="#ffffff" stopOpacity="0.03" />
-            </radialGradient>
             <marker id="sp-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
               <path d="M0,1 L9,5 L0,9 z" className="sp-arrow" />
             </marker>
@@ -467,103 +340,97 @@ export default function AppGraph(props: Props) {
             <rect key={i} width="100%" height="100%" fill={`url(#stars-${i})`} pointerEvents="none" />
           ))}
 
-          {snap && (
-            <g transform={`translate(${v.tx},${v.ty}) scale(${v.k})`} className={related ? 'sp-focus' : ''}>
-              {[...model.nss.values()].map((n) => {
-                const p = snap.ns.get(n.ns)
-                if (!p) return null
-                const isSel = sel?.kind === 'ns' && sel.ns === n.ns
-                return (
-                  <g
-                    key={n.ns}
-                    className={`sp-ns ${n.health} ${n.ghost ? 'ghost' : ''} ${isSel ? 'sel' : ''} ${namespaces.includes(n.ns) ? 'filtered' : ''}`}
-                    transform={`translate(${p.x},${p.y})`}
-                    onPointerDown={(e) => startDrag(e, 'ns', n.ns)}
-                  >
-                    <circle className="sp-ns-glow" r={n.r + 6} />
-                    <circle className="sp-ns-body" r={n.r} />
-                    <text className="sp-ns-label" y={-n.r - 10} textAnchor="middle">
-                      {n.ns}
-                    </text>
-                  </g>
-                )
-              })}
+          <g transform={`translate(${v.tx},${v.ty}) scale(${v.k})`} className={related ? 'sp-focus' : ''}>
+            {[...model.nss.values()].map((n) => {
+              const b = lay.ns.get(n.ns)
+              if (!b) return null
+              const isSel = sel?.kind === 'ns' && sel.ns === n.ns
+              return (
+                <g
+                  key={n.ns}
+                  className={`gx-ns ${n.health} ${n.ghost ? 'ghost' : ''} ${isSel ? 'sel' : ''} ${namespaces.includes(n.ns) ? 'filtered' : ''}`}
+                  transform={`translate(${b.x},${b.y})`}
+                  onPointerDown={(e) => startDrag(e, 'ns', n.ns)}
+                >
+                  <rect className="gx-ns-box" width={b.w} height={b.h} rx={12} />
+                  <circle className={`gx-ns-dot ${n.health}`} cx={16} cy={NS_HEAD / 2 + 1} r={4} />
+                  <text className="gx-ns-label" x={27} y={NS_HEAD / 2 + 5}>
+                    {n.ns}
+                  </text>
+                  <text className="gx-ns-count" x={b.w - 14} y={NS_HEAD / 2 + 5} textAnchor="end">
+                    {n.apps.filter((a) => !a.ghost).length} app{n.apps.length === 1 ? '' : 's'}
+                  </text>
+                </g>
+              )
+            })}
 
-              {model.edges.map((e) => {
-                const a = snap.apps.get(e.from.key)
-                const b = snap.apps.get(e.to.key)
-                if (!a || !b) return null
-                const m = e.helper ? moonPos(e.from, e.helper) : null
-                const d = m ? curve(a.x + m.x, a.y + m.y, MOON_R, b.x, b.y, e.to.r) : curve(a.x, a.y, e.from.r, b.x, b.y, e.to.r)
-                return (
-                  <path
-                    key={e.key}
-                    d={d}
-                    className={`sp-edge ${e.helper ? 'helper' : ''} ${related?.edges.has(e.key) ? 'hot' : related ? 'dim' : ''}`}
-                    markerEnd="url(#sp-arrow)"
-                  >
-                    <title>{`${e.helper ? `${e.from.app} · ${e.helper.name} (${e.helper.kind === 'sidecar' ? 'sidecar' : 'own pod'})` : e.from.app} → ${e.to.app}\nfound in: ${e.c.via.join(', ')}`}</title>
-                  </path>
-                )
-              })}
+            {routes.map((r) => (
+              <path
+                key={r.edge.key}
+                d={r.d}
+                className={`sp-edge ${r.edge.helper ? 'helper' : ''} ${related?.edges.has(r.edge.key) ? 'hot' : related ? 'dim' : ''}`}
+                markerEnd="url(#sp-arrow)"
+              >
+                <title>{`${r.edge.helper ? `${r.edge.from.app} · ${r.edge.helper.name} (${r.edge.helper.kind === 'sidecar' ? 'sidecar' : 'own pod'})` : r.edge.from.app} → ${r.edge.to.app}\nfound in: ${r.edge.c.via.join(', ')}`}</title>
+              </path>
+            ))}
 
-              {[...model.apps.values()].map((a) => {
-                const p = snap.apps.get(a.key)
-                if (!p) return null
-                const isSel = sel?.kind === 'app' && sel.key === a.key
-                return (
-                  <g
-                    key={a.key}
-                    className={`sp-app ${a.health} ${a.ghost ? 'ghost' : ''} ${a.pods.length === 0 ? 'scaled-zero' : ''} ${isSel ? 'sel' : ''} ${related && !related.nodes.has(a.key) ? 'dim' : ''}`}
-                    transform={`translate(${p.x},${p.y})`}
-                    onPointerDown={(e) => startDrag(e, 'app', a.key)}
-                    onPointerEnter={() => setHover(a.key)}
-                    onPointerLeave={() => setHover(null)}
-                    onDoubleClick={() => openApp(a)}
-                  >
-                    <circle className="sp-app-body" r={a.r} />
-                    {a.pods.map((pod, i) => {
-                      const pos = podPos(i, a.pods.length, a.r)
-                      const isPodSel = (sel?.kind === 'pod' && sel.pod === pod.name && sel.key === a.key) || (selected?.ns === pod.namespace && selected.name === pod.name)
-                      return (
-                        <circle
-                          key={pod.name}
-                          className={`sp-pod ${podHealth(pod)} ${isPodSel ? 'sel' : ''}`}
-                          cx={pos.x}
-                          cy={pos.y}
-                          r={POD_R}
-                          onPointerDown={(e) => startDrag(e, 'app', a.key, pod.name)}
-                        />
-                      )
-                    })}
-                    {a.helpers.map((h) => {
-                      const m = moonPos(a, h)
-                      return (
-                        <g key={h.name} className={`sp-moon ${h.kind} ${h.health}`}>
-                          {h.kind === 'pod' && <line className="sp-tether" x1={(m.x * a.r) / m.d} y1={(m.y * a.r) / m.d} x2={m.x} y2={m.y} />}
-                          <circle cx={m.x} cy={m.y} r={MOON_R} />
-                          <title>{`${h.name} · ${h.kind === 'sidecar' ? 'sidecar in the same pod' : `own pod${h.pods.length === 1 ? '' : 's'} (${h.pods.length})`}`}</title>
-                        </g>
-                      )
-                    })}
-                    <text className="sp-app-label" y={a.r + 12} textAnchor="middle">
-                      {short(a.app, 22)}
-                    </text>
-                    {a.pods.length === 0 && (
-                      <text className="sp-app-zero" y={4} textAnchor="middle">
-                        0
-                      </text>
-                    )}
-                    {(a.version || a.pods.length === 0) && (
-                      <text className={`sp-app-version ${a.mixed ? 'mixed' : ''}`} y={a.r + 24} textAnchor="middle">
-                        {a.pods.length === 0 ? short(`${a.version ? `${a.version} · ` : ''}scaled to 0`, 26) : short(a.version, 24)}
-                      </text>
-                    )}
-                  </g>
-                )
-              })}
-            </g>
-          )}
+            {[...model.apps.values()].map((a) => {
+              const b = lay.apps.get(a.key)
+              if (!b) return null
+              const isSel = sel?.kind === 'app' && sel.key === a.key
+              return (
+                <g
+                  key={a.key}
+                  className={`gx-app ${a.health} ${a.ghost ? 'ghost' : ''} ${a.pods.length === 0 ? 'scaled-zero' : ''} ${isSel ? 'sel' : ''} ${related && !related.nodes.has(a.key) ? 'dim' : ''}`}
+                  transform={`translate(${b.x},${b.y})`}
+                  onPointerDown={(e) => startDrag(e, 'ns', a.ns, a.key)}
+                  onPointerEnter={() => setHover(a.key)}
+                  onPointerLeave={() => setHover(null)}
+                  onDoubleClick={() => openApp(a)}
+                >
+                  <title>{`${a.app}${a.version ? ` ${a.version}` : ''} · ${a.pods.length} pod${a.pods.length === 1 ? '' : 's'} · ${a.health}`}</title>
+                  <rect className="gx-app-box" width={b.w} height={b.h} rx={8} />
+                  <text className="gx-app-name" x={APP_PAD} y={APP_PAD + 11}>
+                    {short(a.app, NAME_CHARS)}
+                  </text>
+                  <text className={`gx-app-version ${a.mixed ? 'mixed' : ''}`} x={APP_PAD} y={APP_PAD + 26}>
+                    {a.pods.length === 0 ? short(`${a.version ? `${a.version} · ` : ''}scaled to 0`, VERSION_CHARS) : short(a.version || '—', VERSION_CHARS)}
+                  </text>
+                  {a.pods.map((pod, i) => {
+                    const p = podCell(i)
+                    const isPodSel = (sel?.kind === 'pod' && sel.pod === pod.name && sel.key === a.key) || (selected?.ns === pod.namespace && selected.name === pod.name)
+                    return (
+                      <rect
+                        key={pod.name}
+                        className={`gx-pod ${podHealth(pod)} ${isPodSel ? 'sel' : ''}`}
+                        x={p.x}
+                        y={p.y}
+                        width={POD_S}
+                        height={POD_S}
+                        rx={2}
+                        onPointerDown={(e) => startDrag(e, 'ns', a.ns, a.key, pod.name)}
+                      >
+                        <title>{`${pod.name} · ${pod.status} · ${pod.readyContainers}/${pod.totalContainers} ready`}</title>
+                      </rect>
+                    )
+                  })}
+                  {a.helpers.map((h, i) => {
+                    const c = chipRect(a, i)
+                    return (
+                      <g key={h.name} className={`gx-chip ${h.kind} ${h.health}`} transform={`translate(${c.x},${c.y})`}>
+                        <rect width={c.w} height={c.h} rx={4} />
+                        <text x={6} y={c.h - 4.5}>
+                          {short(`${h.kind === 'sidecar' ? '◆' : '◇'} ${h.name}`, CHIP_CHARS)}
+                        </text>
+                        <title>{`${h.name} · ${h.kind === 'sidecar' ? 'sidecar in the same pod' : `own pod${h.pods.length === 1 ? '' : 's'} (${h.pods.length})`} · ${h.health}`}</title>
+                      </g>
+                    )
+                  })}
+                </g>
+              )
+            })}
+          </g>
         </svg>
 
         <div className="space-controls">
@@ -573,7 +440,7 @@ export default function AppGraph(props: Props) {
           <button onClick={() => zoomAt(size.current.w / 2, size.current.h / 2, 0.8)} title="Zoom out">
             −
           </button>
-          <button onClick={() => (fit(), publish())} title="Fit everything">
+          <button onClick={() => (fit(), rerender())} title="Fit everything">
             ⤢
           </button>
           <button onClick={resetLayout} title="Reset the layout (undo dragging)">
@@ -585,17 +452,17 @@ export default function AppGraph(props: Props) {
           <span>
             <i className="lg-ns" /> namespace
           </span>
-          <span>
+          <span title="Border colour: the app's health">
             <i className="lg-app" /> app
           </span>
-          <span>
+          <span title="One square per pod, coloured by its health">
             <i className="lg-pod" /> pod
           </span>
           <span title="A container in the app's own pod (restartPolicy: Always)">
-            <i className="lg-moon" /> sidecar
+            <i className="lg-chip" /> sidecar
           </span>
           <span title="A companion workload in its own pod, e.g. <app>-pgaas-agent">
-            <i className="lg-moon pod" /> helper pod
+            <i className="lg-chip pod" /> helper pod
           </span>
           <span title="Read from env vars and ConfigMaps (Secrets are not read). Not live traffic.">
             <i className="lg-edge" /> configured connection
@@ -947,7 +814,7 @@ function Facts({ items }: { items: [string, string | number][] }) {
 
 const count = (pods: PodSummary[], h: Health) => pods.filter((p) => podHealth(p) === h).length
 
-/* ---------------------------------------------------------------- model, layout, simulation */
+/* ---------------------------------------------------------------- model */
 
 function buildModel(pods: PodSummary[], scaledDown: ScaledDown[], allPods: PodSummary[], connections: Connection[]): Model {
   const group = (list: PodSummary[]) => {
@@ -983,8 +850,6 @@ function buildModel(pods: PodSummary[], scaledDown: ScaledDown[], allPods: PodSu
       pods: sorted,
       health: worst(list.map(podHealth)),
       ghost,
-      r: 11 + 6 * Math.sqrt(list.length),
-      room: 0,
       version: '',
       mixed: false,
       scaled: [],
@@ -994,10 +859,9 @@ function buildModel(pods: PodSummary[], scaledDown: ScaledDown[], allPods: PodSu
     const vs = versionsOf(list)
     a.version = vs.map((v) => v.version).join(' / ')
     a.mixed = vs.length > 1
-    a.room = Math.max(a.r + 8, Math.min(Math.max(a.app.length, a.version.length * 0.9), 22) * 3.4 + 6)
   }
   for (const [k, list] of visible) add(k, list, false)
-  // Apps at 0 replicas: an empty circle (or the scaled-down workload noted on an app that still has pods).
+  // Apps at 0 replicas: an empty dashed box (or the scaled-down workload noted on an app that still has pods).
   for (const w of scaledDown) {
     const k = keyOf(w.namespace, w.app)
     if (fold.has(k)) continue
@@ -1005,7 +869,6 @@ function buildModel(pods: PodSummary[], scaledDown: ScaledDown[], allPods: PodSu
       add(k, [], false, w.namespace, w.app)
       const a = apps.get(k)!
       a.version = w.version ?? ''
-      a.room = Math.max(a.r + 8, Math.min(Math.max(a.app.length, 12 + a.version.length * 0.9), 26) * 3.4 + 6)
     }
     apps.get(k)!.scaled.push(w)
   }
@@ -1046,20 +909,16 @@ function buildModel(pods: PodSummary[], scaledDown: ScaledDown[], allPods: PodSu
   }
   // A failing helper makes its app look unhealthy too.
   for (const a of apps.values()) if (a.helpers.length) a.health = worst([a.health, ...a.helpers.map((h) => h.health)])
-  // Moons stick out of the circle: give them room so neighbours keep clear.
-  for (const a of apps.values()) if (a.helpers.length) a.room = Math.max(a.room, a.r + 9 + MOON_R + 6)
 
   const nss = new Map<string, NsM>()
   for (const a of [...apps.values()].sort((x, y) => x.ns.localeCompare(y.ns) || x.app.localeCompare(y.app))) {
     const n = nss.get(a.ns)
     if (n) n.apps.push(a)
-    else nss.set(a.ns, { ns: a.ns, apps: [a], ghost: true, health: 'idle', r: 0 })
+    else nss.set(a.ns, { ns: a.ns, apps: [a], ghost: true, health: 'idle' })
   }
   for (const n of nss.values()) {
     n.ghost = n.apps.every((a) => a.ghost)
     n.health = worst(n.apps.map((a) => a.health))
-    const area = n.apps.reduce((s, a) => s + (a.room + APP_GAP / 2) ** 2, 0)
-    n.r = n.apps.length === 1 ? Math.max(50, n.apps[0].room + 14) : Math.max(64, Math.sqrt(area) * 1.15 + 14)
   }
 
   const edges = new Map<string, Edge>()
@@ -1094,154 +953,151 @@ function companions(keys: string[]): Map<string, { base: string; name: string }>
   return out
 }
 
-/** Where a helper's moon sits, relative to its app's centre: on the rim from the top right, clockwise. */
-function moonPos(a: AppM, h: Helper) {
-  const i = a.helpers.indexOf(h)
-  const angle = -Math.PI / 4 + i * 0.62
-  const d = h.kind === 'sidecar' ? a.r : a.r + 9
-  return { x: Math.cos(angle) * d, y: Math.sin(angle) * d, d }
-}
-
-/** One simulation step: namespaces keep apart and drift to the centre; apps keep apart inside their namespace. */
-function tick(s: Sim, m: Model, alpha: number) {
-  const nss = [...s.ns.entries()]
-  for (let i = 0; i < nss.length; i++) {
-    for (let j = i + 1; j < nss.length; j++) {
-      const a = nss[i][1]
-      const b = nss[j][1]
-      const dx = b.x - a.x || 0.01
-      const dy = b.y - a.y || 0.01
-      const d = Math.hypot(dx, dy)
-      const min = a.r + b.r + NS_GAP
-      if (d >= min) continue
-      const push = (min - d) / d
-      const wa = a.pinned ? 0 : b.pinned ? 1 : 0.5
-      const wb = b.pinned ? 0 : a.pinned ? 1 : 0.5
-      a.x -= dx * push * wa
-      a.y -= dy * push * wa
-      b.x += dx * push * wb
-      b.y += dy * push * wb
-    }
-  }
-  // Namespaces linked by connections drift towards each other; everything drifts gently to the centre.
-  for (const e of m.edges) {
-    if (e.from.ns === e.to.ns) continue
-    const a = s.ns.get(e.from.ns)
-    const b = s.ns.get(e.to.ns)
-    if (!a || !b) continue
-    const dx = b.x - a.x
-    const dy = b.y - a.y
-    const d = Math.hypot(dx, dy) || 1
-    const f = (Math.max(0, d - (a.r + b.r + NS_GAP * 1.6)) / d) * 0.03 * alpha
-    a.vx += dx * f
-    a.vy += dy * f
-    b.vx -= dx * f
-    b.vy -= dy * f
-  }
-  for (const [, b] of nss) {
-    if (b.pinned) continue
-    b.vx -= b.x * 0.012 * alpha
-    b.vy -= b.y * 0.012 * alpha * s.aspect
-    b.x += b.vx
-    b.y += b.vy
-    b.vx *= 0.55
-    b.vy *= 0.55
-  }
-
-  // Connected apps lean towards each other (across namespaces: towards the side facing the other one), so links stay
-  // short and cross less. Links held by helpers pull less: they are background detail.
-  for (const e of m.edges) {
-    const a = s.apps.get(e.from.key)
-    const b = s.apps.get(e.to.key)
-    const na = a && s.ns.get(a.ns)
-    const nb = b && s.ns.get(b.ns)
-    if (!a || !b || !na || !nb) continue
-    const dx = nb.x + b.x - (na.x + a.x)
-    const dy = nb.y + b.y - (na.y + a.y)
-    const d = Math.hypot(dx, dy) || 1
-    const f = (e.helper ? 0.06 : 0.3) * alpha
-    if (!a.pinned) {
-      a.vx += (dx / d) * f
-      a.vy += (dy / d) * f
-    }
-    if (!b.pinned) {
-      b.vx -= (dx / d) * f
-      b.vy -= (dy / d) * f
-    }
-  }
-
-  // Apps, per namespace, in coordinates relative to the namespace centre.
-  for (const [id, n] of nss) {
-    const apps = [...s.apps.values()].filter((a) => a.ns === id)
-    for (let i = 0; i < apps.length; i++) {
-      for (let j = i + 1; j < apps.length; j++) {
-        const a = apps[i]
-        const b = apps[j]
-        const dx = b.x - a.x || 0.01
-        const dy = b.y - a.y || 0.01
-        const d = Math.hypot(dx, dy)
-        // Side by side, labels need room; stacked, the circles do.
-        const horizontal = Math.abs(dx) / d
-        const min = (a.r + b.r + APP_GAP) * (1 - horizontal) + (a.room + b.room + 10) * horizontal + 28 * (1 - horizontal) // stacked: the name and version lines
-        if (d >= min) continue
-        const push = (min - d) / d
-        const wa = a.pinned ? 0 : b.pinned ? 1 : 0.5
-        const wb = b.pinned ? 0 : a.pinned ? 1 : 0.5
-        a.x -= dx * push * wa
-        a.y -= dy * push * wa
-        b.x += dx * push * wb
-        b.y += dy * push * wb
-      }
-    }
-    for (const a of apps) {
-      if (!a.pinned) {
-        a.vx -= a.x * 0.007 * alpha
-        a.vy -= a.y * 0.007 * alpha
-        a.x += a.vx
-        a.y += a.vy
-        a.vx *= 0.55
-        a.vy *= 0.55
-      }
-      contain(a, n.r)
-    }
-  }
-}
-
-/** Keeps an app inside its namespace circle. */
-function contain(a: Body, nsR: number) {
-  const max = Math.max(0, nsR - a.r - 8)
-  const d = Math.hypot(a.x, a.y)
-  if (d > max) {
-    a.x = (a.x / d) * max
-    a.y = (a.y / d) * max
-  }
-}
-
-/** Pod dots inside an app circle: centred for one, else a sunflower spiral. */
-function podPos(i: number, n: number, r: number) {
-  if (n === 1) return { x: 0, y: 0 }
-  const d = (r - POD_R - 3) * Math.sqrt((i + 0.5) / n)
-  return { x: Math.cos(i * GOLDEN) * d, y: Math.sin(i * GOLDEN) * d }
-}
-
-/** A gentle curve between two circles, trimmed so the arrow head stops at the target's edge. */
-function curve(ax: number, ay: number, ar: number, bx: number, by: number, br: number) {
-  const dx = bx - ax
-  const dy = by - ay
-  const len = Math.hypot(dx, dy) || 1
-  const ux = dx / len
-  const uy = dy / len
-  const x1 = ax + ux * (ar + 2)
-  const y1 = ay + uy * (ar + 2)
-  const x2 = bx - ux * (br + 3)
-  const y2 = by - uy * (br + 3)
-  const bend = Math.min(80, len * 0.18)
-  const cx = (x1 + x2) / 2 - uy * bend
-  const cy = (y1 + y2) / 2 + ux * bend
-  return `M${x1.toFixed(1)},${y1.toFixed(1)} Q${cx.toFixed(1)},${cy.toFixed(1)} ${x2.toFixed(1)},${y2.toFixed(1)}`
-}
-
 /** Two tiling star layers (seeded, so they never jump); the far one moves less when panning. */
+/* ---------------------------------------------------------------- box layout and link routing */
+
+const APP_W = 176
+const APP_PAD = 10
+const POD_S = 8
+const POD_STEP = 12
+const PODS_PER_ROW = Math.floor((APP_W - 2 * APP_PAD + POD_STEP - POD_S) / POD_STEP)
+const PODS_TOP = APP_PAD + 34
+const CHIP_H = 16
+const CHIP_STEP = 20
+const NAME_CHARS = 21
+const VERSION_CHARS = 26
+const CHIP_CHARS = 26
+const NS_HEAD = 30
+const NS_PAD = 16
+const NS_GAP = 56
+const APP_GAP_X = 28
+const APP_GAP_Y = 22
+
+interface Box {
+  x: number
+  y: number
+  w: number
+  h: number
+}
+interface Layout {
+  ns: Map<string, Box>
+  apps: Map<string, Box>
+}
+
+const podRows = (a: AppM) => Math.ceil(a.pods.length / PODS_PER_ROW)
+
+/** A pod's square inside its app box: rows under the name and version. */
+function podCell(i: number) {
+  return { x: APP_PAD + (i % PODS_PER_ROW) * POD_STEP, y: PODS_TOP + Math.floor(i / PODS_PER_ROW) * POD_STEP }
+}
+
+/** A helper's chip inside its app box, under the pods. */
+function chipRect(a: AppM, i: number): Box {
+  return { x: APP_PAD - 3, y: PODS_TOP + podRows(a) * POD_STEP + 2 + i * CHIP_STEP, w: APP_W - 2 * APP_PAD + 6, h: CHIP_H }
+}
+
+function appHeight(a: AppM) {
+  const pods = podRows(a) * POD_STEP
+  const chips = a.helpers.length * CHIP_STEP
+  return PODS_TOP + pods + (chips ? chips + 2 : 0) + APP_PAD - (pods || chips ? 4 : 10)
+}
+
+/**
+ * Apps sit in a grid inside their namespace box (by name, faded ones last); namespace boxes are packed in centred rows,
+ * tallest first, about as wide as the view's shape asks. The same data always gives the same picture.
+ */
+function layout(m: Model, aspect: number): Layout {
+  const apps = new Map<string, Box>()
+  const blocks: { ns: string; ghost: boolean; w: number; h: number; place: { key: string; x: number; y: number; h: number }[] }[] = []
+  for (const n of m.nss.values()) {
+    const list = [...n.apps].sort((a, b) => Number(a.ghost) - Number(b.ghost) || a.app.localeCompare(b.app))
+    const cols = Math.max(1, Math.min(list.length, Math.ceil(Math.sqrt(list.length * 1.6))))
+    const place: { key: string; x: number; y: number; h: number }[] = []
+    let y = NS_HEAD + 4
+    let w = 0
+    for (let r = 0; r * cols < list.length; r++) {
+      const row = list.slice(r * cols, r * cols + cols)
+      const hs = row.map(appHeight)
+      row.forEach((a, c) => place.push({ key: a.key, x: NS_PAD + c * (APP_W + APP_GAP_X), y, h: hs[c] }))
+      w = Math.max(w, row.length * APP_W + (row.length - 1) * APP_GAP_X)
+      y += Math.max(...hs) + APP_GAP_Y
+    }
+    // At least as wide as the namespace's name plus its app count.
+    blocks.push({ ns: n.ns, ghost: n.ghost, w: Math.max(w + 2 * NS_PAD, n.ns.length * 8 + 110), h: y - APP_GAP_Y + NS_PAD, place })
+  }
+  const ns = new Map<string, Box>()
+  if (blocks.length === 0) return { ns, apps }
+
+  blocks.sort((a, b) => Number(a.ghost) - Number(b.ghost) || b.h - a.h || a.ns.localeCompare(b.ns))
+  const area = blocks.reduce((s, b) => s + (b.w + NS_GAP) * (b.h + NS_GAP), 0)
+  const maxW = Math.max(...blocks.map((b) => b.w), Math.sqrt(area * aspect))
+  const rows: { items: typeof blocks; w: number; h: number }[] = []
+  for (const b of blocks) {
+    const row = rows[rows.length - 1]
+    if (row && row.w + NS_GAP + b.w <= maxW) {
+      row.items.push(b)
+      row.w += NS_GAP + b.w
+      row.h = Math.max(row.h, b.h)
+    } else rows.push({ items: [b], w: b.w, h: b.h })
+  }
+  const widest = Math.max(...rows.map((r) => r.w))
+  let y = 0
+  for (const row of rows) {
+    let x = (widest - row.w) / 2
+    for (const b of row.items) {
+      ns.set(b.ns, { x, y, w: b.w, h: b.h })
+      for (const p of b.place) apps.set(p.key, { x: x + p.x, y: y + p.y, w: APP_W, h: p.h })
+      x += b.w + NS_GAP
+    }
+    y += row.h + NS_GAP
+  }
+  return { ns, apps }
+}
+
+/** The layout with dragged namespaces (and their apps) moved by their offsets. */
+function withOffsets(l: Layout, moved: Map<string, Off>): Layout {
+  if (moved.size === 0) return l
+  const shift = (b: Box, o: Off | undefined) => (o ? { ...b, x: b.x + o.dx, y: b.y + o.dy } : b)
+  return {
+    ns: new Map([...l.ns].map(([k, b]) => [k, shift(b, moved.get(k))])),
+    apps: new Map([...l.apps].map(([k, b]) => [k, shift(b, moved.get(k.slice(0, k.indexOf('/'))))])),
+  }
+}
+
+/**
+ * Links run from box edge to box edge: out of the side facing the other box (a helper's link out of its chip's side),
+ * as a smooth curve. Where on the side depends on the direction, so links to different places don't stack.
+ */
+function route(m: Model, l: Layout) {
+  const out: { edge: Edge; d: string }[] = []
+  for (const e of m.edges) {
+    const a = l.apps.get(e.from.key)
+    const b = l.apps.get(e.to.key)
+    if (!a || !b) continue
+    const i = e.helper ? e.from.helpers.indexOf(e.helper) : -1
+    const chip = i >= 0 ? chipRect(e.from, i) : null
+    const src = chip ? { x: a.x + chip.x, y: a.y + chip.y, w: chip.w, h: chip.h } : a
+    const s = anchor(src, b, chip !== null)
+    const t = anchor(b, src, false)
+    const k = clamp(Math.hypot(t.x - s.x, t.y - s.y) * 0.4, 24, 110)
+    out.push({ edge: e, d: `M${s.x},${s.y} C${s.x + s.nx * k},${s.y + s.ny * k} ${t.x + t.nx * k},${t.y + t.ny * k} ${t.x},${t.y}` })
+  }
+  return out
+}
+
+function anchor(a: Box, b: Box, sideOnly: boolean) {
+  const dx = b.x + b.w / 2 - (a.x + a.w / 2)
+  const dy = b.y + b.h / 2 - (a.y + a.h / 2)
+  if (sideOnly || Math.abs(dx) / (a.w + b.w) > Math.abs(dy) / (a.h + b.h)) {
+    const right = dx >= 0
+    const y = clamp(a.y + a.h / 2 + dy * 0.2, a.y + Math.min(8, a.h / 2), a.y + a.h - Math.min(8, a.h / 2))
+    return { x: right ? a.x + a.w : a.x, y, nx: right ? 1 : -1, ny: 0 }
+  }
+  const down = dy >= 0
+  const x = clamp(a.x + a.w / 2 + dx * 0.2, a.x + 14, a.x + a.w - 14)
+  return { x, y: down ? a.y + a.h : a.y, nx: 0, ny: down ? 1 : -1 }
+}
+
 function starField() {
   let seed = 7
   const rand = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646
