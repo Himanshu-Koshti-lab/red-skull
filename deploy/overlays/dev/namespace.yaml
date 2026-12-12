@@ -1,4 +1,5 @@
-# Infra apps of one environment share one namespace: infra-dev holds PGaas, vault-manager and RPaaS (and Red Skull and the monitoring stack, one per cluster).
+# Infra apps of one environment share one namespace: infra-dev holds PGaas, vault-manager, RPaaS, Hawkeye and Kafka
+# (and Red Skull and the monitoring stack, one per cluster).
 # Every infra repo applies these same objects (namespace, network policy, quota), so one app's `make undeploy`
 # never deletes them. Kept identical in each repo: change them everywhere at once.
 apiVersion: v1
@@ -53,8 +54,8 @@ spec:
     requests.cpu: "2"
     requests.memory: 4Gi
     limits.memory: 8Gi
-    persistentvolumeclaims: "10"
-    requests.storage: 10Gi
+    persistentvolumeclaims: "15"
+    requests.storage: 14Gi
 ---
 # With a quota, every container needs requests and limits: these defaults cover one that sets none.
 apiVersion: v1
