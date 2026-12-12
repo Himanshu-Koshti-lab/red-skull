@@ -4,15 +4,15 @@ import { versionsOf } from '../format'
 import { PodActions, ScaleUp, type Notify } from './Actions'
 
 /*
- * Graph view of the landing page, a star map you can pan, zoom and rearrange:
- *   app = circle (border = health) with one dot per pod (coloured by health), name and version under it,
- *   arrow = app A is configured (env vars / ConfigMaps, see ConnectionService) to reach app B.
- * The app most others depend on sits in the centre; rings around it hold apps 1, 2, … links away, and apps with no
- * link to it share the outer ring. Neighbouring apps of one namespace share a band along their ring with its name.
+ * Graph view of the landing page, a left-to-right flow you can pan, zoom and rearrange:
+ *   app = circle (border = health) with one dot per pod (coloured by health), name, version and namespace under it,
+ *   arrow = app A is configured (env vars / ConfigMaps, see ConnectionService) to reach app B; A sits left of B.
+ * Clicking an app or a pod shows only that app's flow: what depends on it (left) and what it depends on (right),
+ * transitively. Apps with no link sit to the right, grouped by namespace.
  * Helpers sit on their app's rim as small moons instead of being apps of their own: a native sidecar (solid, same pod)
  * or a companion workload such as <app>-pgaas-agent (ring on a tether, own pod). Their links start at the moon and are
- * drawn faint until the app is in focus. Dragged apps stay where they are dropped; apps outside the current filter
- * that a visible app connects to are drawn faded. Clicking shows details bottom right.
+ * drawn faint and dashed. Dragged apps stay where they are dropped; apps outside the current filter that a visible app
+ * connects to are drawn faded. Clicking also shows details bottom right.
  */
 
 interface Props {
@@ -99,7 +99,7 @@ interface Off {
 }
 interface Snap {
   view: View
-  /** Apps the user dragged: their offset from the star layout. */
+  /** Apps the user dragged: their offset from the flow layout. */
   moved: Map<string, Off>
 }
 
@@ -127,14 +127,13 @@ export default function AppGraph(props: Props) {
   const nsKey = namespaces.join(',')
 
   const model = useMemo(() => buildModel(pods, scaledDown, allPods, connections ?? []), [pods, scaledDown, allPods, connections])
-  const lay = useMemo(() => layout(model), [model])
   const stars = useMemo(() => starField(), [])
 
   const wrap = useRef<HTMLDivElement>(null)
   const svg = useRef<SVGSVGElement>(null)
   const view = useRef<View>({ tx: 0, ty: 0, k: 1 })
   const size = useRef({ w: 0, h: 0 })
-  /** Apps the user dragged: their offset from the star layout. */
+  /** Apps the user dragged: their offset from the flow layout. */
   const moved = useRef(new Map<string, Off>())
   const drag = useRef<Drag | null>(null)
   const fitKey = useRef<string | null>(null)
@@ -142,27 +141,28 @@ export default function AppGraph(props: Props) {
   const [snap, setSnap] = useState<Snap>(() => ({ view: { tx: 0, ty: 0, k: 1 }, moved: new Map() }))
   const [hover, setHover] = useState<string | null>(null)
   const [sel, setSel] = useState<Selection>(null)
+  // Clicking an app or one of its pods shows that app's flow; clicking the background shows everything again.
+  const focus = sel && sel.kind !== 'ns' ? sel.key : null
+  const lay = useMemo(() => layout(model, focus), [model, focus])
   /** Copies the view and the drag offsets into state, for rendering. */
   const rerender = useCallback(() => setSnap({ view: { ...view.current }, moved: new Map(moved.current) }), [])
-  const at = useMemo(() => withOffsets(lay, snap.moved), [lay, snap.moved])
 
   const fit = useCallback(() => {
     const { w, h } = size.current
     const pts = [...withOffsets(lay, moved.current).values()]
     if (!w || !h || pts.length === 0) return false
-    const outer = (lay.orbits[lay.orbits.length - 1] ?? 0) + 90
-    const minX = Math.min(-outer, ...pts.map((p) => p.x - 80))
-    const maxX = Math.max(outer, ...pts.map((p) => p.x + 80))
-    const minY = Math.min(-outer, ...pts.map((p) => p.y - 60))
-    const maxY = Math.max(outer, ...pts.map((p) => p.y + 70))
+    const minX = Math.min(...pts.map((p) => p.x - 110), ...lay.groups.map((g) => g.at.x - 10))
+    const maxX = Math.max(...pts.map((p) => p.x + 110))
+    const minY = Math.min(...pts.map((p) => p.y - 60), ...(lay.looseTop ? [lay.looseTop.y - 20] : [])) - (lay.flow ? 50 : 0)
+    const maxY = Math.max(...pts.map((p) => p.y + 80))
     const k = clamp(Math.min(w / (maxX - minX), (h - 30) / (maxY - minY)), 0.2, 1.4)
     view.current = { k, tx: w / 2 - ((minX + maxX) / 2) * k, ty: (h + 26) / 2 - ((minY + maxY) / 2) * k }
     return true
   }, [lay])
 
-  // A new filter, or a new shape (another centre or ring count, e.g. once connections load), gets a fresh, fitted
-  // layout; data refreshes that keep the shape keep the view where it is.
-  const shape = `${lay.hub}|${lay.orbits.length}`
+  // A new filter, another flow, or a new shape (e.g. once connections load) gets a fresh, fitted layout; data refreshes
+  // that keep the shape keep the view where it is.
+  const shape = `${focus}|${lay.apps.size}|${lay.edges.length}`
   useLayoutEffect(() => {
     const key = `${nsKey}|${search}|${shape}`
     if (fitKey.current !== key) {
@@ -254,13 +254,13 @@ export default function AppGraph(props: Props) {
     onSelect(p)
   }
 
-  // Hover (or else the selection) lights up an app's connections.
-  const focusKey = hover ?? (sel && sel.kind !== 'ns' ? sel.key : null)
+  // Hovering an app lights up its own links.
+  const focusKey = hover
   const related = useMemo(() => {
     if (!focusKey) return null
     const nodes = new Set([focusKey])
     const edges = new Set<string>()
-    for (const e of model.edges) {
+    for (const e of lay.edges) {
       if (e.from.key === focusKey || e.to.key === focusKey) {
         edges.add(e.key)
         nodes.add(e.from.key)
@@ -268,12 +268,13 @@ export default function AppGraph(props: Props) {
       }
     }
     return { nodes, edges }
-  }, [focusKey, model.edges])
+  }, [focusKey, lay.edges])
 
   const v = snap.view
+  const at = withOffsets(lay, snap.moved)
   const visibleNs = [...model.nss.values()].filter((n) => !n.ghost)
   const visibleApps = [...model.apps.values()].filter((a) => !a.ghost).length
-  const hubApp = lay.hub ? model.apps.get(lay.hub) : undefined
+  const flowApp = lay.flow ? model.apps.get(lay.flow.key) : undefined
 
   return (
     <section className="app-graph card">
@@ -332,10 +333,6 @@ export default function AppGraph(props: Props) {
             <marker id="sp-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
               <path d="M0,1 L9,5 L0,9 z" className="sp-arrow" />
             </marker>
-            <radialGradient id="st-hub-glow">
-              <stop offset="0%" stopColor="rgba(196, 181, 253, .28)" />
-              <stop offset="100%" stopColor="rgba(196, 181, 253, 0)" />
-            </radialGradient>
           </defs>
 
           {stars.map((_, i) => (
@@ -343,35 +340,29 @@ export default function AppGraph(props: Props) {
           ))}
 
           <g transform={`translate(${v.tx},${v.ty}) scale(${v.k})`} className={related ? 'sp-focus' : ''}>
-            {hubApp && <circle className="st-hub-glow" r={appR(hubApp) * 3.2} fill="url(#st-hub-glow)" />}
-            {lay.orbits.map((r) => (
-              <circle key={r} className="st-orbit" r={r} />
+            {lay.looseTop !== null && (
+              <text className="fl-section" x={lay.looseTop.x} y={lay.looseTop.y}>
+                Not connected
+              </text>
+            )}
+            {lay.groups.map((g) => (
+              <text
+                key={g.ns}
+                className={`fl-ns ${sel?.kind === 'ns' && sel.ns === g.ns ? 'sel' : ''} ${namespaces.includes(g.ns) ? 'filtered' : ''}`}
+                x={g.at.x}
+                y={g.at.y}
+                onPointerDown={(e) => startDrag(e, 'ns', g.ns)}
+              >
+                {g.ns}
+              </text>
             ))}
-            {lay.arcs.map((a, i) => {
-              const isSel = sel?.kind === 'ns' && sel.ns === a.ns
-              return (
-                <g
-                  key={`${a.ns}-${i}`}
-                  className={`st-ns ${a.health} ${a.ghost ? 'ghost' : ''} ${isSel ? 'sel' : ''} ${namespaces.includes(a.ns) ? 'filtered' : ''}`}
-                  onPointerDown={(e) => startDrag(e, 'ns', a.ns)}
-                >
-                  <path className="st-arc" d={a.d} strokeWidth={a.width} />
-                  {a.label && (
-                    <text className="st-ns-label" x={a.label.x} y={a.label.y} textAnchor="middle">
-                      {a.ns}
-                    </text>
-                  )}
-                  <title>{a.ns}</title>
-                </g>
-              )
-            })}
 
-            {model.edges.map((e) => {
+            {lay.edges.map((e) => {
               const a = at.get(e.from.key)
               const b = at.get(e.to.key)
               if (!a || !b) return null
               const m = e.helper ? moonPos(e.from, e.helper) : null
-              const d = m ? curve(a.x + m.x, a.y + m.y, MOON_R, b.x, b.y, appR(e.to)) : curve(a.x, a.y, appR(e.from), b.x, b.y, appR(e.to))
+              const d = m ? flowPath(a.x + m.x, a.y + m.y, MOON_R, b.x, b.y, appR(e.to)) : flowPath(a.x, a.y, appR(e.from), b.x, b.y, appR(e.to))
               return (
                 <path
                   key={e.key}
@@ -389,11 +380,11 @@ export default function AppGraph(props: Props) {
               if (!p) return null
               const r = appR(a)
               const isSel = sel?.kind === 'app' && sel.key === a.key
-              const isHub = a.key === lay.hub
+              const isFocus = a.key === lay.flow?.key
               return (
                 <g
                   key={a.key}
-                  className={`st-app ${a.health} ${isHub ? 'hub' : ''} ${a.ghost ? 'ghost' : ''} ${a.pods.length === 0 ? 'scaled-zero' : ''} ${isSel ? 'sel' : ''} ${related && !related.nodes.has(a.key) ? 'dim' : ''}`}
+                  className={`st-app ${a.health} ${isFocus ? 'focus' : ''} ${a.ghost ? 'ghost' : ''} ${a.pods.length === 0 ? 'scaled-zero' : ''} ${isSel ? 'sel' : ''} ${related && !related.nodes.has(a.key) ? 'dim' : ''}`}
                   transform={`translate(${p.x},${p.y})`}
                   onPointerDown={(e) => startDrag(e, 'app', a.key)}
                   onPointerEnter={() => setHover(a.key)}
@@ -439,11 +430,9 @@ export default function AppGraph(props: Props) {
                   <text className={`st-version ${a.mixed ? 'mixed' : ''}`} y={r + 26} textAnchor="middle">
                     {short(a.version || '—', VERSION_CHARS)}
                   </text>
-                  {isHub && (
-                    <text className="st-ns-tag" y={r + 38} textAnchor="middle">
-                      {a.ns}
-                    </text>
-                  )}
+                  <text className="st-ns-tag" y={r + 37} textAnchor="middle">
+                    {a.ns}
+                  </text>
                 </g>
               )
             })}
@@ -466,11 +455,8 @@ export default function AppGraph(props: Props) {
           <span className="space-zoom">{Math.round(v.k * 100)}%</span>
         </div>
         <div className="space-legend">
-          <span title="The app the most other apps connect to; rings around it are 1, 2, … links away, the outer ring has no link to it">
-            <i className="lg-hub" /> centre: most used
-          </span>
-          <span title="Apps of one namespace that sit side by side on a ring share a segment of it, with its name">
-            <i className="lg-ns" /> namespace
+          <span title="An app sits left of the apps it is configured to reach. Click an app or pod to see only its flow.">
+            <i className="lg-flow">A → B</i> A depends on B
           </span>
           <span title="Border colour: the app's health">
             <i className="lg-app" /> app
@@ -492,6 +478,18 @@ export default function AppGraph(props: Props) {
           </span>
         </div>
 
+        {lay.flow && flowApp && (
+          <div className="fl-banner">
+            <span>
+              Flow of <b>{flowApp.app}</b>
+              <span className="muted">
+                {' '}
+                · {lay.flow.up} depend{lay.flow.up === 1 ? 's' : ''} on it (left) · it depends on {lay.flow.down} (right)
+              </span>
+            </span>
+            <button onClick={() => setSel(null)}>Show all</button>
+          </div>
+        )}
         {sel && (
           <InfoPanel
             sel={sel}
@@ -974,12 +972,15 @@ function companions(keys: string[]): Map<string, { base: string; name: string }>
 }
 
 /** Two tiling star layers (seeded, so they never jump); the far one moves less when panning. */
-/* ---------------------------------------------------------------- star layout */
+/* ---------------------------------------------------------------- flow layout (left to right) */
 
 const GOLDEN = Math.PI * (3 - Math.sqrt(5))
 const POD_R = 3.6
 const MOON_R = 4.6
-const RING_GAP = 105
+const COL_GAP = 240
+const ROW_GAP = 92
+const LOOSE_GAP_X = 165
+const LOOSE_GAP_Y = 100
 const NAME_CHARS = 22
 const VERSION_CHARS = 24
 
@@ -987,175 +988,184 @@ interface Pt {
   x: number
   y: number
 }
-/** A namespace's run of apps on one ring, drawn as a faint band along it. */
-interface Arc {
-  ns: string
-  d: string
-  width: number
-  /** Where its name goes; none when the whole ring is one namespace (its apps' details say which). */
-  label: Pt | null
-  ghost: boolean
-  health: Health
-}
 interface Layout {
   apps: Map<string, Pt>
-  /** Radius of each ring, inner first. */
-  orbits: number[]
-  arcs: Arc[]
-  hub: string | null
+  /** The links drawn: all of them, or in a flow only those between its apps. */
+  edges: Edge[]
+  /** Apps with no link, right of the flow: grouped by namespace, labelled. */
+  groups: { ns: string; at: Pt }[]
+  /** Where the "Not connected" heading goes. */
+  looseTop: Pt | null
+  /** In a flow: how many apps depend on the focused one (left) and how many it depends on (right). */
+  flow: { key: string; up: number; down: number } | null
 }
 
 /** Circle size: grows with the pod count. */
 const appR = (a: AppM) => 14 + 4.5 * Math.sqrt(Math.max(1, a.pods.length))
 
-/** Half the room an app needs along its ring: its circle, helpers, or its name and version, whichever is widest. */
-function room(a: AppM) {
-  const label = Math.max(Math.min(a.app.length, NAME_CHARS) * 6.6, Math.min(a.version.length, VERSION_CHARS) * 5.8) / 2
-  return Math.max(appR(a) + (a.helpers.length ? 16 : 6), label + 8)
+/** Everything reachable from key along next (transitively), key itself excluded. */
+function reach(key: string, next: Map<string, Set<string>>) {
+  const seen = new Set<string>()
+  const todo = [key]
+  while (todo.length) {
+    for (const n of next.get(todo.pop()!) ?? []) {
+      if (n === key || seen.has(n)) continue
+      seen.add(n)
+      todo.push(n)
+    }
+  }
+  return seen
 }
 
 /**
- * The app most others depend on (most distinct apps linking to it) sits in the centre. Apps one link away sit on the
- * first ring, two links away on the second, and so on; apps with no link to it share the outer ring. On each ring apps
- * are ordered by the angle of their neighbours further in (so links stay short), then by namespace and name, and a
- * namespace's apps that end up side by side get a band along the ring with its name.
+ * Left to right: an app sits left of the apps it is configured to reach, so links read "depends on →". Columns come
+ * from the longest chain of links before an app (cycles are broken where a search first closes them); within a
+ * column apps are ordered to sit level with their neighbours, which keeps links short and uncrossed. Apps with no link
+ * go below, one row per namespace. With a focus, only its flow is laid out: the apps that (transitively) depend on it,
+ * left, and the apps it (transitively) depends on, right.
  */
-function layout(m: Model): Layout {
-  const apps = [...m.apps.values()]
-  const pos = new Map<string, Pt>()
-  const angle = new Map<string, number>()
-  if (apps.length === 0) return { apps: pos, orbits: [], arcs: [], hub: null }
-
-  const incoming = new Map<string, Set<string>>()
-  const near = new Map<string, Set<string>>()
-  const link = (a: string, b: string) => {
-    if (!near.has(a)) near.set(a, new Set())
-    near.get(a)!.add(b)
+function layout(m: Model, focus: string | null): Layout {
+  const succ = new Map<string, Set<string>>()
+  const pred = new Map<string, Set<string>>()
+  const add = (map: Map<string, Set<string>>, a: string, b: string) => {
+    if (!map.has(a)) map.set(a, new Set())
+    map.get(a)!.add(b)
   }
   for (const e of m.edges) {
-    if (!incoming.has(e.to.key)) incoming.set(e.to.key, new Set())
-    incoming.get(e.to.key)!.add(e.from.key)
-    link(e.from.key, e.to.key)
-    link(e.to.key, e.from.key)
+    add(succ, e.from.key, e.to.key)
+    add(pred, e.to.key, e.from.key)
   }
-  const score = (a: AppM) => (a.ghost ? -1 : (incoming.get(a.key)?.size ?? 0) * 100 + (near.get(a.key)?.size ?? 0) * 10 + a.pods.length)
-  const hub = [...apps].sort((a, b) => score(b) - score(a) || a.key.localeCompare(b.key))[0]
 
-  // Rings by link distance from the hub; everything unreached shares the outer ring.
-  const dist = new Map([[hub.key, 0]])
-  const queue = [hub.key]
-  while (queue.length) {
-    const k = queue.shift()!
-    for (const n of near.get(k) ?? []) {
-      if (dist.has(n)) continue
-      dist.set(n, dist.get(k)! + 1)
-      queue.push(n)
+  let keys: string[]
+  let edges = m.edges
+  let flow: Layout['flow'] = null
+  if (focus && m.apps.has(focus)) {
+    const up = reach(focus, pred)
+    const down = reach(focus, succ)
+    const inFlow = new Set([focus, ...up, ...down])
+    edges = m.edges.filter((e) => inFlow.has(e.from.key) && inFlow.has(e.to.key))
+    keys = [...inFlow]
+    flow = { key: focus, up: up.size, down: down.size }
+  } else keys = [...m.apps.keys()]
+
+  const linked = new Set(edges.flatMap((e) => [e.from.key, e.to.key]))
+  if (flow) linked.add(flow.key)
+  const byName = (a: string, b: string) => {
+    const x = m.apps.get(a)!
+    const y = m.apps.get(b)!
+    return x.ns.localeCompare(y.ns) || x.app.localeCompare(y.app)
+  }
+  const nodes = keys.filter((k) => linked.has(k)).sort(byName)
+  const out = (k: string) => [...(succ.get(k) ?? [])].filter((n) => linked.has(n) && keys.includes(n))
+
+  // Break cycles: drop the links a depth-first search finds pointing back into its own path.
+  const back = new Set<string>()
+  const state = new Map<string, 1 | 2>()
+  const visit = (k: string) => {
+    state.set(k, 1)
+    for (const n of out(k)) {
+      if (state.get(n) === 1) back.add(`${k}>${n}`)
+      else if (!state.has(n)) visit(n)
+    }
+    state.set(k, 2)
+  }
+  for (const k of nodes) if (!state.has(k)) visit(k)
+  const fwd = (k: string) => out(k).filter((n) => !back.has(`${k}>${n}`))
+
+  // Column = longest chain of links before the app.
+  const col = new Map<string, number>()
+  const colOf = (k: string, seen = new Set<string>()): number => {
+    if (col.has(k)) return col.get(k)!
+    seen.add(k)
+    let c = 0
+    for (const p of pred.get(k) ?? []) {
+      if (!linked.has(p) || !keys.includes(p) || back.has(`${p}>${k}`) || seen.has(p)) continue
+      c = Math.max(c, colOf(p, seen) + 1)
+    }
+    col.set(k, c)
+    return c
+  }
+  nodes.forEach((k) => colOf(k))
+  // Pull apps with nothing on their left next to what they reach, so a lone caller doesn't sit far away.
+  for (let pass = 0; pass < 2; pass++) {
+    for (const k of nodes) {
+      const ins = [...(pred.get(k) ?? [])].filter((p) => col.has(p) && !back.has(`${p}>${k}`))
+      const outs = fwd(k)
+      if (ins.length === 0 && outs.length) col.set(k, Math.max(col.get(k)!, Math.min(...outs.map((n) => col.get(n)!)) - 1))
     }
   }
-  const deepest = Math.max(0, ...dist.values())
-  const rings: AppM[][] = []
-  for (const a of apps) {
-    if (a.key === hub.key) continue
-    const d = dist.get(a.key) ?? deepest + 1
-    ;(rings[d - 1] ??= []).push(a)
+
+  const cols: string[][] = []
+  for (const k of nodes) (cols[col.get(k)!] ??= []).push(k)
+  const index = new Map<string, number>()
+  const reindex = () => cols.forEach((c) => c?.forEach((k, i) => index.set(k, i - (c.length - 1) / 2)))
+  reindex()
+  // Barycentre sweeps: order each column by the mean row of its neighbours in the previous one.
+  const mean = (list: string[]) => (list.length ? list.reduce((s, k) => s + index.get(k)!, 0) / list.length : null)
+  for (let sweep = 0; sweep < 6; sweep++) {
+    const right = sweep % 2 === 0
+    const order = right ? cols.map((_, i) => i) : cols.map((_, i) => cols.length - 1 - i)
+    for (const i of order) {
+      const c = cols[i]
+      if (!c) continue
+      const near = (k: string) => (right ? [...(pred.get(k) ?? [])] : fwd(k)).filter((n) => index.has(n) && col.get(n) !== i)
+      const want = new Map(c.map((k) => [k, mean(near(k)) ?? index.get(k)!]))
+      c.sort((a, b) => want.get(a)! - want.get(b)! || byName(a, b))
+      reindex()
+    }
   }
 
-  pos.set(hub.key, { x: 0, y: 0 })
-  angle.set(hub.key, -Math.PI / 2)
-  const orbits: number[] = []
-  const arcs: Arc[] = []
-  let radius = appR(hub) + 20
-  for (const ring of rings) {
-    if (!ring?.length) continue
-    // Where each app would like to be: the mean angle of its already placed neighbours.
-    const want = new Map<string, number>()
-    for (const a of ring) {
-      let sx = 0
-      let sy = 0
-      for (const n of near.get(a.key) ?? []) {
-        const t = angle.get(n)
-        if (t === undefined || n === hub.key) continue
-        sx += Math.cos(t)
-        sy += Math.sin(t)
+  const apps = new Map<string, Pt>()
+  let maxY = 0
+  let maxX = 0
+  cols.forEach((c, i) =>
+    c?.forEach((k) => {
+      const p = { x: i * COL_GAP, y: index.get(k)! * ROW_GAP }
+      apps.set(k, p)
+      maxY = Math.max(maxY, p.y)
+      maxX = Math.max(maxX, p.x)
+    }),
+  )
+
+  // Apps with no link: to the right of the flow (the view is wide), a few per row, grouped by namespace.
+  const loose = keys.filter((k) => !linked.has(k)).sort(byName)
+  const groups: Layout['groups'] = []
+  let looseTop: Pt | null = null
+  if (loose.length) {
+    const minY = Math.min(0, ...[...apps.values()].map((p) => p.y))
+    const left = nodes.length ? maxX + 300 : 0
+    const perRow = 3
+    let y = minY + 40
+    looseTop = { x: left - 60, y: minY - 28 }
+    let i = 0
+    while (i < loose.length) {
+      const ns = m.apps.get(loose[i])!.ns
+      groups.push({ ns, at: { x: left - 60, y: y - 34 } })
+      let c = 0
+      while (i < loose.length && m.apps.get(loose[i])!.ns === ns) {
+        if (c === perRow) {
+          c = 0
+          y += LOOSE_GAP_Y
+        }
+        apps.set(loose[i], { x: left + c * LOOSE_GAP_X, y })
+        c++
+        i++
       }
-      if (sx || sy) want.set(a.key, Math.atan2(sy, sx))
+      y += LOOSE_GAP_Y + 24
     }
-    const norm = (t: number) => ((t % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)
-    ring.sort((a, b) => {
-      const wa = want.get(a.key)
-      const wb = want.get(b.key)
-      if (wa !== undefined && wb !== undefined && Math.abs(wa - wb) > 0.05) return norm(wa) - norm(wb)
-      return a.ns.localeCompare(b.ns) || a.app.localeCompare(b.app)
-    })
-    const rooms = ring.map((a) => 2 * room(a) + 14)
-    const need = rooms.reduce((s, r) => s + r, 0)
-    const maxR = Math.max(...ring.map(appR))
-    radius = Math.max(radius + RING_GAP, need / (2 * Math.PI), ring.length === 1 ? 0 : 140)
-    orbits.push(radius)
-    // Spread by room; then turn the whole ring so apps sit as close as they can to where they'd like to be.
-    const base: number[] = []
-    let acc = 0
-    for (const r of rooms) {
-      base.push(((acc + r / 2) / need) * 2 * Math.PI)
-      acc += r
-    }
-    let sx = 0
-    let sy = 0
-    ring.forEach((a, i) => {
-      const w = want.get(a.key)
-      if (w === undefined) return
-      sx += Math.cos(w - base[i])
-      sy += Math.sin(w - base[i])
-    })
-    const turn = sx || sy ? Math.atan2(sy, sx) : -Math.PI / 2
-    ring.forEach((a, i) => {
-      const t = base[i] + turn
-      angle.set(a.key, t)
-      pos.set(a.key, { x: Math.cos(t) * radius, y: Math.sin(t) * radius })
-    })
-
-    // Namespace bands: runs of neighbouring apps from the same namespace.
-    const runs: { ns: string; from: number; to: number }[] = []
-    ring.forEach((a, i) => {
-      const last = runs[runs.length - 1]
-      if (last && last.ns === a.ns) last.to = i
-      else runs.push({ ns: a.ns, from: i, to: i })
-    })
-    if (runs.length > 1 && runs[0].ns === runs[runs.length - 1].ns) {
-      const tail = runs.pop()!
-      runs[0].from = tail.from - ring.length
-    }
-    const at = (i: number) => angle.get(ring[(i + ring.length) % ring.length].key)! + (i < 0 ? -2 * Math.PI : 0)
-    const half = (i: number) => ((rooms[(i + ring.length) % ring.length] / 2 - 10) / need) * 2 * Math.PI
-    const width = 2.5
-    for (const r of runs) {
-      const ns = m.nss.get(r.ns)
-      const full = runs.length === 1
-      const t0 = full ? 0 : at(r.from) - half(r.from)
-      const t1 = full ? 2 * Math.PI - 0.0001 : at(r.to) + half(r.to)
-      const p = (t: number) => `${(Math.cos(t) * radius).toFixed(1)},${(Math.sin(t) * radius).toFixed(1)}`
-      const mid = full ? -Math.PI / 2 : (t0 + t1) / 2
-      arcs.push({
-        ns: r.ns,
-        d: `M${p(t0)} A${radius},${radius} 0 ${t1 - t0 > Math.PI ? 1 : 0} 1 ${p(t1)}`,
-        width,
-        label: full ? null : { x: Math.cos(mid) * (radius + maxR + 44), y: Math.sin(mid) * (radius + maxR + 44) + 4 },
-        ghost: ns?.ghost ?? false,
-        health: ns?.health ?? 'idle',
-      })
-    }
-    radius += maxR
   }
-  return { apps: pos, orbits, arcs, hub: hub.key }
+  return { apps, edges, groups, looseTop, flow }
 }
 
 /** The layout with dragged apps moved by their offsets. */
 function withOffsets(l: Layout, moved: Map<string, Off>): Map<string, Pt> {
   if (moved.size === 0) return l.apps
-  return new Map([...l.apps].map(([k, p]) => {
-    const o = moved.get(k)
-    return [k, o ? { x: p.x + o.dx, y: p.y + o.dy } : p]
-  }))
+  return new Map(
+    [...l.apps].map(([k, p]) => {
+      const o = moved.get(k)
+      return [k, o ? { x: p.x + o.dx, y: p.y + o.dy } : p]
+    }),
+  )
 }
 
 /** A pod's dot inside its app circle: one in the middle, more on a sunflower spiral. */
@@ -1173,19 +1183,16 @@ function moonPos(a: AppM, h: Helper) {
   return { x: Math.cos(t) * d, y: Math.sin(t) * d, d }
 }
 
-/** A gently bent link from circle edge to circle edge. */
-function curve(ax: number, ay: number, ar: number, bx: number, by: number, br: number) {
-  const dx = bx - ax
-  const dy = by - ay
-  const len = Math.hypot(dx, dy) || 1
-  const ux = dx / len
-  const uy = dy / len
-  const sx = ax + ux * (ar + 2)
-  const sy = ay + uy * (ar + 2)
-  const tx = bx - ux * (br + 5)
-  const ty = by - uy * (br + 5)
-  const bend = Math.min(40, len * 0.12)
-  return `M${sx},${sy} Q${(sx + tx) / 2 - uy * bend},${(sy + ty) / 2 + ux * bend} ${tx},${ty}`
+/** A link from the right of one circle to the left of the next; one pointing back loops underneath. */
+function flowPath(ax: number, ay: number, ar: number, bx: number, by: number, br: number) {
+  if (bx - br > ax + ar + 20) {
+    const sx = ax + ar + 2
+    const tx = bx - br - 5
+    const k = Math.max(40, (tx - sx) / 2)
+    return `M${sx},${ay} C${sx + k},${ay} ${tx - k},${by} ${tx},${by}`
+  }
+  const drop = Math.max(ar, br) + 46
+  return `M${ax},${ay + ar + 2} C${ax + 60},${ay + drop + 40} ${bx - 60},${by + drop + 40} ${bx},${by + br + 5}`
 }
 
 function starField() {

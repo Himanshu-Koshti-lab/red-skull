@@ -83,13 +83,16 @@ The filter box matches versions too.
 The **☰ List / ✦ Graph** switch in the header shows the same pods as a map of the cluster, drawn as space. Your
 choice is kept in the URL (`?view=graph`).
 
-- **A star map.** The app most other apps depend on (most distinct apps linking to it, e.g. `pgaas`) sits in the
-  centre with a glow. The first ring holds the apps one link away from it, the next ring two links away, and so on;
-  apps with no link to it share the outer ring. On each ring apps sit close to the neighbours they link to, then by
-  namespace and name, and a namespace's neighbouring apps share a segment of the ring with its name (click it for
-  the namespace's details).
+- **A left-to-right flow.** An app sits left of the apps it is configured to reach, so every arrow reads
+  *depends on →*: e.g. `falcon → ers → kafka` and `falcon → pgaas → postgres`. Columns follow the longest chain of
+  links before an app, and apps in a column are ordered to sit level with their neighbours, so links stay short.
+  Apps with no link are listed on the right under *Not connected*, grouped by namespace (click a namespace name for
+  its details).
+- **Click an app or any of its pods to see its flow.** Only that app is shown, with everything that depends on it
+  (directly or through others) on the left and everything it depends on on the right. A banner says how many there
+  are on each side; **Show all** (or clicking the background) brings the whole map back.
 - **App = circle, pod = dot inside it.** The circle's border is the app's health, each pod dot is coloured by that
-  pod's health (the list's health colours), and the name and version sit under the circle.
+  pod's health (the list's health colours), and the name, version and namespace sit under the circle.
 - **Arrows are configured connections:** app A → app B when A's env vars (literal values, ConfigMap refs,
   `envFrom` ConfigMaps) or mounted ConfigMaps name one of B's Services. Both full names (`postgres.pgaas.svc:5432`)
   and short names (`http://rpaas-pgaas-agent:8080`) count. A short name only counts when it reads like a host:
@@ -100,8 +103,8 @@ choice is kept in the URL (`?view=graph`).
   `restartPolicy: Always`, e.g. pgaas-agent inside Falcon's pod) is a solid moon. A **helper pod**, a workload named
   `<app>-…-agent` in the same namespace (e.g. `rpaas-pgaas-agent`), is a ring on a short tether. A moon's colour is
   its health, and a failing helper colours its app too. The app's details list its helpers.
-- **Links a helper holds start at its moon** and are drawn thin, dashed and faint until the app is in focus, so the
-  app-to-app links stand out. Hover or click an app to light up its links and dim everything else.
+- **Links a helper holds start at its moon** and are drawn thin, dashed and faint, so the app-to-app links stand
+  out. Hovering an app lights up its own links and dims the rest.
 - **Move around:** drag the background to pan, scroll to zoom (or use **+ / −**), **⤢** fits everything. Drag an
   app to move it; it stays where you drop it. **↺** resets the layout.
 - **Details, bottom right:** click a namespace, app or pod. A namespace shows its apps and health counts and can
@@ -115,7 +118,9 @@ choice is kept in the URL (`?view=graph`).
 
 ![App details](screenshots/20-graph-details.png)
 
-![Falcon in focus: its links light up, everything else dims](screenshots/38-graph-focus.png)
+![Falcon's flow: what it depends on, left to right](screenshots/38-graph-focus.png)
+
+![pgaas's flow: the 8 apps that depend on it on the left, postgres on the right](screenshots/39-graph-flow-pgaas.png)
 
 Connections are refreshed every 30 s while *Live* is on, and only while the graph is showing.
 
