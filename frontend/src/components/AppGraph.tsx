@@ -7,6 +7,9 @@ import { PodActions, ScaleUp, type Notify } from './Actions'
  * Graph view of the landing page, drawn as a "space" map you can pan, zoom and rearrange:
  *   namespace = big circle, app = small circle inside it, pod = dot inside its app (coloured by health),
  *   arrow = app A is configured (env vars / ConfigMaps, see ConnectionService) to reach app B.
+ * Helpers sit on their app's rim as small "moons" instead of being apps of their own: a native sidecar (solid, inside
+ * the app's pod) or a companion workload such as <app>-pgaas-agent (dashed ring, its own pod). Their connections start
+ * at the moon and are drawn faint until the app is in focus, so the real app-to-app links stand out.
  * A small simulation keeps circles apart; dragged circles stay where they are dropped. Apps outside the
  * current filter that a visible app connects to are drawn faded. Clicking shows details bottom right.
  */
@@ -51,6 +54,17 @@ interface AppM {
   mixed: boolean
   /** Its workloads at 0 replicas; an app with no pods has only these. */
   scaled: ScaledDown[]
+  /** Sidecars in its pods and companion workloads (<app>-…-agent), drawn as moons on the rim. */
+  helpers: Helper[]
+}
+
+interface Helper {
+  name: string
+  /** sidecar: a container in the app's own pods. pod: a workload of its own (e.g. <app>-pgaas-agent). */
+  kind: 'sidecar' | 'pod'
+  health: Health
+  /** The companion workload's pods (empty for a sidecar). */
+  pods: PodSummary[]
 }
 
 interface NsM {
@@ -66,6 +80,8 @@ interface Edge {
   from: AppM
   to: AppM
   c: Connection
+  /** The moon the connection starts at, when a helper holds it rather than the app itself. */
+  helper: Helper | null
 }
 
 interface Model {
@@ -116,6 +132,7 @@ type Drag = {
 const SEVERITY: Record<Health, number> = { bad: 3, warn: 2, ok: 1, idle: 0 }
 const GOLDEN = Math.PI * (3 - Math.sqrt(5))
 const POD_R = 3.8
+const MOON_R = 4.8
 const NS_GAP = 48
 const APP_GAP = 18
 const keyOf = (ns: string, app: string) => `${ns}/${app}`
@@ -476,13 +493,17 @@ export default function AppGraph(props: Props) {
                 const a = snap.apps.get(e.from.key)
                 const b = snap.apps.get(e.to.key)
                 if (!a || !b) return null
+                const m = e.helper ? moonPos(e.from, e.helper) : null
+                const d = m ? curve(a.x + m.x, a.y + m.y, MOON_R, b.x, b.y, e.to.r) : curve(a.x, a.y, e.from.r, b.x, b.y, e.to.r)
                 return (
                   <path
                     key={e.key}
-                    d={curve(a.x, a.y, e.from.r, b.x, b.y, e.to.r)}
-                    className={`sp-edge ${related?.edges.has(e.key) ? 'hot' : related ? 'dim' : ''}`}
+                    d={d}
+                    className={`sp-edge ${e.helper ? 'helper' : ''} ${related?.edges.has(e.key) ? 'hot' : related ? 'dim' : ''}`}
                     markerEnd="url(#sp-arrow)"
-                  />
+                  >
+                    <title>{`${e.helper ? `${e.from.app} · ${e.helper.name} (${e.helper.kind === 'sidecar' ? 'sidecar' : 'own pod'})` : e.from.app} → ${e.to.app}\nfound in: ${e.c.via.join(', ')}`}</title>
+                  </path>
                 )
               })}
 
@@ -513,6 +534,16 @@ export default function AppGraph(props: Props) {
                           r={POD_R}
                           onPointerDown={(e) => startDrag(e, 'app', a.key, pod.name)}
                         />
+                      )
+                    })}
+                    {a.helpers.map((h) => {
+                      const m = moonPos(a, h)
+                      return (
+                        <g key={h.name} className={`sp-moon ${h.kind} ${h.health}`}>
+                          {h.kind === 'pod' && <line className="sp-tether" x1={(m.x * a.r) / m.d} y1={(m.y * a.r) / m.d} x2={m.x} y2={m.y} />}
+                          <circle cx={m.x} cy={m.y} r={MOON_R} />
+                          <title>{`${h.name} · ${h.kind === 'sidecar' ? 'sidecar in the same pod' : `own pod${h.pods.length === 1 ? '' : 's'} (${h.pods.length})`}`}</title>
+                        </g>
                       )
                     })}
                     <text className="sp-app-label" y={a.r + 12} textAnchor="middle">
@@ -560,8 +591,17 @@ export default function AppGraph(props: Props) {
           <span>
             <i className="lg-pod" /> pod
           </span>
+          <span title="A container in the app's own pod (restartPolicy: Always)">
+            <i className="lg-moon" /> sidecar
+          </span>
+          <span title="A companion workload in its own pod, e.g. <app>-pgaas-agent">
+            <i className="lg-moon pod" /> helper pod
+          </span>
           <span title="Read from env vars and ConfigMaps (Secrets are not read). Not live traffic.">
             <i className="lg-edge" /> configured connection
+          </span>
+          <span title="A connection a sidecar or helper pod holds, not the app itself">
+            <i className="lg-edge helper" /> via helper
           </span>
         </div>
 
@@ -738,6 +778,20 @@ function InfoPanel({
               ))}
             </div>
           </div>}
+          {a.helpers.length > 0 && (
+            <div className="ip-sec">
+              <div className="ip-k">Helpers</div>
+              <div className="ip-list">
+                {a.helpers.map((h) => (
+                  <div key={h.name} className="ip-row static">
+                    <span className={`dot small ${h.health}`} />
+                    <span className="ip-name">{h.name}</span>
+                    <span className="tag">{h.kind === 'sidecar' ? 'sidecar' : 'own pod'}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
           {out.length > 0 && (
             <div className="ip-sec">
               <div className="ip-k">Connects to</div>
@@ -745,7 +799,7 @@ function InfoPanel({
                 <div key={e.key} className="ip-conn" title={`${e.c.services.join(', ')}\nfound in: ${e.c.via.join(', ')}`}>
                   → <b>{e.to.app}</b>
                   <span className="ip-dim">
-                    {e.to.ns !== a.ns ? ` (${e.to.ns})` : ''} via {e.c.via.slice(0, 2).join(', ')}
+                    {e.to.ns !== a.ns ? ` (${e.to.ns})` : ''} {e.helper ? `from ${e.helper.name}` : `via ${e.c.via.slice(0, 2).join(', ')}`}
                   </span>
                 </div>
               ))}
@@ -906,8 +960,18 @@ function buildModel(pods: PodSummary[], scaledDown: ScaledDown[], allPods: PodSu
     }
     return m
   }
-  const visible = group(pods)
-  const everything = group(allPods)
+  // Companion workloads (<app>-pgaas-agent, <app>-agent, …) are folded into their app as helper moons.
+  const fold = companions([...allPods.map((p) => p.app ? keyOf(p.namespace, p.app) : ''), ...scaledDown.map((w) => keyOf(w.namespace, w.app))])
+  const helperPods = new Map<string, PodSummary[]>()
+  for (const p of allPods) {
+    const k = keyOf(p.namespace, p.app)
+    if (!fold.has(k)) continue
+    const arr = helperPods.get(k)
+    if (arr) arr.push(p)
+    else helperPods.set(k, [p])
+  }
+  const visible = group(pods.filter((p) => !fold.has(keyOf(p.namespace, p.app))))
+  const everything = group(allPods.filter((p) => !fold.has(keyOf(p.namespace, p.app))))
 
   const apps = new Map<string, AppM>()
   const add = (key: string, list: PodSummary[], ghost: boolean, ns = list[0].namespace, app = list[0].app) => {
@@ -924,6 +988,7 @@ function buildModel(pods: PodSummary[], scaledDown: ScaledDown[], allPods: PodSu
       version: '',
       mixed: false,
       scaled: [],
+      helpers: [],
     })
     const a = apps.get(key)!
     const vs = versionsOf(list)
@@ -935,6 +1000,7 @@ function buildModel(pods: PodSummary[], scaledDown: ScaledDown[], allPods: PodSu
   // Apps at 0 replicas: an empty circle (or the scaled-down workload noted on an app that still has pods).
   for (const w of scaledDown) {
     const k = keyOf(w.namespace, w.app)
+    if (fold.has(k)) continue
     if (!apps.has(k)) {
       add(k, [], false, w.namespace, w.app)
       const a = apps.get(k)!
@@ -944,15 +1010,44 @@ function buildModel(pods: PodSummary[], scaledDown: ScaledDown[], allPods: PodSu
     apps.get(k)!.scaled.push(w)
   }
 
-  const used: Connection[] = []
+  // A connection of a companion starts at its app; one held only by sidecars starts at the (first) sidecar.
+  const owner = (k: string) => fold.get(k)?.base ?? k
+  const used: { c: Connection; from: string; to: string; helper: string | null; kind: Helper['kind'] | null }[] = []
   for (const c of connections) {
-    const a = keyOf(c.fromNamespace, c.fromApp)
-    const b = keyOf(c.toNamespace, c.toApp)
+    const rawFrom = keyOf(c.fromNamespace, c.fromApp)
+    const a = owner(rawFrom)
+    const b = owner(keyOf(c.toNamespace, c.toApp))
+    if (a === b) continue
     if (!visible.has(a) && !visible.has(b)) continue
     if (!everything.has(a) || !everything.has(b)) continue
     for (const k of [a, b]) if (!apps.has(k)) add(k, everything.get(k)!, true)
-    used.push(c)
+    const companion = fold.get(rawFrom)
+    const sidecar = !companion && !c.direct && c.sidecars?.length ? c.sidecars[0] : null
+    used.push({ c, from: a, to: b, helper: companion?.name ?? sidecar, kind: companion ? 'pod' : sidecar ? 'sidecar' : null })
   }
+
+  // Moons: sidecars found in the app's pods, then its companion workloads.
+  for (const a of apps.values()) {
+    const seen = new Map<string, Health>()
+    for (const p of a.pods) {
+      for (const c of p.containers ?? []) {
+        if (!c.sidecar) continue
+        const h: Health = c.ready ? 'ok' : c.state === 'running' ? 'warn' : 'bad'
+        seen.set(c.name, worst([seen.get(c.name) ?? 'idle', h]))
+      }
+    }
+    for (const [name, health] of seen) a.helpers.push({ name, kind: 'sidecar', health, pods: [] })
+  }
+  for (const [k, f] of fold) {
+    const a = apps.get(f.base)
+    if (!a) continue
+    const list = helperPods.get(k) ?? []
+    a.helpers.push({ name: f.name, kind: 'pod', health: list.length ? worst(list.map(podHealth)) : 'idle', pods: list })
+  }
+  // A failing helper makes its app look unhealthy too.
+  for (const a of apps.values()) if (a.helpers.length) a.health = worst([a.health, ...a.helpers.map((h) => h.health)])
+  // Moons stick out of the circle: give them room so neighbours keep clear.
+  for (const a of apps.values()) if (a.helpers.length) a.room = Math.max(a.room, a.r + 9 + MOON_R + 6)
 
   const nss = new Map<string, NsM>()
   for (const a of [...apps.values()].sort((x, y) => x.ns.localeCompare(y.ns) || x.app.localeCompare(y.app))) {
@@ -964,15 +1059,47 @@ function buildModel(pods: PodSummary[], scaledDown: ScaledDown[], allPods: PodSu
     n.ghost = n.apps.every((a) => a.ghost)
     n.health = worst(n.apps.map((a) => a.health))
     const area = n.apps.reduce((s, a) => s + (a.room + APP_GAP / 2) ** 2, 0)
-    n.r = n.apps.length === 1 ? Math.max(50, n.apps[0].room + 14) : Math.max(64, Math.sqrt(area) * 1.02 + 14)
+    n.r = n.apps.length === 1 ? Math.max(50, n.apps[0].room + 14) : Math.max(64, Math.sqrt(area) * 1.15 + 14)
   }
 
-  const edges = used.map((c) => {
-    const from = apps.get(keyOf(c.fromNamespace, c.fromApp))!
-    const to = apps.get(keyOf(c.toNamespace, c.toApp))!
-    return { key: `${from.key}>${to.key}`, from, to, c }
-  })
-  return { nss, apps, edges }
+  const edges = new Map<string, Edge>()
+  for (const u of used) {
+    const from = apps.get(u.from)!
+    const to = apps.get(u.to)!
+    const helper = u.helper ? from.helpers.find((h) => h.name === u.helper && h.kind === u.kind) ?? null : null
+    const key = `${from.key}>${to.key}${helper ? `@${helper.name}` : ''}`
+    if (!edges.has(key)) edges.set(key, { key, from, to, c: u.c, helper })
+  }
+  return { nss, apps, edges: [...edges.values()] }
+}
+
+/**
+ * Workloads that belong to another app in the same namespace: <base>-…-agent (pgaas-agent and the like). The longest
+ * matching base wins, so "red-skull-pgaas-agent" goes to "red-skull", not to a "red" app.
+ */
+function companions(keys: string[]): Map<string, { base: string; name: string }> {
+  const all = new Set(keys.filter(Boolean))
+  const out = new Map<string, { base: string; name: string }>()
+  for (const k of all) {
+    const [ns, app] = [k.slice(0, k.indexOf('/')), k.slice(k.indexOf('/') + 1)]
+    if (!app.endsWith('-agent')) continue
+    let best = ''
+    for (const other of all) {
+      if (other === k || !other.startsWith(`${ns}/`)) continue
+      const base = other.slice(ns.length + 1)
+      if (app.startsWith(`${base}-`) && base.length > best.length && !base.endsWith('-agent')) best = base
+    }
+    if (best) out.set(k, { base: keyOf(ns, best), name: app.slice(best.length + 1) })
+  }
+  return out
+}
+
+/** Where a helper's moon sits, relative to its app's centre: on the rim from the top right, clockwise. */
+function moonPos(a: AppM, h: Helper) {
+  const i = a.helpers.indexOf(h)
+  const angle = -Math.PI / 4 + i * 0.62
+  const d = h.kind === 'sidecar' ? a.r : a.r + 9
+  return { x: Math.cos(angle) * d, y: Math.sin(angle) * d, d }
 }
 
 /** One simulation step: namespaces keep apart and drift to the centre; apps keep apart inside their namespace. */
@@ -1021,6 +1148,28 @@ function tick(s: Sim, m: Model, alpha: number) {
     b.vy *= 0.55
   }
 
+  // Connected apps lean towards each other (across namespaces: towards the side facing the other one), so links stay
+  // short and cross less. Links held by helpers pull less: they are background detail.
+  for (const e of m.edges) {
+    const a = s.apps.get(e.from.key)
+    const b = s.apps.get(e.to.key)
+    const na = a && s.ns.get(a.ns)
+    const nb = b && s.ns.get(b.ns)
+    if (!a || !b || !na || !nb) continue
+    const dx = nb.x + b.x - (na.x + a.x)
+    const dy = nb.y + b.y - (na.y + a.y)
+    const d = Math.hypot(dx, dy) || 1
+    const f = (e.helper ? 0.06 : 0.3) * alpha
+    if (!a.pinned) {
+      a.vx += (dx / d) * f
+      a.vy += (dy / d) * f
+    }
+    if (!b.pinned) {
+      b.vx -= (dx / d) * f
+      b.vy -= (dy / d) * f
+    }
+  }
+
   // Apps, per namespace, in coordinates relative to the namespace centre.
   for (const [id, n] of nss) {
     const apps = [...s.apps.values()].filter((a) => a.ns === id)
@@ -1033,7 +1182,7 @@ function tick(s: Sim, m: Model, alpha: number) {
         const d = Math.hypot(dx, dy)
         // Side by side, labels need room; stacked, the circles do.
         const horizontal = Math.abs(dx) / d
-        const min = (a.r + b.r + APP_GAP) * (1 - horizontal) + (a.room + b.room + 6) * horizontal + 12 * (1 - horizontal)
+        const min = (a.r + b.r + APP_GAP) * (1 - horizontal) + (a.room + b.room + 10) * horizontal + 28 * (1 - horizontal) // stacked: the name and version lines
         if (d >= min) continue
         const push = (min - d) / d
         const wa = a.pinned ? 0 : b.pinned ? 1 : 0.5
@@ -1046,8 +1195,8 @@ function tick(s: Sim, m: Model, alpha: number) {
     }
     for (const a of apps) {
       if (!a.pinned) {
-        a.vx -= a.x * 0.012 * alpha
-        a.vy -= a.y * 0.012 * alpha
+        a.vx -= a.x * 0.007 * alpha
+        a.vy -= a.y * 0.007 * alpha
         a.x += a.vx
         a.y += a.vy
         a.vx *= 0.55

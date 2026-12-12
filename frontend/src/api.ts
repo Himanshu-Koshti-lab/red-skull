@@ -98,6 +98,10 @@ export interface Connection {
   services: string[]
   /** Where the reference was found: "env DB_HOST", "configmap/app-config:servers.yml". */
   via: string[]
+  /** Native sidecar containers of fromApp whose config holds the reference. */
+  sidecars: string[]
+  /** The app's own containers hold it too (false: only a sidecar does). */
+  direct: boolean
 }
 
 export interface ContainerDetail {

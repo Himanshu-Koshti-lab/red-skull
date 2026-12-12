@@ -34,8 +34,12 @@ public final class Dtos {
 	 * {@code fromApp} is configured to reach {@code toApp}: {@code services} it names ("svc.ns"), and {@code via},
 	 * where the reference was found (env var name or ConfigMap key; never the value).
 	 */
+	/**
+	 * {@code sidecars}: native sidecar containers of {@code fromApp}'s pods whose config holds the reference.
+	 * {@code direct}: the app's own containers (or its pod's ConfigMap volumes) hold it too; false when only a sidecar does.
+	 */
 	public record Connection(String fromNamespace, String fromApp, String toNamespace, String toApp,
-			List<String> services, List<String> via) {
+			List<String> services, List<String> via, List<String> sidecars, boolean direct) {
 	}
 
 	public record PortInfo(String name, Integer containerPort, String protocol) {

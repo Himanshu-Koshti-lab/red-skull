@@ -4,6 +4,15 @@ All notable changes to Red Skull. Versions follow [Semantic Versioning](https://
 
 ## [Unreleased]
 
+### Changed
+- **Graph: helpers are moons, links are calmer.** Workloads named `<app>-…-agent` (the pgaas-agents) and native
+  sidecars are no longer apps of their own: they sit on their app's rim as small moons (sidecar solid, helper pod
+  dashed), cutting the dev graph from 34 to 28 apps. Their links start at the moon and are drawn thin, dashed and
+  faint until the app is in focus. Connected apps lean towards each other, and stacked apps keep room for their
+  labels, so lines cross less and names no longer overlap. The legend explains moons and helper links.
+- **Connections say when a sidecar holds them:** `/api/connections` adds `sidecars` (the sidecar containers whose
+  config names the Service) and `direct` (the app's own containers do too); `via` notes `(sidecar <name>)`.
+
 ### Fixed
 - **Pods with a native sidecar showed as `Init` forever.** An init container with `restartPolicy: Always` (a
   Kubernetes sidecar, like pgaas-agent inside Falcon's pod) never finishes, so Red Skull treated the pod as still

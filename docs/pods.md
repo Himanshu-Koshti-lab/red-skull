@@ -91,6 +91,14 @@ choice is kept in the URL (`?view=graph`).
   after `://` or `@`, before `:port`, or as the whole value of a key like `DB_HOST` or `API_URL`. This is how the
   apps are *configured*, not live traffic. **Secrets are never read**, so a database URL that lives in a Secret
   draws no arrow.
+- **Helpers are moons on their app's rim**, not apps of their own. A **native sidecar** (an init container with
+  `restartPolicy: Always`, e.g. pgaas-agent inside Falcon's pod) is a solid moon. A **helper pod**, a workload named
+  `<app>-…-agent` in the same namespace (e.g. `eds-pgaas-agent`), is a dashed ring on a tether. A moon's colour is its
+  health, and a failing helper colours its app too. The app's details list its helpers.
+- **Links a helper holds start at its moon** and are drawn thin, dashed and faint until the app is in focus, so the
+  app-to-app links stand out. Hover or click an app to light up all of its links.
+- **Layout:** connected apps lean towards each other (across namespaces, towards the side facing the other one),
+  and stacked apps keep room for their name and version.
 - **Move around:** drag the background to pan, scroll to zoom (or use **+ / −**), **⤢** fits everything. Drag an
   app to move it inside its namespace, or drag a namespace to move it with its apps. Dropped circles stay put;
   **↺** resets the layout.
@@ -104,6 +112,8 @@ choice is kept in the URL (`?view=graph`).
   connects to are drawn faded, so you can still see where the arrows lead.
 
 ![App details](screenshots/20-graph-details.png)
+
+![Falcon in focus: its links light up, everything else dims](screenshots/38-graph-focus.png)
 
 Connections are refreshed every 30 s while *Live* is on, and only while the graph is showing.
 

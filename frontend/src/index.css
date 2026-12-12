@@ -689,6 +689,19 @@ mark { background: var(--mark-bg); color: var(--mark-text); border-radius: 2px; 
 .sp-edge.hot { stroke-opacity: 1; stroke-width: 2.2; filter: drop-shadow(0 0 4px rgba(244, 114, 182, .8)); }
 .sp-arrow { fill: var(--sp-edge); }
 .sp-focus .dim { opacity: .15; }
+/* Links a helper (sidecar or <app>-…-agent pod) holds: thin, dashed and faint until its app is in focus. */
+.sp-edge.helper { stroke-opacity: .22; stroke-width: 1; stroke-dasharray: 3 3; }
+.sp-edge.helper.hot { stroke-opacity: .9; stroke-width: 1.6; }
+/* Helper moons on an app's rim: a sidecar is solid (same pod), a helper pod is a dashed ring on a tether. */
+.sp-moon circle { stroke: #0b0b18; stroke-width: 1.2; fill: var(--sp-idle); }
+.sp-moon.ok circle { fill: var(--sp-ok); }
+.sp-moon.warn circle { fill: var(--sp-warn); }
+.sp-moon.bad circle { fill: var(--sp-bad); }
+.sp-moon.pod circle { fill: #0b0b18; stroke-width: 1.4; stroke-dasharray: 2 1.5; stroke: var(--sp-idle); }
+.sp-moon.pod.ok circle { stroke: var(--sp-ok); }
+.sp-moon.pod.warn circle { stroke: var(--sp-warn); }
+.sp-moon.pod.bad circle { stroke: var(--sp-bad); }
+.sp-tether { stroke: rgba(196, 181, 253, .35); stroke-width: 1; }
 
 .space-controls {
   position: absolute; left: 12px; bottom: 12px; display: flex; align-items: center; gap: 4px; padding: 4px;
@@ -709,6 +722,9 @@ mark { background: var(--mark-bg); color: var(--mark-text); border-radius: 2px; 
 .lg-app { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid rgba(52, 211, 153, .8); }
 .lg-pod { width: 6px; height: 6px; border-radius: 50%; background: var(--sp-ok); box-shadow: 0 0 4px var(--sp-ok); }
 .lg-edge { width: 20px; height: 0; border-top: 2px solid var(--sp-edge); }
+.lg-edge.helper { border-top: 1px dashed var(--sp-edge); opacity: .6; }
+.lg-moon { width: 7px; height: 7px; border-radius: 50%; background: var(--sp-ok); }
+.lg-moon.pod { background: transparent; border: 1.3px dashed var(--sp-ok); }
 
 .info-panel {
   position: absolute; right: 12px; bottom: 12px; max-width: calc(100% - 24px); max-height: calc(100% - 24px);
@@ -749,6 +765,8 @@ mark { background: var(--mark-bg); color: var(--mark-text); border-radius: 2px; 
   display: flex; align-items: center; gap: 8px; padding: 4px 6px; text-align: left; font-size: 11.5px;
   background: transparent; border: 1px solid transparent; color: var(--sp-text); border-radius: 6px;
 }
+.ip-row.static { cursor: default; }
+.ip-row.static:hover { background: none; border-color: transparent; color: inherit; }
 .ip-row:hover:not(:disabled) { background: rgba(255, 255, 255, .06); border-color: var(--sp-line); color: #fff; }
 .ip-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ip-conn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
