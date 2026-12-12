@@ -21,6 +21,17 @@ Clicking a pod opens its [details](pod-details.md).
 
 ![Sidebar grouped by the group and env labels](screenshots/35-namespace-groups.png)
 
+- **Collapse:** **«** next to the brand, or **Ctrl+B** (⌘B), folds the sidebar into a 60 px rail; **»** or Ctrl+B
+  expands it again. The rail has the same picks as the full list. *◎* is all namespaces. Each group gets its first
+  three letters (*INF*, *PRO*, *OTH*) with its health dot; without groups, each namespace gets its first two letters.
+  The environments (*dev*, *qa*, ...) follow. Names, namespaces and pod counts are in the tooltips. At the bottom are
+  the failed sign-in warning (⚠, when there is one), the avatar (opens *Settings*), a one-button theme switch and
+  sign out. The choice is kept in this browser (`red-skull.sidebar-collapsed`).
+
+![Sidebar collapsed to a rail](screenshots/36-sidebar-collapsed.png)
+
+![Collapsed rail with the infra group picked, dark theme](screenshots/37-sidebar-collapsed-dark.png)
+
 - **Header:** `context / namespace`, the Kubernetes version and node count, the *Live* / *Paused* toggle, and *Refresh*.
 - **Stat cards:** pods, containers, healthy, pending, failing and total restarts in the selected namespace. A card
   that isn't zero gets a coloured top edge (all except pods and containers).

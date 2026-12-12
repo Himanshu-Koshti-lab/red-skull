@@ -4,6 +4,12 @@ All notable changes to Red Skull. Versions follow [Semantic Versioning](https://
 
 ## [Unreleased]
 
+### Added
+- **Collapsible sidebar**, as in PGaas: **«** next to the brand (or Ctrl+B / ⌘B) folds it into a 60 px rail. The rail
+  shows all namespaces, the groups with their health dot, the environments, the avatar (Settings), a one-button theme
+  switch and sign out, each named in its tooltip. **»** expands it. The choice is kept in this browser
+  (`red-skull.sidebar-collapsed`).
+
 ## [1.7.0] - 2026-12-06
 
 ### Added

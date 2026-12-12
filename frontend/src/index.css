@@ -336,6 +336,36 @@ input::placeholder { color: var(--faint); }
 .env-chip:hover:not(:disabled) { color: var(--text); border-color: var(--line); }
 .env-chip.active { color: var(--accent-text); background: var(--accent-soft); border-color: var(--accent-line); }
 
+/* Collapse: « in the brand row folds the sidebar into a 60 px rail of icons; Ctrl+B toggles it (as in PGaas). */
+.sidebar { transition: flex-basis .15s ease; }
+.sb-toggle { margin-left: auto; }
+.icon-btn {
+  display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0;
+  border-radius: 7px; border: 1px solid transparent; background: none; color: var(--muted); font-size: 15px; line-height: 1;
+}
+.icon-btn:hover:not(:disabled) { background: var(--card); border-color: var(--line); color: var(--heading); }
+.sidebar.collapsed { flex-basis: 60px; align-items: center; }
+.sidebar.collapsed .sb-brand { padding: 16px 0 8px; justify-content: center; }
+.sidebar.collapsed .sb-toggle { margin: 0 0 10px; }
+.sidebar.collapsed .sb-nav { padding: 0; align-items: center; gap: 4px; width: 100%; }
+.rail-item {
+  position: relative; display: flex; align-items: center; justify-content: center; flex: none; width: 40px; height: 36px; padding: 0;
+  border-radius: 8px; border: 1px solid transparent; background: none; color: var(--text2);
+}
+.rail-item:hover:not(:disabled) { background: var(--card); border-color: transparent; color: var(--heading); }
+.rail-item.active { background: var(--accent-soft); color: var(--accent-text); }
+.rail-item.active::before { content: ''; position: absolute; left: -10px; top: 9px; bottom: 9px; width: 3px; border-radius: 0 3px 3px 0; background: var(--accent); }
+.rail-abbr { font-weight: 700; font-size: 11px; letter-spacing: .3px; text-transform: uppercase; }
+.rail-glyph { font-size: 17px; line-height: 1; }
+.rail-item .dot { position: absolute; right: 4px; top: 4px; }
+.rail-envs { display: flex; flex-direction: column; align-items: center; gap: 4px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line-soft); }
+.rail-envs .rail-abbr { font-weight: 600; font-size: 10.5px; text-transform: none; }
+.sidebar.collapsed .sb-session { width: 100%; align-items: center; padding: 12px 0 14px; gap: 8px; }
+.rail-alert { color: var(--warn-fg); cursor: help; }
+.avatar-btn { border: 0; cursor: pointer; padding: 0; }
+.avatar-btn:hover { outline: 2px solid var(--accent-line); outline-offset: 2px; }
+.rail-signout:hover:not(:disabled) { color: var(--accent-text); border-color: var(--accent-line); background: var(--accent-soft); }
+
 .sb-session { border-top: 1px solid var(--line-soft); padding: 12px 12px 14px; display: flex; flex-direction: column; gap: 10px; }
 .sb-alert { font-size: 11.5px; color: var(--warn-fg); background: rgba(251, 191, 36, .08); border: 1px solid rgba(251, 191, 36, .25); border-radius: 7px; padding: 6px 8px; }
 .sb-user { display: flex; align-items: center; gap: 10px; padding: 0 4px; }
