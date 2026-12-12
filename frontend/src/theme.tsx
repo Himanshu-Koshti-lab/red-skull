@@ -21,14 +21,22 @@ function apply(theme: Theme) {
   }
 }
 
-/** Dark / light switch, the same as PGaas's. The choice is kept in this browser. */
-export function ThemeSwitch({ className = '' }: { className?: string }) {
+/** Dark / light switch, the same as PGaas's. The choice is kept in this browser. `compact`: one icon button that flips it. */
+export function ThemeSwitch({ className = '', compact = false }: { className?: string; compact?: boolean }) {
   const [theme, setTheme] = useState<Theme>(current)
   const pick = (t: Theme) => {
     if (t !== theme) {
       apply(t)
       setTheme(t)
     }
+  }
+  if (compact) {
+    const next: Theme = theme === 'dark' ? 'light' : 'dark'
+    return (
+      <button type="button" className={`icon-btn ${className}`} onClick={() => pick(next)} title={`Switch to ${next} theme`} aria-label={`Switch to ${next} theme`}>
+        {theme === 'dark' ? <Moon /> : <Sun />}
+      </button>
+    )
   }
   return (
     <div className={`theme-switch ${className}`} role="radiogroup" aria-label="Colour theme">

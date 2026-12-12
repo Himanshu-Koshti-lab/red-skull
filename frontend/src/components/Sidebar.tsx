@@ -61,8 +61,47 @@ function sum(names: string[], stats: Map<string, NsStat>): NsStat {
   return s
 }
 
-/** Left rail: brand, namespace navigation and the signed-in session. */
-export default function Sidebar({ me, namespaces, stats, total, current, onPick, onPickSet, paused, onSignOut }: Props) {
+const COLLAPSED_KEY = 'red-skull.sidebar-collapsed'
+
+/** Collapsed or not, remembered in this browser (like PGaas). Ctrl+B (⌘B) toggles it too. */
+function useCollapsed() {
+  const [collapsed, setCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem(COLLAPSED_KEY) === 'true'
+    } catch {
+      return false
+    }
+  })
+  useEffect(() => {
+    try {
+      localStorage.setItem(COLLAPSED_KEY, String(collapsed))
+    } catch {
+      // storage blocked: the choice lasts for this page only
+    }
+  }, [collapsed])
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') {
+        e.preventDefault()
+        setCollapsed((c) => !c)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+  return [collapsed, () => setCollapsed((c) => !c)] as const
+}
+
+/**
+ * Left rail: brand, namespace navigation and the signed-in session. Collapses to a narrow rail of icons (names in
+ * tooltips) with the « button or Ctrl+B.
+ */
+export default function Sidebar(props: Props) {
+  const [collapsed, toggle] = useCollapsed()
+  return collapsed ? <CollapsedSidebar {...props} onExpand={toggle} /> : <ExpandedSidebar {...props} onCollapse={toggle} />
+}
+
+function ExpandedSidebar({ me, namespaces, stats, total, current, onPick, onPickSet, paused, onSignOut, onCollapse }: Props & { onCollapse: () => void }) {
   const [filter, setFilter] = useState('')
   const q = filter.trim().toLowerCase()
   const list = namespaces.filter((n) => !q || [n.name, n.group ?? '', n.env ?? ''].some((s) => s.toLowerCase().includes(q)))
@@ -92,6 +131,9 @@ export default function Sidebar({ me, namespaces, stats, total, current, onPick,
           <div className="sb-title">Red Skull</div>
           <div className="sb-sub">Kubernetes console</div>
         </div>
+        <button className="icon-btn sb-toggle" onClick={onCollapse} title="Collapse sidebar (Ctrl+B)" aria-label="Collapse sidebar" aria-expanded>
+          «
+        </button>
       </div>
 
       <div className="sb-section">
@@ -157,6 +199,118 @@ export default function Sidebar({ me, namespaces, stats, total, current, onPick,
 
       <Session me={me} onSignOut={onSignOut} />
     </aside>
+  )
+}
+
+/**
+ * The collapsed rail: All, one item per group (or per namespace when none has a group), the environments, and the
+ * session as icons. The same picks as the full sidebar; names, pod counts and health are in the tooltips.
+ */
+function CollapsedSidebar({ me, namespaces, stats, total, current, onPick, onPickSet, paused, onSignOut, onExpand }: Props & { onExpand: () => void }) {
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const grouped = namespaces.some((n) => n.group)
+  const envs = [...new Set(namespaces.map((n) => n.env).filter((e): e is string => !!e))].sort(
+    (a, b) => envRank(a) - envRank(b) || a.localeCompare(b),
+  )
+  const failed = me.failedAttemptsSincePrevious
+  return (
+    <aside className="sidebar collapsed" aria-label="Sidebar (collapsed)">
+      <div className="sb-brand">
+        <img src="/favicon.svg" alt="Red Skull" width={26} height={26} title="Red Skull: Kubernetes console" />
+      </div>
+      <button className="icon-btn sb-toggle" onClick={onExpand} title="Expand sidebar (Ctrl+B)" aria-label="Expand sidebar" aria-expanded={false}>
+        »
+      </button>
+
+      <nav className="sb-nav" aria-label="Namespaces">
+        <RailItem
+          label="◎"
+          glyph
+          title={`All namespaces · ${total.pods} pods`}
+          health={total.health}
+          active={current.length === 0}
+          onClick={() => onPick('')}
+        />
+        {grouped
+          ? sections(namespaces).map((s) => {
+              const names = s.items.map((n) => n.name)
+              const stat = sum(names, stats)
+              const on = sameSet(names, current)
+              const name = s.group ?? 'other'
+              return (
+                <RailItem
+                  key={name}
+                  label={name.slice(0, 3)}
+                  title={`${on ? 'Show all namespaces' : `Show only ${name}`}: ${names.join(', ')} · ${stat.pods} pods`}
+                  health={stat.health}
+                  active={on}
+                  onClick={() => onPickSet(names)}
+                />
+              )
+            })
+          : namespaces.map((n) => {
+              const stat = stats.get(n.name) ?? { pods: 0, health: null }
+              const on = current.includes(n.name)
+              return (
+                <RailItem
+                  key={n.name}
+                  label={n.name.slice(0, 2)}
+                  title={`${on ? 'Remove' : 'Add'} ${n.name} · ${stat.pods} pods${paused.has(n.name) ? ' · paused' : ''}`}
+                  health={stat.health}
+                  active={on}
+                  onClick={() => onPick(n.name, true)}
+                />
+              )
+            })}
+        {envs.length > 0 && (
+          <div className="rail-envs" role="group" aria-label="Environment">
+            {envs.map((e) => {
+              const names = namespaces.filter((n) => n.env === e).map((n) => n.name)
+              const on = sameSet(names, current)
+              return (
+                <RailItem
+                  key={e}
+                  label={e}
+                  title={on ? 'Show all namespaces' : `Show the ${e} namespaces: ${names.join(', ')}`}
+                  active={on}
+                  onClick={() => onPickSet(names)}
+                />
+              )
+            })}
+          </div>
+        )}
+      </nav>
+
+      <div className="sb-session">
+        {failed > 0 && (
+          <span className="rail-alert" title={`${failed} failed sign-in attempt${failed > 1 ? 's' : ''} before this login`} role="img" aria-label="Failed sign-in attempts">
+            ⚠
+          </span>
+        )}
+        <button
+          className="avatar avatar-btn"
+          onClick={() => setSettingsOpen(true)}
+          title={`${me.username} (${me.roles.join(', ')}) · signed in ${age(me.loginAt)} ago: Settings`}
+          aria-label="Settings"
+        >
+          {me.username.slice(0, 1).toUpperCase()}
+        </button>
+        <ThemeSwitch compact />
+        <button className="icon-btn rail-signout" onClick={onSignOut} title="Sign out" aria-label="Sign out">
+          ⏻
+        </button>
+      </div>
+      {settingsOpen && <SettingsDialog me={me} onClose={() => setSettingsOpen(false)} onPasswordChanged={() => setSettingsOpen(false)} />}
+    </aside>
+  )
+}
+
+function RailItem({ label, title, health, active, onClick, glyph }: { label: string; title: string; health?: Health | null; active: boolean; onClick: () => void; glyph?: boolean }) {
+  return (
+    <button className={`rail-item ${active ? 'active' : ''}`} onClick={onClick} title={title} aria-label={title} aria-pressed={active}>
+      <span className={glyph ? 'rail-glyph' : 'rail-abbr'}>{label}</span>
+      {health !== undefined && <span className={`dot small ${health ?? 'none'}`} />}
+    </button>
   )
 }
 
