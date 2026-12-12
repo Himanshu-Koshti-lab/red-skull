@@ -4,16 +4,15 @@ import { versionsOf } from '../format'
 import { PodActions, ScaleUp, type Notify } from './Actions'
 
 /*
- * Graph view of the landing page, a map you can pan, zoom and rearrange:
- *   namespace = big box, app = box inside it with its name and version (border = health),
- *   pod = small square inside its app (coloured by health),
+ * Graph view of the landing page, a star map you can pan, zoom and rearrange:
+ *   app = circle (border = health) with one dot per pod (coloured by health), name and version under it,
  *   arrow = app A is configured (env vars / ConfigMaps, see ConnectionService) to reach app B.
- * Helpers are chips inside their app's box instead of apps of their own: a native sidecar (solid border, same pod) or
- * a companion workload such as <app>-pgaas-agent (dashed border, its own pod). Their links leave from the chip and
- * are drawn faint until the app is in focus, so the real app-to-app links stand out.
- * Apps sit in a grid per namespace and namespaces are packed in rows; dragging a namespace (or an app in it) moves
- * the namespace. Apps outside the current filter that a visible app connects to are drawn faded. Clicking shows
- * details bottom right.
+ * The app most others depend on sits in the centre; rings around it hold apps 1, 2, … links away, and apps with no
+ * link to it share the outer ring. Neighbouring apps of one namespace share a band along their ring with its name.
+ * Helpers sit on their app's rim as small moons instead of being apps of their own: a native sidecar (solid, same pod)
+ * or a companion workload such as <app>-pgaas-agent (ring on a tether, own pod). Their links start at the moon and are
+ * drawn faint until the app is in focus. Dragged apps stay where they are dropped; apps outside the current filter
+ * that a visible app connects to are drawn faded. Clicking shows details bottom right.
  */
 
 interface Props {
@@ -100,15 +99,15 @@ interface Off {
 }
 interface Snap {
   view: View
-  /** Namespaces the user dragged: their offset from the packed layout. */
+  /** Apps the user dragged: their offset from the star layout. */
   moved: Map<string, Off>
 }
 
 type Selection = { kind: 'ns'; ns: string } | { kind: 'app'; key: string } | { kind: 'pod'; key: string; pod: string } | null
 type Drag = {
-  kind: 'pan' | 'ns'
+  kind: 'pan' | 'app' | 'ns'
+  /** The app's key for 'app', the namespace for 'ns'. */
   id: string
-  app?: string
   pod?: string
   sx: number
   sy: number
@@ -128,63 +127,62 @@ export default function AppGraph(props: Props) {
   const nsKey = namespaces.join(',')
 
   const model = useMemo(() => buildModel(pods, scaledDown, allPods, connections ?? []), [pods, scaledDown, allPods, connections])
+  const lay = useMemo(() => layout(model), [model])
   const stars = useMemo(() => starField(), [])
 
   const wrap = useRef<HTMLDivElement>(null)
   const svg = useRef<SVGSVGElement>(null)
   const view = useRef<View>({ tx: 0, ty: 0, k: 1 })
   const size = useRef({ w: 0, h: 0 })
-  /** Namespaces the user dragged: their offset from the packed layout. */
-  const moved = useRef(new Map<string, { dx: number; dy: number }>())
+  /** Apps the user dragged: their offset from the star layout. */
+  const moved = useRef(new Map<string, Off>())
   const drag = useRef<Drag | null>(null)
   const fitKey = useRef<string | null>(null)
 
-  const [aspect, setAspect] = useState(1.8)
   const [snap, setSnap] = useState<Snap>(() => ({ view: { tx: 0, ty: 0, k: 1 }, moved: new Map() }))
   const [hover, setHover] = useState<string | null>(null)
   const [sel, setSel] = useState<Selection>(null)
   /** Copies the view and the drag offsets into state, for rendering. */
   const rerender = useCallback(() => setSnap({ view: { ...view.current }, moved: new Map(moved.current) }), [])
-
-  const base = useMemo(() => layout(model, aspect), [model, aspect])
-  const lay = useMemo(() => withOffsets(base, snap.moved), [base, snap.moved])
+  const at = useMemo(() => withOffsets(lay, snap.moved), [lay, snap.moved])
 
   const fit = useCallback(() => {
     const { w, h } = size.current
-    const l = withOffsets(layout(model, aspect), moved.current)
-    const boxes = [...l.ns.values()]
-    if (!w || !h || boxes.length === 0) return false
-    const minX = Math.min(...boxes.map((b) => b.x))
-    const maxX = Math.max(...boxes.map((b) => b.x + b.w))
-    const minY = Math.min(...boxes.map((b) => b.y))
-    const maxY = Math.max(...boxes.map((b) => b.y + b.h))
-    const k = clamp(Math.min(w / (maxX - minX + 60), (h - 30) / (maxY - minY + 60)), 0.2, 1.4)
+    const pts = [...withOffsets(lay, moved.current).values()]
+    if (!w || !h || pts.length === 0) return false
+    const outer = (lay.orbits[lay.orbits.length - 1] ?? 0) + 90
+    const minX = Math.min(-outer, ...pts.map((p) => p.x - 80))
+    const maxX = Math.max(outer, ...pts.map((p) => p.x + 80))
+    const minY = Math.min(-outer, ...pts.map((p) => p.y - 60))
+    const maxY = Math.max(outer, ...pts.map((p) => p.y + 70))
+    const k = clamp(Math.min(w / (maxX - minX), (h - 30) / (maxY - minY)), 0.2, 1.4)
     view.current = { k, tx: w / 2 - ((minX + maxX) / 2) * k, ty: (h + 26) / 2 - ((minY + maxY) / 2) * k }
     return true
-  }, [model, aspect])
+  }, [lay])
 
-  // A new filter gets a fresh, fitted layout; data refreshes keep the view where it is.
+  // A new filter, or a new shape (another centre or ring count, e.g. once connections load), gets a fresh, fitted
+  // layout; data refreshes that keep the shape keep the view where it is.
+  const shape = `${lay.hub}|${lay.orbits.length}`
   useLayoutEffect(() => {
-    const key = `${nsKey}|${search}`
+    const key = `${nsKey}|${search}|${shape}`
     if (fitKey.current !== key) {
       moved.current.clear()
       if (fit()) fitKey.current = key
       rerender()
     }
-  }, [nsKey, search, fit, rerender])
+  }, [nsKey, search, shape, fit, rerender])
 
   useEffect(() => {
     const el = wrap.current
     if (!el) return
     const ro = new ResizeObserver(([e]) => {
       size.current = { w: e.contentRect.width, h: e.contentRect.height }
-      if (e.contentRect.height > 0) setAspect(clamp(e.contentRect.width / e.contentRect.height, 0.8, 3))
-      if (fitKey.current === null && fit()) fitKey.current = `${nsKey}|${search}`
+      if (fitKey.current === null && fit()) fitKey.current = `${nsKey}|${search}|${shape}`
       rerender()
     })
     ro.observe(el)
     return () => ro.disconnect()
-  }, [fit, rerender, nsKey, search])
+  }, [fit, rerender, nsKey, search, shape])
 
   const zoomAt = useCallback(
     (mx: number, my: number, factor: number) => {
@@ -209,17 +207,17 @@ export default function AppGraph(props: Props) {
     return () => el.removeEventListener('wheel', onWheel)
   }, [zoomAt])
 
-  const startDrag = (e: ReactPointerEvent, kind: Drag['kind'], id: string, app?: string, pod?: string) => {
+  const startDrag = (e: ReactPointerEvent, kind: Drag['kind'], id: string, pod?: string) => {
     e.stopPropagation()
     if (e.button !== 0) return
     svg.current?.setPointerCapture(e.pointerId)
     const o = kind === 'pan' ? { x: view.current.tx, y: view.current.ty } : { x: moved.current.get(id)?.dx ?? 0, y: moved.current.get(id)?.dy ?? 0 }
-    drag.current = { kind, id, app, pod, sx: e.clientX, sy: e.clientY, ox: o.x, oy: o.y, moved: false }
+    drag.current = { kind, id, pod, sx: e.clientX, sy: e.clientY, ox: o.x, oy: o.y, moved: false }
   }
 
   const onMove = (e: ReactPointerEvent) => {
     const d = drag.current
-    if (!d) return
+    if (!d || d.kind === 'ns') return
     const dx = e.clientX - d.sx
     const dy = e.clientY - d.sy
     if (!d.moved && Math.hypot(dx, dy) < 4) return
@@ -235,9 +233,9 @@ export default function AppGraph(props: Props) {
     if (!d || d.moved) return
     // A click, not a drag: select what was clicked.
     if (d.kind === 'pan') setSel(null)
-    else if (d.pod && d.app) setSel({ kind: 'pod', key: d.app, pod: d.pod })
-    else if (d.app) setSel({ kind: 'app', key: d.app })
-    else setSel({ kind: 'ns', ns: d.id })
+    else if (d.kind === 'ns') setSel({ kind: 'ns', ns: d.id })
+    else if (d.pod) setSel({ kind: 'pod', key: d.id, pod: d.pod })
+    else setSel({ kind: 'app', key: d.id })
   }
 
   const resetLayout = () => {
@@ -272,10 +270,10 @@ export default function AppGraph(props: Props) {
     return { nodes, edges }
   }, [focusKey, model.edges])
 
-  const routes = useMemo(() => route(model, lay), [model, lay])
   const v = snap.view
   const visibleNs = [...model.nss.values()].filter((n) => !n.ghost)
   const visibleApps = [...model.apps.values()].filter((a) => !a.ghost).length
+  const hubApp = lay.hub ? model.apps.get(lay.hub) : undefined
 
   return (
     <section className="app-graph card">
@@ -334,6 +332,10 @@ export default function AppGraph(props: Props) {
             <marker id="sp-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
               <path d="M0,1 L9,5 L0,9 z" className="sp-arrow" />
             </marker>
+            <radialGradient id="st-hub-glow">
+              <stop offset="0%" stopColor="rgba(196, 181, 253, .28)" />
+              <stop offset="100%" stopColor="rgba(196, 181, 253, 0)" />
+            </radialGradient>
           </defs>
 
           {stars.map((_, i) => (
@@ -341,92 +343,107 @@ export default function AppGraph(props: Props) {
           ))}
 
           <g transform={`translate(${v.tx},${v.ty}) scale(${v.k})`} className={related ? 'sp-focus' : ''}>
-            {[...model.nss.values()].map((n) => {
-              const b = lay.ns.get(n.ns)
-              if (!b) return null
-              const isSel = sel?.kind === 'ns' && sel.ns === n.ns
+            {hubApp && <circle className="st-hub-glow" r={appR(hubApp) * 3.2} fill="url(#st-hub-glow)" />}
+            {lay.orbits.map((r) => (
+              <circle key={r} className="st-orbit" r={r} />
+            ))}
+            {lay.arcs.map((a, i) => {
+              const isSel = sel?.kind === 'ns' && sel.ns === a.ns
               return (
                 <g
-                  key={n.ns}
-                  className={`gx-ns ${n.health} ${n.ghost ? 'ghost' : ''} ${isSel ? 'sel' : ''} ${namespaces.includes(n.ns) ? 'filtered' : ''}`}
-                  transform={`translate(${b.x},${b.y})`}
-                  onPointerDown={(e) => startDrag(e, 'ns', n.ns)}
+                  key={`${a.ns}-${i}`}
+                  className={`st-ns ${a.health} ${a.ghost ? 'ghost' : ''} ${isSel ? 'sel' : ''} ${namespaces.includes(a.ns) ? 'filtered' : ''}`}
+                  onPointerDown={(e) => startDrag(e, 'ns', a.ns)}
                 >
-                  <rect className="gx-ns-box" width={b.w} height={b.h} rx={12} />
-                  <circle className={`gx-ns-dot ${n.health}`} cx={16} cy={NS_HEAD / 2 + 1} r={4} />
-                  <text className="gx-ns-label" x={27} y={NS_HEAD / 2 + 5}>
-                    {n.ns}
-                  </text>
-                  <text className="gx-ns-count" x={b.w - 14} y={NS_HEAD / 2 + 5} textAnchor="end">
-                    {n.apps.filter((a) => !a.ghost).length} app{n.apps.length === 1 ? '' : 's'}
-                  </text>
+                  <path className="st-arc" d={a.d} strokeWidth={a.width} />
+                  {a.label && (
+                    <text className="st-ns-label" x={a.label.x} y={a.label.y} textAnchor="middle">
+                      {a.ns}
+                    </text>
+                  )}
+                  <title>{a.ns}</title>
                 </g>
               )
             })}
 
-            {routes.map((r) => (
-              <path
-                key={r.edge.key}
-                d={r.d}
-                className={`sp-edge ${r.edge.helper ? 'helper' : ''} ${related?.edges.has(r.edge.key) ? 'hot' : related ? 'dim' : ''}`}
-                markerEnd="url(#sp-arrow)"
-              >
-                <title>{`${r.edge.helper ? `${r.edge.from.app} · ${r.edge.helper.name} (${r.edge.helper.kind === 'sidecar' ? 'sidecar' : 'own pod'})` : r.edge.from.app} → ${r.edge.to.app}\nfound in: ${r.edge.c.via.join(', ')}`}</title>
-              </path>
-            ))}
+            {model.edges.map((e) => {
+              const a = at.get(e.from.key)
+              const b = at.get(e.to.key)
+              if (!a || !b) return null
+              const m = e.helper ? moonPos(e.from, e.helper) : null
+              const d = m ? curve(a.x + m.x, a.y + m.y, MOON_R, b.x, b.y, appR(e.to)) : curve(a.x, a.y, appR(e.from), b.x, b.y, appR(e.to))
+              return (
+                <path
+                  key={e.key}
+                  d={d}
+                  className={`sp-edge ${e.helper ? 'helper' : ''} ${related?.edges.has(e.key) ? 'hot' : related ? 'dim' : ''}`}
+                  markerEnd="url(#sp-arrow)"
+                >
+                  <title>{`${e.helper ? `${e.from.app} · ${e.helper.name} (${e.helper.kind === 'sidecar' ? 'sidecar' : 'own pod'})` : e.from.app} → ${e.to.app}\nfound in: ${e.c.via.join(', ')}`}</title>
+                </path>
+              )
+            })}
 
             {[...model.apps.values()].map((a) => {
-              const b = lay.apps.get(a.key)
-              if (!b) return null
+              const p = at.get(a.key)
+              if (!p) return null
+              const r = appR(a)
               const isSel = sel?.kind === 'app' && sel.key === a.key
+              const isHub = a.key === lay.hub
               return (
                 <g
                   key={a.key}
-                  className={`gx-app ${a.health} ${a.ghost ? 'ghost' : ''} ${a.pods.length === 0 ? 'scaled-zero' : ''} ${isSel ? 'sel' : ''} ${related && !related.nodes.has(a.key) ? 'dim' : ''}`}
-                  transform={`translate(${b.x},${b.y})`}
-                  onPointerDown={(e) => startDrag(e, 'ns', a.ns, a.key)}
+                  className={`st-app ${a.health} ${isHub ? 'hub' : ''} ${a.ghost ? 'ghost' : ''} ${a.pods.length === 0 ? 'scaled-zero' : ''} ${isSel ? 'sel' : ''} ${related && !related.nodes.has(a.key) ? 'dim' : ''}`}
+                  transform={`translate(${p.x},${p.y})`}
+                  onPointerDown={(e) => startDrag(e, 'app', a.key)}
                   onPointerEnter={() => setHover(a.key)}
                   onPointerLeave={() => setHover(null)}
                   onDoubleClick={() => openApp(a)}
                 >
-                  <title>{`${a.app}${a.version ? ` ${a.version}` : ''} · ${a.pods.length} pod${a.pods.length === 1 ? '' : 's'} · ${a.health}`}</title>
-                  <rect className="gx-app-box" width={b.w} height={b.h} rx={8} />
-                  <text className="gx-app-name" x={APP_PAD} y={APP_PAD + 11}>
-                    {short(a.app, NAME_CHARS)}
-                  </text>
-                  <text className={`gx-app-version ${a.mixed ? 'mixed' : ''}`} x={APP_PAD} y={APP_PAD + 26}>
-                    {a.pods.length === 0 ? short(`${a.version ? `${a.version} · ` : ''}scaled to 0`, VERSION_CHARS) : short(a.version || '—', VERSION_CHARS)}
-                  </text>
+                  <title>{`${a.app}${a.version ? ` ${a.version}` : ''} · ${a.ns} · ${a.pods.length} pod${a.pods.length === 1 ? '' : 's'} · ${a.health}`}</title>
+                  <circle className="st-app-body" r={r} />
                   {a.pods.map((pod, i) => {
-                    const p = podCell(i)
+                    const q = podPos(i, a.pods.length, r)
                     const isPodSel = (sel?.kind === 'pod' && sel.pod === pod.name && sel.key === a.key) || (selected?.ns === pod.namespace && selected.name === pod.name)
                     return (
-                      <rect
+                      <circle
                         key={pod.name}
-                        className={`gx-pod ${podHealth(pod)} ${isPodSel ? 'sel' : ''}`}
-                        x={p.x}
-                        y={p.y}
-                        width={POD_S}
-                        height={POD_S}
-                        rx={2}
-                        onPointerDown={(e) => startDrag(e, 'ns', a.ns, a.key, pod.name)}
+                        className={`st-pod ${podHealth(pod)} ${isPodSel ? 'sel' : ''}`}
+                        cx={q.x}
+                        cy={q.y}
+                        r={POD_R}
+                        onPointerDown={(e) => startDrag(e, 'app', a.key, pod.name)}
                       >
                         <title>{`${pod.name} · ${pod.status} · ${pod.readyContainers}/${pod.totalContainers} ready`}</title>
-                      </rect>
+                      </circle>
                     )
                   })}
-                  {a.helpers.map((h, i) => {
-                    const c = chipRect(a, i)
+                  {a.pods.length === 0 && (
+                    <text className="st-zero" y={4} textAnchor="middle">
+                      0
+                    </text>
+                  )}
+                  {a.helpers.map((h) => {
+                    const m = moonPos(a, h)
                     return (
-                      <g key={h.name} className={`gx-chip ${h.kind} ${h.health}`} transform={`translate(${c.x},${c.y})`}>
-                        <rect width={c.w} height={c.h} rx={4} />
-                        <text x={6} y={c.h - 4.5}>
-                          {short(`${h.kind === 'sidecar' ? '◆' : '◇'} ${h.name}`, CHIP_CHARS)}
-                        </text>
+                      <g key={h.name} className={`st-moon ${h.kind} ${h.health}`}>
+                        {h.kind === 'pod' && <line className="st-tether" x1={(m.x * r) / m.d} y1={(m.y * r) / m.d} x2={m.x} y2={m.y} />}
+                        <circle cx={m.x} cy={m.y} r={MOON_R} />
                         <title>{`${h.name} · ${h.kind === 'sidecar' ? 'sidecar in the same pod' : `own pod${h.pods.length === 1 ? '' : 's'} (${h.pods.length})`} · ${h.health}`}</title>
                       </g>
                     )
                   })}
+                  <text className="st-name" y={r + 14} textAnchor="middle">
+                    {short(a.app, NAME_CHARS)}
+                  </text>
+                  <text className={`st-version ${a.mixed ? 'mixed' : ''}`} y={r + 26} textAnchor="middle">
+                    {short(a.version || '—', VERSION_CHARS)}
+                  </text>
+                  {isHub && (
+                    <text className="st-ns-tag" y={r + 38} textAnchor="middle">
+                      {a.ns}
+                    </text>
+                  )}
                 </g>
               )
             })}
@@ -449,23 +466,26 @@ export default function AppGraph(props: Props) {
           <span className="space-zoom">{Math.round(v.k * 100)}%</span>
         </div>
         <div className="space-legend">
-          <span>
+          <span title="The app the most other apps connect to; rings around it are 1, 2, … links away, the outer ring has no link to it">
+            <i className="lg-hub" /> centre: most used
+          </span>
+          <span title="Apps of one namespace that sit side by side on a ring share a segment of it, with its name">
             <i className="lg-ns" /> namespace
           </span>
           <span title="Border colour: the app's health">
             <i className="lg-app" /> app
           </span>
-          <span title="One square per pod, coloured by its health">
+          <span title="One dot per pod, coloured by its health">
             <i className="lg-pod" /> pod
           </span>
           <span title="A container in the app's own pod (restartPolicy: Always)">
-            <i className="lg-chip" /> sidecar
+            <i className="lg-moon" /> sidecar
           </span>
           <span title="A companion workload in its own pod, e.g. <app>-pgaas-agent">
-            <i className="lg-chip pod" /> helper pod
+            <i className="lg-moon pod" /> helper pod
           </span>
           <span title="Read from env vars and ConfigMaps (Secrets are not read). Not live traffic.">
-            <i className="lg-edge" /> configured connection
+            <i className="lg-edge" /> connection
           </span>
           <span title="A connection a sidecar or helper pod holds, not the app itself">
             <i className="lg-edge helper" /> via helper
@@ -861,7 +881,7 @@ function buildModel(pods: PodSummary[], scaledDown: ScaledDown[], allPods: PodSu
     a.mixed = vs.length > 1
   }
   for (const [k, list] of visible) add(k, list, false)
-  // Apps at 0 replicas: an empty dashed box (or the scaled-down workload noted on an app that still has pods).
+  // Apps at 0 replicas: an empty dashed circle (or the scaled-down workload noted on an app that still has pods).
   for (const w of scaledDown) {
     const k = keyOf(w.namespace, w.app)
     if (fold.has(k)) continue
@@ -954,148 +974,218 @@ function companions(keys: string[]): Map<string, { base: string; name: string }>
 }
 
 /** Two tiling star layers (seeded, so they never jump); the far one moves less when panning. */
-/* ---------------------------------------------------------------- box layout and link routing */
+/* ---------------------------------------------------------------- star layout */
 
-const APP_W = 176
-const APP_PAD = 10
-const POD_S = 8
-const POD_STEP = 12
-const PODS_PER_ROW = Math.floor((APP_W - 2 * APP_PAD + POD_STEP - POD_S) / POD_STEP)
-const PODS_TOP = APP_PAD + 34
-const CHIP_H = 16
-const CHIP_STEP = 20
-const NAME_CHARS = 21
-const VERSION_CHARS = 26
-const CHIP_CHARS = 26
-const NS_HEAD = 30
-const NS_PAD = 16
-const NS_GAP = 56
-const APP_GAP_X = 28
-const APP_GAP_Y = 22
+const GOLDEN = Math.PI * (3 - Math.sqrt(5))
+const POD_R = 3.6
+const MOON_R = 4.6
+const RING_GAP = 105
+const NAME_CHARS = 22
+const VERSION_CHARS = 24
 
-interface Box {
+interface Pt {
   x: number
   y: number
-  w: number
-  h: number
+}
+/** A namespace's run of apps on one ring, drawn as a faint band along it. */
+interface Arc {
+  ns: string
+  d: string
+  width: number
+  /** Where its name goes; none when the whole ring is one namespace (its apps' details say which). */
+  label: Pt | null
+  ghost: boolean
+  health: Health
 }
 interface Layout {
-  ns: Map<string, Box>
-  apps: Map<string, Box>
+  apps: Map<string, Pt>
+  /** Radius of each ring, inner first. */
+  orbits: number[]
+  arcs: Arc[]
+  hub: string | null
 }
 
-const podRows = (a: AppM) => Math.ceil(a.pods.length / PODS_PER_ROW)
+/** Circle size: grows with the pod count. */
+const appR = (a: AppM) => 14 + 4.5 * Math.sqrt(Math.max(1, a.pods.length))
 
-/** A pod's square inside its app box: rows under the name and version. */
-function podCell(i: number) {
-  return { x: APP_PAD + (i % PODS_PER_ROW) * POD_STEP, y: PODS_TOP + Math.floor(i / PODS_PER_ROW) * POD_STEP }
-}
-
-/** A helper's chip inside its app box, under the pods. */
-function chipRect(a: AppM, i: number): Box {
-  return { x: APP_PAD - 3, y: PODS_TOP + podRows(a) * POD_STEP + 2 + i * CHIP_STEP, w: APP_W - 2 * APP_PAD + 6, h: CHIP_H }
-}
-
-function appHeight(a: AppM) {
-  const pods = podRows(a) * POD_STEP
-  const chips = a.helpers.length * CHIP_STEP
-  return PODS_TOP + pods + (chips ? chips + 2 : 0) + APP_PAD - (pods || chips ? 4 : 10)
+/** Half the room an app needs along its ring: its circle, helpers, or its name and version, whichever is widest. */
+function room(a: AppM) {
+  const label = Math.max(Math.min(a.app.length, NAME_CHARS) * 6.6, Math.min(a.version.length, VERSION_CHARS) * 5.8) / 2
+  return Math.max(appR(a) + (a.helpers.length ? 16 : 6), label + 8)
 }
 
 /**
- * Apps sit in a grid inside their namespace box (by name, faded ones last); namespace boxes are packed in centred rows,
- * tallest first, about as wide as the view's shape asks. The same data always gives the same picture.
+ * The app most others depend on (most distinct apps linking to it) sits in the centre. Apps one link away sit on the
+ * first ring, two links away on the second, and so on; apps with no link to it share the outer ring. On each ring apps
+ * are ordered by the angle of their neighbours further in (so links stay short), then by namespace and name, and a
+ * namespace's apps that end up side by side get a band along the ring with its name.
  */
-function layout(m: Model, aspect: number): Layout {
-  const apps = new Map<string, Box>()
-  const blocks: { ns: string; ghost: boolean; w: number; h: number; place: { key: string; x: number; y: number; h: number }[] }[] = []
-  for (const n of m.nss.values()) {
-    const list = [...n.apps].sort((a, b) => Number(a.ghost) - Number(b.ghost) || a.app.localeCompare(b.app))
-    const cols = Math.max(1, Math.min(list.length, Math.ceil(Math.sqrt(list.length * 1.6))))
-    const place: { key: string; x: number; y: number; h: number }[] = []
-    let y = NS_HEAD + 4
-    let w = 0
-    for (let r = 0; r * cols < list.length; r++) {
-      const row = list.slice(r * cols, r * cols + cols)
-      const hs = row.map(appHeight)
-      row.forEach((a, c) => place.push({ key: a.key, x: NS_PAD + c * (APP_W + APP_GAP_X), y, h: hs[c] }))
-      w = Math.max(w, row.length * APP_W + (row.length - 1) * APP_GAP_X)
-      y += Math.max(...hs) + APP_GAP_Y
-    }
-    // At least as wide as the namespace's name plus its app count.
-    blocks.push({ ns: n.ns, ghost: n.ghost, w: Math.max(w + 2 * NS_PAD, n.ns.length * 8 + 110), h: y - APP_GAP_Y + NS_PAD, place })
-  }
-  const ns = new Map<string, Box>()
-  if (blocks.length === 0) return { ns, apps }
+function layout(m: Model): Layout {
+  const apps = [...m.apps.values()]
+  const pos = new Map<string, Pt>()
+  const angle = new Map<string, number>()
+  if (apps.length === 0) return { apps: pos, orbits: [], arcs: [], hub: null }
 
-  blocks.sort((a, b) => Number(a.ghost) - Number(b.ghost) || b.h - a.h || a.ns.localeCompare(b.ns))
-  const area = blocks.reduce((s, b) => s + (b.w + NS_GAP) * (b.h + NS_GAP), 0)
-  const maxW = Math.max(...blocks.map((b) => b.w), Math.sqrt(area * aspect))
-  const rows: { items: typeof blocks; w: number; h: number }[] = []
-  for (const b of blocks) {
-    const row = rows[rows.length - 1]
-    if (row && row.w + NS_GAP + b.w <= maxW) {
-      row.items.push(b)
-      row.w += NS_GAP + b.w
-      row.h = Math.max(row.h, b.h)
-    } else rows.push({ items: [b], w: b.w, h: b.h })
+  const incoming = new Map<string, Set<string>>()
+  const near = new Map<string, Set<string>>()
+  const link = (a: string, b: string) => {
+    if (!near.has(a)) near.set(a, new Set())
+    near.get(a)!.add(b)
   }
-  const widest = Math.max(...rows.map((r) => r.w))
-  let y = 0
-  for (const row of rows) {
-    let x = (widest - row.w) / 2
-    for (const b of row.items) {
-      ns.set(b.ns, { x, y, w: b.w, h: b.h })
-      for (const p of b.place) apps.set(p.key, { x: x + p.x, y: y + p.y, w: APP_W, h: p.h })
-      x += b.w + NS_GAP
-    }
-    y += row.h + NS_GAP
-  }
-  return { ns, apps }
-}
-
-/** The layout with dragged namespaces (and their apps) moved by their offsets. */
-function withOffsets(l: Layout, moved: Map<string, Off>): Layout {
-  if (moved.size === 0) return l
-  const shift = (b: Box, o: Off | undefined) => (o ? { ...b, x: b.x + o.dx, y: b.y + o.dy } : b)
-  return {
-    ns: new Map([...l.ns].map(([k, b]) => [k, shift(b, moved.get(k))])),
-    apps: new Map([...l.apps].map(([k, b]) => [k, shift(b, moved.get(k.slice(0, k.indexOf('/'))))])),
-  }
-}
-
-/**
- * Links run from box edge to box edge: out of the side facing the other box (a helper's link out of its chip's side),
- * as a smooth curve. Where on the side depends on the direction, so links to different places don't stack.
- */
-function route(m: Model, l: Layout) {
-  const out: { edge: Edge; d: string }[] = []
   for (const e of m.edges) {
-    const a = l.apps.get(e.from.key)
-    const b = l.apps.get(e.to.key)
-    if (!a || !b) continue
-    const i = e.helper ? e.from.helpers.indexOf(e.helper) : -1
-    const chip = i >= 0 ? chipRect(e.from, i) : null
-    const src = chip ? { x: a.x + chip.x, y: a.y + chip.y, w: chip.w, h: chip.h } : a
-    const s = anchor(src, b, chip !== null)
-    const t = anchor(b, src, false)
-    const k = clamp(Math.hypot(t.x - s.x, t.y - s.y) * 0.4, 24, 110)
-    out.push({ edge: e, d: `M${s.x},${s.y} C${s.x + s.nx * k},${s.y + s.ny * k} ${t.x + t.nx * k},${t.y + t.ny * k} ${t.x},${t.y}` })
+    if (!incoming.has(e.to.key)) incoming.set(e.to.key, new Set())
+    incoming.get(e.to.key)!.add(e.from.key)
+    link(e.from.key, e.to.key)
+    link(e.to.key, e.from.key)
   }
-  return out
+  const score = (a: AppM) => (a.ghost ? -1 : (incoming.get(a.key)?.size ?? 0) * 100 + (near.get(a.key)?.size ?? 0) * 10 + a.pods.length)
+  const hub = [...apps].sort((a, b) => score(b) - score(a) || a.key.localeCompare(b.key))[0]
+
+  // Rings by link distance from the hub; everything unreached shares the outer ring.
+  const dist = new Map([[hub.key, 0]])
+  const queue = [hub.key]
+  while (queue.length) {
+    const k = queue.shift()!
+    for (const n of near.get(k) ?? []) {
+      if (dist.has(n)) continue
+      dist.set(n, dist.get(k)! + 1)
+      queue.push(n)
+    }
+  }
+  const deepest = Math.max(0, ...dist.values())
+  const rings: AppM[][] = []
+  for (const a of apps) {
+    if (a.key === hub.key) continue
+    const d = dist.get(a.key) ?? deepest + 1
+    ;(rings[d - 1] ??= []).push(a)
+  }
+
+  pos.set(hub.key, { x: 0, y: 0 })
+  angle.set(hub.key, -Math.PI / 2)
+  const orbits: number[] = []
+  const arcs: Arc[] = []
+  let radius = appR(hub) + 20
+  for (const ring of rings) {
+    if (!ring?.length) continue
+    // Where each app would like to be: the mean angle of its already placed neighbours.
+    const want = new Map<string, number>()
+    for (const a of ring) {
+      let sx = 0
+      let sy = 0
+      for (const n of near.get(a.key) ?? []) {
+        const t = angle.get(n)
+        if (t === undefined || n === hub.key) continue
+        sx += Math.cos(t)
+        sy += Math.sin(t)
+      }
+      if (sx || sy) want.set(a.key, Math.atan2(sy, sx))
+    }
+    const norm = (t: number) => ((t % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)
+    ring.sort((a, b) => {
+      const wa = want.get(a.key)
+      const wb = want.get(b.key)
+      if (wa !== undefined && wb !== undefined && Math.abs(wa - wb) > 0.05) return norm(wa) - norm(wb)
+      return a.ns.localeCompare(b.ns) || a.app.localeCompare(b.app)
+    })
+    const rooms = ring.map((a) => 2 * room(a) + 14)
+    const need = rooms.reduce((s, r) => s + r, 0)
+    const maxR = Math.max(...ring.map(appR))
+    radius = Math.max(radius + RING_GAP, need / (2 * Math.PI), ring.length === 1 ? 0 : 140)
+    orbits.push(radius)
+    // Spread by room; then turn the whole ring so apps sit as close as they can to where they'd like to be.
+    const base: number[] = []
+    let acc = 0
+    for (const r of rooms) {
+      base.push(((acc + r / 2) / need) * 2 * Math.PI)
+      acc += r
+    }
+    let sx = 0
+    let sy = 0
+    ring.forEach((a, i) => {
+      const w = want.get(a.key)
+      if (w === undefined) return
+      sx += Math.cos(w - base[i])
+      sy += Math.sin(w - base[i])
+    })
+    const turn = sx || sy ? Math.atan2(sy, sx) : -Math.PI / 2
+    ring.forEach((a, i) => {
+      const t = base[i] + turn
+      angle.set(a.key, t)
+      pos.set(a.key, { x: Math.cos(t) * radius, y: Math.sin(t) * radius })
+    })
+
+    // Namespace bands: runs of neighbouring apps from the same namespace.
+    const runs: { ns: string; from: number; to: number }[] = []
+    ring.forEach((a, i) => {
+      const last = runs[runs.length - 1]
+      if (last && last.ns === a.ns) last.to = i
+      else runs.push({ ns: a.ns, from: i, to: i })
+    })
+    if (runs.length > 1 && runs[0].ns === runs[runs.length - 1].ns) {
+      const tail = runs.pop()!
+      runs[0].from = tail.from - ring.length
+    }
+    const at = (i: number) => angle.get(ring[(i + ring.length) % ring.length].key)! + (i < 0 ? -2 * Math.PI : 0)
+    const half = (i: number) => ((rooms[(i + ring.length) % ring.length] / 2 - 10) / need) * 2 * Math.PI
+    const width = 2.5
+    for (const r of runs) {
+      const ns = m.nss.get(r.ns)
+      const full = runs.length === 1
+      const t0 = full ? 0 : at(r.from) - half(r.from)
+      const t1 = full ? 2 * Math.PI - 0.0001 : at(r.to) + half(r.to)
+      const p = (t: number) => `${(Math.cos(t) * radius).toFixed(1)},${(Math.sin(t) * radius).toFixed(1)}`
+      const mid = full ? -Math.PI / 2 : (t0 + t1) / 2
+      arcs.push({
+        ns: r.ns,
+        d: `M${p(t0)} A${radius},${radius} 0 ${t1 - t0 > Math.PI ? 1 : 0} 1 ${p(t1)}`,
+        width,
+        label: full ? null : { x: Math.cos(mid) * (radius + maxR + 44), y: Math.sin(mid) * (radius + maxR + 44) + 4 },
+        ghost: ns?.ghost ?? false,
+        health: ns?.health ?? 'idle',
+      })
+    }
+    radius += maxR
+  }
+  return { apps: pos, orbits, arcs, hub: hub.key }
 }
 
-function anchor(a: Box, b: Box, sideOnly: boolean) {
-  const dx = b.x + b.w / 2 - (a.x + a.w / 2)
-  const dy = b.y + b.h / 2 - (a.y + a.h / 2)
-  if (sideOnly || Math.abs(dx) / (a.w + b.w) > Math.abs(dy) / (a.h + b.h)) {
-    const right = dx >= 0
-    const y = clamp(a.y + a.h / 2 + dy * 0.2, a.y + Math.min(8, a.h / 2), a.y + a.h - Math.min(8, a.h / 2))
-    return { x: right ? a.x + a.w : a.x, y, nx: right ? 1 : -1, ny: 0 }
-  }
-  const down = dy >= 0
-  const x = clamp(a.x + a.w / 2 + dx * 0.2, a.x + 14, a.x + a.w - 14)
-  return { x, y: down ? a.y + a.h : a.y, nx: 0, ny: down ? 1 : -1 }
+/** The layout with dragged apps moved by their offsets. */
+function withOffsets(l: Layout, moved: Map<string, Off>): Map<string, Pt> {
+  if (moved.size === 0) return l.apps
+  return new Map([...l.apps].map(([k, p]) => {
+    const o = moved.get(k)
+    return [k, o ? { x: p.x + o.dx, y: p.y + o.dy } : p]
+  }))
+}
+
+/** A pod's dot inside its app circle: one in the middle, more on a sunflower spiral. */
+function podPos(i: number, n: number, r: number) {
+  if (n === 1) return { x: 0, y: 0 }
+  const d = (r - POD_R - 4) * Math.sqrt((i + 0.5) / n)
+  return { x: Math.cos(i * GOLDEN) * d, y: Math.sin(i * GOLDEN) * d }
+}
+
+/** Where a helper's moon sits, relative to its app's centre: on the rim from the top right, clockwise. */
+function moonPos(a: AppM, h: Helper) {
+  const i = a.helpers.indexOf(h)
+  const t = -Math.PI / 4 + i * 0.6
+  const d = appR(a) + (h.kind === 'sidecar' ? 0 : 9)
+  return { x: Math.cos(t) * d, y: Math.sin(t) * d, d }
+}
+
+/** A gently bent link from circle edge to circle edge. */
+function curve(ax: number, ay: number, ar: number, bx: number, by: number, br: number) {
+  const dx = bx - ax
+  const dy = by - ay
+  const len = Math.hypot(dx, dy) || 1
+  const ux = dx / len
+  const uy = dy / len
+  const sx = ax + ux * (ar + 2)
+  const sy = ay + uy * (ar + 2)
+  const tx = bx - ux * (br + 5)
+  const ty = by - uy * (br + 5)
+  const bend = Math.min(40, len * 0.12)
+  return `M${sx},${sy} Q${(sx + tx) / 2 - uy * bend},${(sy + ty) / 2 + ux * bend} ${tx},${ty}`
 }
 
 function starField() {

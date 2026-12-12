@@ -83,26 +83,27 @@ The filter box matches versions too.
 The **☰ List / ✦ Graph** switch in the header shows the same pods as a map of the cluster, drawn as space. Your
 choice is kept in the URL (`?view=graph`).
 
-- **Namespace = big box, app = box inside it, pod = small square inside its app.** Each app box shows the app's
-  name and version; its **border colour is the app's health** and each pod square is coloured by that pod's health
-  (the list's health colours). Apps sit in a grid in their namespace, by name; namespaces are packed in rows, so the
-  same cluster always gives the same picture.
+- **A star map.** The app most other apps depend on (most distinct apps linking to it, e.g. `pgaas`) sits in the
+  centre with a glow. The first ring holds the apps one link away from it, the next ring two links away, and so on;
+  apps with no link to it share the outer ring. On each ring apps sit close to the neighbours they link to, then by
+  namespace and name, and a namespace's neighbouring apps share a segment of the ring with its name (click it for
+  the namespace's details).
+- **App = circle, pod = dot inside it.** The circle's border is the app's health, each pod dot is coloured by that
+  pod's health (the list's health colours), and the name and version sit under the circle.
 - **Arrows are configured connections:** app A → app B when A's env vars (literal values, ConfigMap refs,
   `envFrom` ConfigMaps) or mounted ConfigMaps name one of B's Services. Both full names (`postgres.pgaas.svc:5432`)
   and short names (`http://rpaas-pgaas-agent:8080`) count. A short name only counts when it reads like a host:
   after `://` or `@`, before `:port`, or as the whole value of a key like `DB_HOST` or `API_URL`. This is how the
   apps are *configured*, not live traffic. **Secrets are never read**, so a database URL that lives in a Secret
   draws no arrow.
-- **Helpers are chips inside their app's box**, not apps of their own. A **native sidecar** (an init container with
-  `restartPolicy: Always`, e.g. pgaas-agent inside Falcon's pod) has a solid border. A **helper pod**, a workload
-  named `<app>-…-agent` in the same namespace (e.g. `rpaas-pgaas-agent`), has a dashed border. A chip's border is its
-  health, and a failing helper colours its app too. The app's details list its helpers.
-- **Links run from box edge to box edge.** A link a helper holds leaves from its chip and is drawn thin, dashed and
-  faint until the app is in focus, so the app-to-app links stand out. Hover or click an app to light up its links
-  and dim everything else.
-- **Move around:** drag the background to pan, scroll to zoom (or use **+ / −**), **⤢** fits everything. Drag a
-  namespace (or any app in it) to move the namespace with its apps; it stays where you drop it. **↺** resets the
-  layout.
+- **Helpers are moons on their app's rim**, not apps of their own. A **native sidecar** (an init container with
+  `restartPolicy: Always`, e.g. pgaas-agent inside Falcon's pod) is a solid moon. A **helper pod**, a workload named
+  `<app>-…-agent` in the same namespace (e.g. `rpaas-pgaas-agent`), is a ring on a short tether. A moon's colour is
+  its health, and a failing helper colours its app too. The app's details list its helpers.
+- **Links a helper holds start at its moon** and are drawn thin, dashed and faint until the app is in focus, so the
+  app-to-app links stand out. Hover or click an app to light up its links and dim everything else.
+- **Move around:** drag the background to pan, scroll to zoom (or use **+ / −**), **⤢** fits everything. Drag an
+  app to move it; it stays where you drop it. **↺** resets the layout.
 - **Details, bottom right:** click a namespace, app or pod. A namespace shows its apps and health counts and can
   filter the view to it; an app shows its pods and connections (with the env var or ConfigMap key each was found
   in, never the value); a pod shows status, restarts, node and IP, and **Open pod details** opens it. Hovering an
@@ -148,7 +149,7 @@ one workload), and Restart pod / Delete pod for a pod.
 ![Restart and Scale in the graph](screenshots/28-graph-app-actions.png)
 
 **Scaled to 0.** A Deployment or StatefulSet at 0 replicas has no pods, but it stays in the list (tagged
-*scaled to 0*) and in the graph (a dashed app box that says *scaled to 0*), with **Scale** for ADMINs to bring it back.
+*scaled to 0*) and in the graph (an empty dashed circle with a 0), with **Scale** for ADMINs to bring it back.
 
 ![Scaled to 0 in the list](screenshots/32-scaled-to-zero-list.png)
 
