@@ -166,12 +166,10 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
         {/* One toolbar: where you are, the filter, how the cluster and the selected namespaces are doing, the view. */}
         <header className="toolbar">
           <div className="crumbs">
-            <h1>{nsFilter.length === 0 ? 'All namespaces' : nsFilter.length === 1 ? nsFilter[0] : `${nsFilter.length} namespaces`}</h1>
-            {nsFilter.length > 1 && (
-              <span className="crumb-note" title={nsFilter.join(', ')}>
-                {nsFilter.join(' · ')}
-              </span>
-            )}
+            {/* Several namespaces: the sidebar highlights which; the tooltip names them. */}
+            <h1 title={nsFilter.length > 1 ? nsFilter.join(', ') : undefined}>
+              {nsFilter.length === 0 ? 'All namespaces' : nsFilter.length === 1 ? nsFilter[0] : `${nsFilter.length} namespaces`}
+            </h1>
           </div>
           <div className="search-box">
             <span className="search-icon">⌕</span>

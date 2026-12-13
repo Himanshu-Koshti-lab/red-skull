@@ -6,6 +6,9 @@ All notable changes to Red Skull. Versions follow [Semantic Versioning](https://
 
 ## [1.8.0] - 2026-12-13
 
+### Fixed
+- **Toolbar title with several namespaces** no longer shrinks to `2 namesp…`: their names moved to its tooltip.
+
 ### Changed
 - **UI revamp, each fact said once (as in PGaas).** The top bar, the six stat tiles and the cluster pills become one
   **toolbar**: the namespace, the filter box (moved up from the list and the graph), a compact **cluster strip**
