@@ -23,7 +23,8 @@ All notable changes to Red Skull. Versions follow [Semantic Versioning](https://
   shows its details; the card's title bar closes it. ⊞ / ⊟ open or close every app. Connections run circle to
   circle while apps are closed. An open card is a tree: each owner straight above its pods, each pod above the config
   only it uses, links straight down with square bends. Apps are layered by their connections (caller above what
-  it calls) and linked by square lines.
+  it calls) and linked by square lines. A link from an open app leaves over its card's top edge and runs beside it, never
+  through its resources.
 - **Graph: a map of Kubernetes resources.** The graph view now shows, per app card inside each namespace box, its
   Ingresses, Services, Deployment / StatefulSet / DaemonSet, current ReplicaSets, pods, ConfigMaps, Secrets and PVCs,
   linked the way Kubernetes links them (owner, Service selector, Ingress rules, volumes / env / envFrom), plus the

@@ -134,9 +134,11 @@ the clearest map; *All namespaces* shows them all, packed side by side.
 - **Move around:** drag to pan, scroll to zoom (or **+ / −**), **⤢** fits everything.
 - **Filter box:** keeps the apps with a resource whose name, kind, app, namespace or status matches.
 
-![Falcon's Deployment clicked: its ReplicaSet, pod and configured connections light up](screenshots/38-graph-focus.png)
+![Falcon opened from its circle: its resources as a tree, its links to ers and pgaas lit, the app panel](screenshots/38-graph-focus.png)
 
 ![A Secret clicked: the pod that uses it and how](screenshots/39-graph-secret.png)
+
+![Every app in infra-dev opened (⊞): each pod above the config only it uses](screenshots/40-graph-open-all.png)
 
 The graph is refreshed every 15 s while *live* is on, and only while it is showing.
 
