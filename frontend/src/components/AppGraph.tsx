@@ -287,7 +287,7 @@ export default function AppGraph(props: Props) {
     if (!a || !b) return null
     const hot = lit?.edges.has(e.id)
     return (
-      <path key={e.id} d={treePath(a, b)} className={`tp-edge ${e.type} ${hot ? 'hot' : lit ? 'dim' : ''}`}>
+      <path key={e.id} d={treePath(a, b, e.type)} className={`tp-edge ${e.type} ${hot ? 'hot' : lit ? 'dim' : ''}`}>
         <title>{edgeTitle(e)}</title>
       </path>
     )
@@ -417,7 +417,11 @@ export default function AppGraph(props: Props) {
                   />
                 )
               }
-              const nameMax = Math.floor((b.w - 150) / 7.6)
+              // Title bar: name and version on the left, health on the right; the version gives way first.
+              const room = b.w - 32 - (s.label.length + (s.ready ? s.ready.length + 1 : 0)) * 6.7 - 14 - 25
+              const ver = app?.version ? short(app.version, 14) : ''
+              const showVer = ver && room - (ver.length + 1) * 6.4 >= Math.min(c.app.length, 8) * 7.6
+              const nameMax = Math.floor((room - (showVer ? (ver.length + 1) * 6.4 : 0)) / 7.6)
               return (
                 <g key={c.key} className={`tp-card ${c.health} ${c.ghost ? 'ghost' : ''} ${isSel}`} transform={`translate(${b.x},${b.y})`}>
                   <rect className="tp-card-box" width={b.w} height={b.h} rx={10} />
@@ -431,8 +435,8 @@ export default function AppGraph(props: Props) {
                     <rect className="tp-card-headbox" width={b.w} height={CARD_HEAD - 4} rx={10} />
                     <circle className={`tp-card-dot ${c.health}`} cx={14} cy={16} r={4.5} />
                     <text className="tp-card-name" x={25} y={20}>
-                      {short(c.app, Math.max(8, nameMax))}
-                      {app?.version && <tspan className="tp-card-version"> {short(app.version, 14)}</tspan>}
+                      {short(c.app, Math.max(6, nameMax))}
+                      {showVer && <tspan className="tp-card-version"> {ver}</tspan>}
                     </text>
                     <text className={`tp-card-health ${c.health}`} x={b.w - 32} y={20} textAnchor="end">
                       {s.label}
@@ -1111,8 +1115,7 @@ function companions(keys: string[]): Map<string, { base: string; name: string }>
 
 const ICON = 32
 const CELL_W = 116
-const CELL_H = 82
-const PER_LINE = 4
+const CELL_H = 92
 const CARD_PAD = 12
 const CARD_HEAD = 34
 const CARD_GAP = 24
@@ -1178,6 +1181,23 @@ const ROW: Record<string, number> = {
   Secret: 3,
   PersistentVolumeClaim: 3,
 }
+/** Rows of an open app's tree; StatefulSets and DaemonSets own their pods, so they sit just above them. */
+const TREE_ROW: Record<string, number> = {
+  Ingress: 0,
+  Deployment: 0,
+  Service: 1,
+  ReplicaSet: 1,
+  StatefulSet: 1,
+  DaemonSet: 1,
+  Pod: 2,
+  ConfigMap: 3,
+  Secret: 3,
+  PersistentVolumeClaim: 3,
+}
+/** Who gets the spot when two want it: the owner chain stays straight. */
+const TIE: Record<string, number> = { Deployment: 0, ReplicaSet: 0, StatefulSet: 0, DaemonSet: 0, Ingress: 1, Service: 1, PersistentVolumeClaim: 2, ConfigMap: 3, Secret: 4 }
+/** Bend height per kind of link, so links of different kinds don't run on top of each other. */
+const JOG: Record<string, number> = { owns: -5, routes: -5, selects: 0, uses: 5, mounts: 5 }
 const ORDER = ['Ingress', 'Service', 'Deployment', 'StatefulSet', 'DaemonSet', 'ReplicaSet', 'Pod', 'ConfigMap', 'Secret', 'PersistentVolumeClaim']
 
 interface TNode extends TopologyNode {
@@ -1277,17 +1297,7 @@ function layoutTopo(t: Topo, aspect: number, open: Set<string>) {
       inner.set(c.key, { w: BUB, h: BUB, at: new Map() })
       continue
     }
-    const rows: TNode[][] = [[], [], [], []]
-    for (const n of c.nodes) rows[ROW[n.kind] ?? 3].push(n)
-    const lines = rows.filter((r) => r.length).flatMap((r) => Array.from({ length: Math.ceil(r.length / PER_LINE) }, (_, i) => r.slice(i * PER_LINE, i * PER_LINE + PER_LINE)))
-    const widest = Math.max(1, ...lines.map((l) => l.length))
-    const w = Math.max(widest * CELL_W + 2 * CARD_PAD, 170)
-    const at = new Map<string, Pt>()
-    lines.forEach((line, li) => {
-      const left = (w - line.length * CELL_W) / 2
-      line.forEach((n, i) => at.set(n.id, { x: left + i * CELL_W + CELL_W / 2, y: CARD_HEAD + li * CELL_H + ICON / 2 + 4 }))
-    })
-    inner.set(c.key, { w, h: CARD_HEAD + lines.length * CELL_H - 8, at })
+    inner.set(c.key, treeLayout(c, t.edges))
   }
 
   // Namespaces, real ones first; within each, cards with more resources first.
@@ -1503,13 +1513,85 @@ function arcPath(r: number, a0: number, a1: number) {
   return `M${x0},${y0} A${r},${r} 0 ${a1 - a0 > Math.PI ? 1 : 0} 1 ${x1},${y1}`
 }
 
-/** Inside a card: from the bottom of one icon down to the top of the next. */
-function treePath(a: Pt, b: Pt) {
+/**
+ * An open app's resources as a tree, so links run straight down: Ingress and Deployment; Service, ReplicaSet,
+ * StatefulSet and DaemonSet; pods; ConfigMaps, Secrets and PVCs. Pods are grouped by owner; each resource above
+ * sits over the middle of what it links down to (its owner first, so the ownership chain is one straight column),
+ * each one below under the middle of the pods that use it. Where two want the same spot, the later one moves right.
+ */
+function treeLayout(c: TCard, allEdges: TEdge[]) {
+  const ids = new Set(c.nodes.map((n) => n.id))
+  const edges = allEdges.filter((e) => e.type !== 'connects' && ids.has(e.from.id) && ids.has(e.to.id))
+  const kids = new Map<string, string[]>()
+  const parents = new Map<string, string[]>()
+  const owner = new Map<string, string>()
+  for (const e of edges) {
+    ;(kids.get(e.from.id) ?? kids.set(e.from.id, []).get(e.from.id)!).push(e.to.id)
+    ;(parents.get(e.to.id) ?? parents.set(e.to.id, []).get(e.to.id)!).push(e.from.id)
+    if (e.type === 'owns' && !owner.has(e.to.id)) owner.set(e.to.id, e.from.id)
+  }
+  const rows: TNode[][] = [[], [], [], []]
+  for (const n of c.nodes) rows[TREE_ROW[n.kind] ?? 3].push(n)
+  const x = new Map<string, number>()
+  const mean = (list: string[] | undefined) => {
+    const xs = (list ?? []).map((id) => x.get(id)).filter((v): v is number => v !== undefined)
+    return xs.length ? xs.reduce((s, v) => s + v, 0) / xs.length : null
+  }
+  const place = (row: TNode[], want: (n: TNode) => number | null) => {
+    const items = row.map((n) => ({ n, d: want(n) }))
+    const known = items.filter((i) => i.d !== null).sort((a, b) => a.d! - b.d! || (TIE[a.n.kind] ?? 9) - (TIE[b.n.kind] ?? 9) || a.n.name.localeCompare(b.n.name))
+    let last = -Infinity
+    for (const i of known) {
+      last = Math.max(i.d!, last + CELL_W)
+      x.set(i.n.id, last)
+    }
+    for (const i of items.filter((i) => i.d === null)) {
+      last = last === -Infinity ? 0 : last + CELL_W
+      x.set(i.n.id, last)
+    }
+  }
+  // Pods side by side, grouped by owner; then upwards over their pods, then the volumes and config under them.
+  rows[2].sort((a, b) => (owner.get(a.id) ?? '~').localeCompare(owner.get(b.id) ?? '~') || a.name.localeCompare(b.name))
+  rows[2].forEach((n, i) => x.set(n.id, i * CELL_W))
+  place(rows[1], (n) => mean(kids.get(n.id)))
+  // Then each owner's pods straight under it (a Service pushed in between moves them, not the owner).
+  const group = new Map<string, TNode[]>()
+  for (const n of rows[2]) {
+    const o = owner.get(n.id)
+    if (o && x.has(o)) (group.get(o) ?? group.set(o, []).get(o)!).push(n)
+  }
+  const before = new Map(rows[2].map((n) => [n.id, x.get(n.id)!]))
+  place(rows[2], (n) => {
+    const o = owner.get(n.id)
+    const g = o ? group.get(o) : undefined
+    return g ? x.get(o!)! + (g.indexOf(n) - (g.length - 1) / 2) * CELL_W : before.get(n.id)!
+  })
+  place(rows[0], (n) => mean(kids.get(n.id)))
+  place(rows[3], (n) => mean(parents.get(n.id)))
+
+  const xs = [...x.values()]
+  const minX = Math.min(...xs)
+  const span = Math.max(...xs) - minX + CELL_W
+  // Wide enough for the title bar's name, version and health.
+  const w = Math.max(span + 2 * CARD_PAD, 270)
+  const left = (w - span) / 2 + CELL_W / 2 - minX
+  const at = new Map<string, Pt>()
+  const used = rows.filter((r) => r.length)
+  used.forEach((row, li) => row.forEach((n) => at.set(n.id, { x: left + x.get(n.id)!, y: CARD_HEAD + li * CELL_H + ICON / 2 + 4 })))
+  return { w, h: CARD_HEAD + used.length * CELL_H - 14, at }
+}
+
+/** Inside a card: straight down from one icon to the next, with one square bend when they are not in line. */
+function treePath(a: Pt, b: Pt, type: string) {
   const sy = a.y + ICON / 2 + 1
   const ty = b.y - ICON / 2 - 1
   if (ty <= sy) return `M${a.x},${a.y} L${b.x},${b.y}`
-  const m = (sy + ty) / 2
-  return `M${a.x},${sy} C${a.x},${m} ${b.x},${m} ${b.x},${ty}`
+  if (Math.abs(a.x - b.x) < 1) return `M${a.x},${sy} V${ty}`
+  // The bend sits just above the child, below the parent's label; each kind of link at its own height.
+  const m = ty - 13 + (JOG[type] ?? 0)
+  const r = 6
+  const dir = b.x > a.x ? 1 : -1
+  return `M${a.x},${sy} V${m - r} Q${a.x},${m} ${a.x + dir * r},${m} H${b.x - dir * r} Q${b.x},${m} ${b.x},${m + r} V${ty}`
 }
 
 /** Between cards: a smooth curve from the workload to the Service it is configured to reach. */

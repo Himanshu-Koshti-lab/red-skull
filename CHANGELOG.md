@@ -11,7 +11,8 @@ All notable changes to Red Skull. Versions follow [Semantic Versioning](https://
   and health (Healthy / Degraded / Failing / Scaled to 0 / No pods, pods ready), the circle in the health colour and
   an outer ring with one segment per pod. Clicking a circle opens it in place into its resource card (below) and
   shows its details; the card's title bar closes it. ⊞ / ⊟ open or close every app. Connections run circle to
-  circle while apps are closed.
+  circle while apps are closed. An open card is a tree: each owner straight above its pods, links straight down
+  with square bends.
 - **Graph: a map of Kubernetes resources.** The graph view now shows, per app card inside each namespace box, its
   Ingresses, Services, Deployment / StatefulSet / DaemonSet, current ReplicaSets, pods, ConfigMaps, Secrets and PVCs,
   linked the way Kubernetes links them (owner, Service selector, Ingress rules, volumes / env / envFrom), plus the
