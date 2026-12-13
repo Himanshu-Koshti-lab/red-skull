@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { api, podHealth, type ClusterInfo, type Health, type Me, type PodSummary, type ScaledDown } from '../api'
-import { readQuery, usePoll, writeQuery } from '../hooks'
+import { api, podHealth, type ClusterInfo, type Health, type Me, type PodSummary, type PortForward, type ScaledDown } from '../api'
+import { readQuery, useListening, usePoll, writeQuery } from '../hooks'
 import { PauseButton, Toast, type Notify } from './Actions'
 import AppGraph from './AppGraph'
 import PodList from './PodList'
@@ -37,8 +37,14 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
   // The graph's resources and their links, for the selected namespaces.
   const nsKey = nsFilter.join(',')
   const topology = usePoll(() => (view === 'graph' ? api.topology(nsKey ? nsKey.split(',') : []) : Promise.resolve(null)), [view, nsKey], autoRefresh ? 15000 : 0)
-  // The sidebar's port-forwards: main apps and their local ports change with deploys only.
+  // Port-forwards of the main apps (list's Port column): they change with deploys only.
   const ports = usePoll(api.ports, [], 60000)
+  const listeningOn = useListening((ports.data ?? []).map((f) => f.localPort))
+  const forwards = useMemo(() => {
+    const m = new Map<string, { f: PortForward; up: boolean }>()
+    for (const f of ports.data ?? []) m.set(`${f.namespace}/${f.app}`, { f, up: !!listeningOn.get(f.localPort) })
+    return m
+  }, [ports.data, listeningOn])
 
   useEffect(() => {
     if (!needsDefault.current || !cluster.data || !namespaces.data) return
@@ -171,8 +177,6 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
         onPick={pickNs}
         onPickSet={pickSet}
         paused={pausedNs}
-        forwards={ports.data ?? []}
-        notify={notify}
         onSignOut={onSignOut}
       />
 
@@ -236,6 +240,8 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
               pods={filtered}
               scaledDown={idle}
               actions={canAct ? { notify, onChanged: afterAction } : null}
+              forwards={forwards}
+              notify={notify}
               loading={pods.loading && !pods.data}
               error={pods.error}
               compact={!!selected}

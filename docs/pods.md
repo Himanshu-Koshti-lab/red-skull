@@ -11,15 +11,6 @@ Clicking a pod opens its [details](pod-details.md).
 A URL that names no namespace opens on the **default namespaces**, *infra-dev* and *product-dev* (setting
 `redskull.default-namespaces`, see [Configuration](configuration.md)). *All namespaces* still shows everything.
 
-<img src="screenshots/41-sidebar-port-forwards.png" alt="Sidebar port forwards" width="248" align="right">
-
-- **Port forwards** (below the namespaces): the main apps only (Hawkeye, PGaas, Red Skull, ...; no agents or
-  databases) with their local port. A green dot means it is forwarding on this machine: click to open it. A
-  hollow dot means it is not: click to copy the `kubectl port-forward` command and run it in a terminal (Red Skull
-  runs in the cluster, so it can't start one for you). Your browser checks every 5 seconds. An app is listed when
-  its Service has the `redskull.dev/local-port` annotation or is in the `redskull.local-ports` setting (the dev
-  overlay lists each repo's `make port-forward` port).
-
 - **Namespaces:** *All namespaces*, then every namespace with its pod count and a dot showing its worst pod health:
   green healthy, amber pending, coral failing, grey completed, hollow empty. **Click a namespace to add it to
   the view, click it again to remove it**: the list, the cluster header and the graph cover all the selected
@@ -79,6 +70,17 @@ The tag next to an app shows how it runs:
 - **App rows** show pods, ready containers and restarts.
 - Click a row to collapse or expand it. *Expand* / *Apps* / *Namespaces* expands everything, or collapses all apps
   or all namespaces. Your browser remembers what is collapsed.
+
+## Port column
+
+![Port column](screenshots/41-list-port-column.png)
+
+The list's **Port** column (after IP) shows the local port of the main apps only (Hawkeye, PGaas, Red Skull, ...;
+no agents or databases). Green `:8195` means it is forwarding on this machine: click to open it. Hollow
+`:8102 copy` means it is not: click to copy the `kubectl port-forward` command and run it in a terminal (Red Skull
+runs in the cluster, so it can't start one for you). Your browser checks every 5 seconds. An app gets a port when
+its Service has the `redskull.dev/local-port` annotation or is in the `redskull.local-ports` setting (the dev
+overlay lists each repo's `make port-forward` port). The column is hidden while the details panel is open.
 
 ## Versions
 

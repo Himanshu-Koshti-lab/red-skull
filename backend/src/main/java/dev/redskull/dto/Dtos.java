@@ -13,7 +13,7 @@ public final class Dtos {
 	}
 
 	/**
-	 * A main app's port-forward for the sidebar: Service {@code service} port {@code port} goes to
+	 * A main app's port-forward for the list's Port column: Service {@code service} port {@code port} goes to
 	 * {@code localhost:localPort}. Only Services with a known local port are listed.
 	 */
 	public record PortForward(String namespace, String app, String service, int port, int localPort) {

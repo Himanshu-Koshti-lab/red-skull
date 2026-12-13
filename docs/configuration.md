@@ -17,7 +17,7 @@ passed as an argument (`--redskull.allow-exec=false`).
 | `redskull.allow-actions` | `REDSKULL_ALLOW_ACTIONS` | `true` | Allow ADMINs to restart workloads, scale and delete pods (audited in `rs_action_event`) |
 | `redskull.max-log-lines` | `REDSKULL_MAX_LOG_LINES` | `5000` | Largest `tail` a client may request |
 | `redskull.default-namespaces` | `REDSKULL_DEFAULT_NAMESPACES` | `infra-dev,product-dev` | Namespaces selected when the URL names none (those that exist). Empty = all namespaces |
-| `redskull.local-ports` | `REDSKULL_LOCAL_PORTS` | empty | Sidebar port forwards: the main apps and their local ports, `namespace/service=port`, comma-separated (the dev overlay lists every repo's `LOCAL_PORT`). Only these and Services with the `redskull.dev/local-port` annotation (which wins) are listed |
+| `redskull.local-ports` | `REDSKULL_LOCAL_PORTS` | empty | List Port column: the main apps and their local ports, `namespace/service=port`, comma-separated (the dev overlay lists every repo's `LOCAL_PORT`). Only these and Services with the `redskull.dev/local-port` annotation (which wins) are listed |
 | `spring.datasource.url` | `SPRING_DATASOURCE_URL` | from PGaas | JDBC URL of Red Skull's database. In Kubernetes it comes from the Secret `red-skull-db` (pgaas-agent); locally from `scripts/pgaas-db.sh` |
 | `spring.datasource.username` / `.password` | `SPRING_DATASOURCE_USERNAME` / `_PASSWORD` | from PGaas | Its login |
 | `redskull.security.users[n].username` | | `admin`, `viewer` | Seed user: created on the first start that sees it |

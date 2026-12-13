@@ -12,7 +12,7 @@ export interface ClusterInfo {
   defaultNamespaces: string[]
 }
 
-/** A main app's port-forward (sidebar): Service port `port` on localhost:`localPort`. */
+/** A main app's port-forward (list's Port column): Service port `port` on localhost:`localPort`. */
 export interface PortForward {
   namespace: string
   app: string

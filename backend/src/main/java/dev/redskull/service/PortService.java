@@ -8,7 +8,7 @@ import org.springframework.stereotype.Service;
 import java.util.*;
 
 /**
- * The sidebar's port-forwards: the main apps only, i.e. the Services with a known local port (the
+ * The list's Port column: the main apps only, i.e. the Services with a known local port (the
  * {@code redskull.dev/local-port} annotation, else the {@code redskull.local-ports} setting). Agents, databases and
  * other internal Services have none, so they are left out. Red Skull runs in the cluster and cannot forward to your
  * machine: the browser checks whether the forward is up and offers the command.

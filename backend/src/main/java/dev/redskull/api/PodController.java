@@ -68,7 +68,7 @@ public class PodController {
 				: Arrays.stream(namespaces.split(",")).map(String::trim).filter(n -> !n.isEmpty()).toList());
 	}
 
-	/** The sidebar's port-forwards: main apps with a known local port. */
+	/** The list's Port column: main apps with a known local port. */
 	@GetMapping("/ports")
 	public List<PortForward> ports() {
 		return ports.forwards();
