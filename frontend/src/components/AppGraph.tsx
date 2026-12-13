@@ -293,13 +293,14 @@ export default function AppGraph(props: Props) {
     )
   }
   // Links between apps: from the resource when its app is open, else from the app's circle; one line per pair.
-  const end = (n: TNode) => {
+  // A resource in an open card is reached over the card's top edge, so the link never runs through its other resources.
+  const end = (n: TNode): (End & { k: string }) | null => {
     const p = lay.nodes.get(n.id)
-    if (p) return { p, r: ICON / 2 + 3, k: n.id }
     const b = lay.cards.get(n.card)
-    return b && !open.has(n.card) ? { p: { x: b.x + b.w / 2, y: b.y + b.h / 2 }, r: BUB_R + 10, k: n.card } : null
+    if (p && b) return { x: p.x, y: p.y, r: ICON / 2 + 3, top: b.y, box: b, k: n.id }
+    return b && !open.has(n.card) ? { x: b.x + b.w / 2, y: b.y + b.h / 2, r: BUB_R + 10, k: n.card } : null
   }
-  const links = new Map<string, { id: string; a: { p: Pt; r: number }; b: { p: Pt; r: number }; edges: TEdge[]; hot: boolean }>()
+  const links = new Map<string, { id: string; a: End; b: End; edges: TEdge[]; hot: boolean }>()
   for (const e of topo.edges) {
     if (e.type !== 'connects') continue
     const a = end(e.from)
@@ -310,8 +311,8 @@ export default function AppGraph(props: Props) {
     l.edges.push(e)
     if (lit?.edges.has(e.id)) l.hot = true
   }
-  const drawLink = (l: { id: string; a: { p: Pt; r: number }; b: { p: Pt; r: number }; edges: TEdge[]; hot: boolean }) => (
-    <path key={l.id} d={connectPath(l.a.p, l.b.p, l.a.r, l.b.r)} className={`tp-edge connects ${l.hot ? 'hot' : lit ? 'dim' : ''}`} markerEnd="url(#sp-arrow)">
+  const drawLink = (l: { id: string; a: End; b: End; edges: TEdge[]; hot: boolean }) => (
+    <path key={l.id} d={connectPath(l.a, l.b)} className={`tp-edge connects ${l.hot ? 'hot' : lit ? 'dim' : ''}`} markerEnd="url(#sp-arrow)">
       <title>{l.edges.map(edgeTitle).join('\n')}</title>
     </path>
   )
@@ -1681,32 +1682,44 @@ function treePath(a: Pt, b: Pt, type: string) {
   return ortho([{ x: a.x, y: sy }, { x: a.x, y: m }, { x: b.x, y: m }, { x: b.x, y: ty }], 6)
 }
 
+/** One end of a link between apps: a circle (centre, radius) or a resource in an open card (top: the card's top). */
+interface End extends Pt {
+  r: number
+  top?: number
+  /** The open card it sits in: the line runs down beside it, not through it. */
+  box?: Box
+}
+
 /**
- * Between apps: square lines that leave the bottom of the source. To the next row down: down, across, down into the
- * target's top. Further down, up, or in the same row: across to the gap beside the target's column, along it, and
- * into the target (its top from above, its bottom from below).
+ * Between apps: square lines. They leave a circle at its bottom, and a resource in an open card upwards over the
+ * card's top edge. To the next row: one bend. Further: along the gap beside the target's column. They enter a circle
+ * at its top (or bottom, from below), and a resource in an open card from above its card.
  */
-function connectPath(a: Pt, b: Pt, ra = ICON / 2 + 3, rb = ICON / 2 + 3) {
+function connectPath(a: End, b: End) {
   const G = 15
   const st = lane(a.x, 60) * 4
-  const sy = a.y + ra
-  const m1 = sy + G + st
-  const side = b.x >= a.x ? -1 : 1
-  const cx = b.x + (side * (BUB + CARD_GAP)) / 2
-  if (Math.abs(a.y - b.y) < 1) {
-    return ortho([{ x: a.x, y: sy }, { x: a.x, y: m1 }, { x: b.x, y: m1 }, { x: b.x, y: b.y + rb + 3 }])
+  const start: Pt = a.top !== undefined ? { x: a.x, y: a.y - ICON / 2 - 1 } : { x: a.x, y: a.y + a.r }
+  const y0 = a.top !== undefined ? a.top - G + st : a.y + a.r + G + st
+  let y1: number
+  let fin: Pt
+  if (b.top !== undefined) {
+    y1 = b.top - G + st
+    fin = { x: b.x, y: b.y - ICON / 2 - 3 }
+  } else if (b.y - b.r > y0) {
+    y1 = b.y - b.r - G + st
+    fin = { x: b.x, y: b.y - b.r - 3 }
+  } else {
+    y1 = b.y + b.r + G + st
+    fin = { x: b.x, y: b.y + b.r + 3 }
   }
-  if (b.y > a.y) {
-    const ty = b.y - rb - 3
-    const m2 = b.y - rb - G + st
-    if (m2 - m1 < G) {
-      const m = (sy + ty) / 2 + st
-      return ortho([{ x: a.x, y: sy }, { x: a.x, y: m }, { x: b.x, y: m }, { x: b.x, y: ty }])
-    }
-    return ortho([{ x: a.x, y: sy }, { x: a.x, y: m1 }, { x: cx, y: m1 }, { x: cx, y: m2 }, { x: b.x, y: m2 }, { x: b.x, y: ty }])
+  if (Math.abs(y1 - y0) < 2 * G + 2) {
+    const m = (y0 + y1) / 2
+    return ortho([start, { x: a.x, y: m }, { x: b.x, y: m }, fin])
   }
-  const m2 = b.y + rb + G + st
-  return ortho([{ x: a.x, y: sy }, { x: a.x, y: m1 }, { x: cx, y: m1 }, { x: cx, y: m2 }, { x: b.x, y: m2 }, { x: b.x, y: b.y + rb + 3 }])
+  let cx = b.x + ((b.x >= a.x ? -1 : 1) * (BUB + CARD_GAP)) / 2
+  const box = a.box
+  if (box && cx > box.x - G && cx < box.x + box.w + G) cx = b.x < box.x + box.w / 2 ? box.x - G : box.x + box.w + G
+  return ortho([start, { x: a.x, y: y0 }, { x: cx, y: y0 }, { x: cx, y: y1 }, { x: b.x, y: y1 }, fin])
 }
 
 function nodeLabel(n: TNode) {
