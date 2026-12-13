@@ -3,7 +3,7 @@ import { age, podHealth, type Health, type PodSummary, type ScaledDown } from '.
 import { ScaleUp, type Notify } from './Actions'
 import { versionsOf } from '../format'
 
-type SortKey = 'name' | 'status' | 'restarts' | 'age' | 'node'
+type SortKey = 'name' | 'version' | 'status' | 'restarts' | 'age' | 'node'
 
 interface Props {
   pods: PodSummary[]
@@ -30,6 +30,8 @@ interface AppGroup {
   ready: number
   total: number
   restarts: number
+  /** The versions its pods run, most common first: several while a rollout is under way. */
+  versions: { version: string; count: number }[]
 }
 
 interface NsGroup {
@@ -77,7 +79,7 @@ export default function PodList({ pods, scaledDown, actions, loading, error, com
   }, [selected, pods])
 
   const allKeys = groups.flatMap((g) => [`ns:${g.ns}`, ...g.apps.map((a) => a.key)])
-  const cols = compact ? 6 : 9
+  const cols = compact ? 7 : 10
 
   const th = (key: SortKey, label: string) => (
     <th
@@ -111,6 +113,7 @@ export default function PodList({ pods, scaledDown, actions, loading, error, com
             <tr>
               <th style={{ width: 18 }} />
               {th('name', 'Pod')}
+              {th('version', 'Version')}
               <th>Ready</th>
               {th('status', 'Status')}
               {th('restarts', 'Restarts')}
@@ -178,7 +181,14 @@ export default function PodList({ pods, scaledDown, actions, loading, error, com
                             <td colSpan={cols - 1}>
                               <span className={`caret ${appOpen ? 'open' : ''}`} />
                               <span className="app-name">{a.app}</span>
-                              <Versions pods={a.pods} />
+                              {a.versions.length > 1 && (
+                                <span
+                                  className="tag version mixed"
+                                  title={`Pods run different versions:\n${a.versions.map((v) => `${v.version} ×${v.count}`).join('\n')}`}
+                                >
+                                  {a.versions.length} versions
+                                </span>
+                              )}
                               {a.pods.length === 0 && a.scaled[0]?.version && (
                                 <span className="tag version" title={`Version ${a.scaled[0].version}`}>
                                   {a.scaled[0].version}
@@ -211,6 +221,7 @@ export default function PodList({ pods, scaledDown, actions, loading, error, com
                               <PodRow
                                 key={`${p.namespace}/${p.name}`}
                                 p={p}
+                                mixed={a.versions.length > 1}
                                 compact={compact}
                                 selected={selected?.ns === p.namespace && selected?.name === p.name}
                                 onSelect={onSelect}
@@ -231,12 +242,21 @@ export default function PodList({ pods, scaledDown, actions, loading, error, com
 
 const LABEL: Record<Health, string> = { ok: 'healthy', warn: 'pending / not ready', bad: 'failing', idle: 'completed' }
 
-function PodRow({ p, compact, selected, onSelect }: { p: PodSummary; compact: boolean; selected: boolean; onSelect: (p: PodSummary) => void }) {
+function PodRow({ p, mixed, compact, selected, onSelect }: { p: PodSummary; mixed: boolean; compact: boolean; selected: boolean; onSelect: (p: PodSummary) => void }) {
   const h = podHealth(p)
   return (
     <tr className={`pod-row ${selected ? 'selected' : ''}`} onClick={() => onSelect(p)}>
       <td />
       <td className="mono name">{p.name}</td>
+      <td>
+        {p.version ? (
+          <span className={`tag version ${mixed ? 'mixed' : ''}`} title={`Version ${p.version}`}>
+            {p.version}
+          </span>
+        ) : (
+          <span className="muted">—</span>
+        )}
+      </td>
       <td className="mono">
         {p.readyContainers}/{p.totalContainers}
       </td>
@@ -280,6 +300,8 @@ function buildGroups(pods: PodSummary[], scaledDown: ScaledDown[], sort: { key: 
         return p.status
       case 'node':
         return p.node ?? ''
+      case 'version':
+        return p.version ?? ''
       default:
         return p.name
     }
@@ -334,29 +356,8 @@ function buildGroups(pods: PodSummary[], scaledDown: ScaledDown[], sort: { key: 
           const workloads = [...new Set(list.map((p) => (p.workloadKind === 'Static' ? 'Static pod' : p.workloadName === app ? p.workloadKind : `${p.workloadKind}/${p.workloadName}`)))]
           const scaled = scaledBy.get(`${ns}/${app}`) ?? []
           if (list.length === 0) workloads.push(...[...new Set(scaled.map((w) => (w.name === app ? w.kind : `${w.kind}/${w.name}`)))])
-          return { key: `app:${ns}/${app}`, app, workloads, pods: [...list].sort(cmp), scaled, health, ready, total: containers, restarts: r }
+          return { key: `app:${ns}/${app}`, app, workloads, pods: [...list].sort(cmp), scaled, health, ready, total: containers, restarts: r, versions: versionsOf(list) }
         })
       return { ns, apps: appGroups, pods: total, restarts, counts }
     })
-}
-
-/** Version chip(s) of an app: one normally, several (with pod counts) while pods run different versions. */
-function Versions({ pods }: { pods: PodSummary[] }) {
-  const vs = versionsOf(pods)
-  if (vs.length === 0) return null
-  const mixed = vs.length > 1
-  return (
-    <>
-      {vs.map((v) => (
-        <span
-          key={v.version}
-          className={`tag version ${mixed ? 'mixed' : ''}`}
-          title={mixed ? `${v.count} of ${pods.length} pods run ${v.version}` : `Version ${v.version}`}
-        >
-          {v.version}
-          {mixed && <span className="version-n">×{v.count}</span>}
-        </span>
-      ))}
-    </>
-  )
 }
