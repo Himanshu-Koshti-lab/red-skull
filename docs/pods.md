@@ -35,7 +35,7 @@ Clicking a pod opens its [details](pod-details.md).
 ![Collapsed rail with the infra group picked, dark theme](screenshots/37-sidebar-collapsed-dark.png)
 
 - **Toolbar** (one row, wraps on narrow screens), left to right: the selected namespace (or *All namespaces*, or
-  *N namespaces* with their names), the **filter box** (shared by the list and the graph), the **cluster strip**,
+  *N namespaces*, named in its tooltip), the **filter box** (shared by the list and the graph), the **cluster strip**,
   *Pause* / *Resume* for ADMINs, and the **List / Graph** switch.
 - **Cluster strip:** an icon per item: the Kubernetes version and nodes (hover for in-cluster or the context and
   the API server), then for the selected namespaces **pods** (with a health bar, and how many are pending or

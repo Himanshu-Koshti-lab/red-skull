@@ -870,7 +870,8 @@ button.danger-solid:disabled { opacity: 1; background: transparent; color: var(-
   padding: 10px 20px; margin-bottom: 12px; border-bottom: 1px solid var(--line-soft);
 }
 .toolbar .crumbs { flex: none; max-width: 260px; }
-.toolbar .search-box { flex: 0 1 240px; min-width: 150px; }
+.toolbar .search-box { flex: 1 1 140px; min-width: 120px; max-width: 300px; }
+.toolbar .view-switch { margin-left: auto; }
 .cl-strip { display: flex; align-items: center; flex-wrap: wrap; font-size: 12px; border: 1px solid var(--line-soft); border-radius: 8px; background: var(--card); }
 .cl-item { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; min-width: 0; white-space: nowrap; color: var(--muted); cursor: default; }
 .cl-item + .cl-item { border-left: 1px solid var(--line-soft); }

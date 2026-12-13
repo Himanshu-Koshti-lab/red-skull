@@ -97,6 +97,11 @@ Legend: 🔴 next up · 🟡 planned · ⚪ later. Every write action must be AD
 
 ---
 
+### Done in 1.8.0 ✅
+
+- Graph view as a map of Kubernetes resources: apps as circles (kind, name, version, health, one ring segment per pod) that open into a tree of their resources, layered by configured connections, with square links.
+- UI revamp: one toolbar (namespace, filter, cluster strip, List / Graph), a status bar, each fact shown once.
+
 ### Done in 1.7.0 ✅
 
 - Prometheus metrics on `/actuator/prometheus` for the monitoring stack (monitoring-infrastructure).
