@@ -900,16 +900,14 @@ button.danger-solid:disabled { opacity: 1; background: transparent; color: var(-
 .seg-btn.live { color: var(--ok-fg); }
 button.sb-alert { text-align: left; cursor: pointer; }
 
-/* Sidebar port-forwards: one line per main app; a forwarding one opens it, the others copy the command. */
-.sb-ports { border-top: 1px solid var(--line-soft); padding-top: 6px; }
-.sb-port-list { display: flex; flex-direction: column; gap: 1px; padding: 0 8px 8px; max-height: 40vh; overflow: auto; }
-.sb-port {
-  display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 10px; border: 1px solid transparent;
-  border-radius: 7px; background: none; color: var(--text2); font-size: 13px; text-align: left; text-decoration: none; cursor: pointer;
-}
-.sb-port:hover:not(:disabled) { background: var(--card); color: var(--text); border-color: transparent; }
-.sb-port.off { color: var(--muted); }
-.sb-port .ns-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sb-port-num { font-family: var(--mono, ui-monospace, monospace); font-size: 11.5px; color: var(--muted); }
-.sb-port-copy { font-size: 10.5px; color: var(--faint); }
-.sb-port.off:hover .sb-port-copy { color: var(--accent-text); }
+/* Pod rows: version chip and node stay on one line. */
+.pod-row .tag.version, .pod-row td.nowrap { white-space: nowrap; }
+
+/* Pod list Port column: forwarding opens it, not forwarding copies the command. */
+.fwd { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; padding: 1px 6px; border-radius: 6px; border: 1px solid transparent; background: none; text-decoration: none; cursor: pointer; white-space: nowrap; }
+.fwd.up { color: var(--ok-fg); }
+.fwd.up:hover { background: rgba(52, 211, 153, .1); }
+.fwd.off { color: var(--muted); }
+.fwd.off:hover:not(:disabled) { color: var(--text); background: var(--card2); border-color: transparent; }
+.fwd-copy { font-size: 10.5px; color: var(--faint); }
+.fwd.off:hover .fwd-copy { color: var(--accent-text); }

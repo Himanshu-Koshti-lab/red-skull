@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useState } from 'react'
-import { age, podHealth, type Health, type PodSummary, type ScaledDown } from '../api'
+import { age, podHealth, type Health, type PodSummary, type PortForward, type ScaledDown } from '../api'
 import { ScaleUp, type Notify } from './Actions'
 import { versionsOf } from '../format'
 
@@ -10,6 +10,9 @@ interface Props {
   /** Workloads at 0 replicas: shown as apps without pods, with Scale for ADMINs. */
   scaledDown: ScaledDown[]
   actions: { notify: Notify; onChanged: () => void } | null
+  /** Port-forwards by "namespace/app", and whether each answers on this machine. */
+  forwards: Map<string, { f: PortForward; up: boolean }>
+  notify: Notify
   loading: boolean
   error: string | null
   /** Narrow layout (detail panel open): hide the less important columns. */
@@ -45,7 +48,7 @@ interface NsGroup {
 const SEVERITY: Record<Health, number> = { bad: 3, warn: 2, ok: 1, idle: 0 }
 const COLLAPSED_KEY = 'redskull.collapsed'
 
-export default function PodList({ pods, scaledDown, actions, loading, error, compact, selected, onSelect, search }: Props) {
+export default function PodList({ pods, scaledDown, actions, forwards, notify, loading, error, compact, selected, onSelect, search }: Props) {
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'name', dir: 1 })
   const [collapsed, setCollapsed] = useState<Set<string>>(() => {
     try {
@@ -79,7 +82,7 @@ export default function PodList({ pods, scaledDown, actions, loading, error, com
   }, [selected, pods])
 
   const allKeys = groups.flatMap((g) => [`ns:${g.ns}`, ...g.apps.map((a) => a.key)])
-  const cols = compact ? 7 : 10
+  const cols = compact ? 7 : 11
 
   const th = (key: SortKey, label: string) => (
     <th
@@ -120,6 +123,7 @@ export default function PodList({ pods, scaledDown, actions, loading, error, com
               {!compact && <th>Containers</th>}
               {!compact && th('node', 'Node')}
               {!compact && <th>IP</th>}
+              {!compact && <th title="Port-forward to this machine: click to open, or copy the command">Port</th>}
               {th('age', 'Age')}
             </tr>
           </thead>
@@ -222,6 +226,8 @@ export default function PodList({ pods, scaledDown, actions, loading, error, com
                                 key={`${p.namespace}/${p.name}`}
                                 p={p}
                                 mixed={a.versions.length > 1}
+                                forward={forwards.get(`${p.namespace}/${p.app}`)}
+                                notify={notify}
                                 compact={compact}
                                 selected={selected?.ns === p.namespace && selected?.name === p.name}
                                 onSelect={onSelect}
@@ -242,7 +248,23 @@ export default function PodList({ pods, scaledDown, actions, loading, error, com
 
 const LABEL: Record<Health, string> = { ok: 'healthy', warn: 'pending / not ready', bad: 'failing', idle: 'completed' }
 
-function PodRow({ p, mixed, compact, selected, onSelect }: { p: PodSummary; mixed: boolean; compact: boolean; selected: boolean; onSelect: (p: PodSummary) => void }) {
+function PodRow({
+  p,
+  mixed,
+  forward,
+  notify,
+  compact,
+  selected,
+  onSelect,
+}: {
+  p: PodSummary
+  mixed: boolean
+  forward: { f: PortForward; up: boolean } | undefined
+  notify: Notify
+  compact: boolean
+  selected: boolean
+  onSelect: (p: PodSummary) => void
+}) {
   const h = podHealth(p)
   return (
     <tr className={`pod-row ${selected ? 'selected' : ''}`} onClick={() => onSelect(p)}>
@@ -282,8 +304,13 @@ function PodRow({ p, mixed, compact, selected, onSelect }: { p: PodSummary; mixe
           </div>
         </td>
       )}
-      {!compact && <td className="muted">{p.node ?? '—'}</td>}
+      {!compact && <td className="muted nowrap">{p.node ?? '—'}</td>}
       {!compact && <td className="mono muted">{p.podIp ?? '—'}</td>}
+      {!compact && (
+        <td className="mono" onClick={(e) => e.stopPropagation()}>
+          {forward && <ForwardCell {...forward} notify={notify} />}
+        </td>
+      )}
       <td className="mono muted">{age(p.createdAt)}</td>
     </tr>
   )
@@ -360,4 +387,31 @@ function buildGroups(pods: PodSummary[], scaledDown: ScaledDown[], sort: { key: 
         })
       return { ns, apps: appGroups, pods: total, restarts, counts }
     })
+}
+
+/** Forwarding: the local port, a link to open it. Not: "copy" puts the kubectl port-forward command on the clipboard. */
+function ForwardCell({ f, up, notify }: { f: PortForward; up: boolean; notify: Notify }) {
+  const cmd = `kubectl -n ${f.namespace} port-forward svc/${f.service} ${f.localPort}:${f.port}`
+  if (up)
+    return (
+      <a className="fwd up" href={`http://localhost:${f.localPort}`} target="_blank" rel="noreferrer" title={`Forwarding: open http://localhost:${f.localPort}`}>
+        <span className="dot small ok" />:{f.localPort}
+      </a>
+    )
+  return (
+    <button
+      className="fwd off"
+      title={`Not forwarding. Click to copy:\n${cmd}`}
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(cmd)
+          notify(`Copied: ${cmd}`)
+        } catch {
+          notify(`Copy failed. Run: ${cmd}`, 'bad')
+        }
+      }}
+    >
+      <span className="dot small none" />:{f.localPort} <span className="fwd-copy">copy</span>
+    </button>
+  )
 }

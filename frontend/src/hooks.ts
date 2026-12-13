@@ -68,3 +68,45 @@ export function writeQuery(values: Record<string, string>) {
   const qs = params.toString()
   window.history.replaceState(null, '', qs ? `?${qs}` : window.location.pathname)
 }
+
+/** Is anything answering on localhost:port? A no-cors request from this browser fails when nothing listens. */
+async function listening(port: number): Promise<boolean> {
+  if (window.location.hostname === 'localhost' && window.location.port === String(port)) return true
+  const ctl = new AbortController()
+  const t = setTimeout(() => ctl.abort(), 1500)
+  try {
+    await fetch(`http://localhost:${port}/`, { mode: 'no-cors', cache: 'no-store', signal: ctl.signal })
+    return true
+  } catch {
+    return false
+  } finally {
+    clearTimeout(t)
+  }
+}
+
+/**
+ * Which local ports answer on this machine, checked every 5 seconds. Red Skull runs in the cluster and cannot see
+ * your port-forwards, so the browser looks.
+ */
+export function useListening(ports: number[]): Map<number, boolean> {
+  const [up, setUp] = useState<Map<number, boolean>>(new Map())
+  const key = [...new Set(ports)].sort((a, b) => a - b).join(',')
+  useEffect(() => {
+    if (!key) return
+    let live = true
+    const list = key.split(',').map(Number)
+    const check = () =>
+      list.forEach((p) =>
+        listening(p).then((ok) => {
+          if (live) setUp((m) => (m.get(p) === ok ? m : new Map(m).set(p, ok)))
+        }),
+      )
+    check()
+    const id = setInterval(check, 5000)
+    return () => {
+      live = false
+      clearInterval(id)
+    }
+  }, [key])
+  return up
+}

@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
-import { age, type Health, type Me, type NamespaceInfo, type PortForward } from '../api'
-import type { Notify } from './Actions'
+import { age, type Health, type Me, type NamespaceInfo } from '../api'
 import SettingsDialog from './SettingsDialog'
 import { ThemeSwitch } from '../theme'
 
@@ -21,9 +20,6 @@ interface Props {
   onPickSet: (names: string[]) => void
   /** Namespaces whose workloads were all paused (scaled to 0 by Pause). */
   paused: Set<string>
-  /** Main apps with a local port: forwarding or not, and the command to start it. */
-  forwards: PortForward[]
-  notify: Notify
   onSignOut: () => void
 }
 
@@ -109,7 +105,7 @@ export default function Sidebar(props: Props) {
   return collapsed ? <CollapsedSidebar {...props} onExpand={toggle} /> : <ExpandedSidebar {...props} onCollapse={toggle} />
 }
 
-function ExpandedSidebar({ me, namespaces, stats, total, current, onPick, onPickSet, paused, forwards, notify, onSignOut, onCollapse }: Props & { onCollapse: () => void }) {
+function ExpandedSidebar({ me, namespaces, stats, total, current, onPick, onPickSet, paused, onSignOut, onCollapse }: Props & { onCollapse: () => void }) {
   const [filter, setFilter] = useState('')
   const q = filter.trim().toLowerCase()
   const list = namespaces.filter((n) => !q || [n.name, n.group ?? '', n.env ?? ''].some((s) => s.toLowerCase().includes(q)))
@@ -194,8 +190,6 @@ function ExpandedSidebar({ me, namespaces, stats, total, current, onPick, onPick
           : list.map(item)}
         {list.length === 0 && q && <div className="sb-empty">No namespace matches.</div>}
       </nav>
-
-      <PortForwards forwards={forwards} notify={notify} />
 
       <Session me={me} onSignOut={onSignOut} />
     </aside>
@@ -345,88 +339,6 @@ function NsItem({
       {paused && <span className="tag paused" title="Paused: its apps are scaled to 0. Select it and click Resume.">paused</span>}
       <span className="ns-num">{stat.pods}</span>
     </button>
-  )
-}
-
-/** Is anything answering on localhost:port? A no-cors request from this browser fails when nothing listens. */
-async function listening(port: number): Promise<boolean> {
-  if (window.location.hostname === 'localhost' && window.location.port === String(port)) return true
-  const ctl = new AbortController()
-  const t = setTimeout(() => ctl.abort(), 1500)
-  try {
-    await fetch(`http://localhost:${port}/`, { mode: 'no-cors', cache: 'no-store', signal: ctl.signal })
-    return true
-  } catch {
-    return false
-  } finally {
-    clearTimeout(t)
-  }
-}
-
-/**
- * The main apps' port-forwards: forwarding (click to open) or not (copy the command). Red Skull runs in the
- * cluster, so it cannot start a forward on this machine; the browser checks every 5 seconds.
- */
-function PortForwards({ forwards, notify }: { forwards: PortForward[]; notify: Notify }) {
-  const [up, setUp] = useState<Map<number, boolean>>(new Map())
-  const key = forwards.map((f) => f.localPort).join(',')
-  useEffect(() => {
-    if (!key) return
-    let live = true
-    const ports = key.split(',').map(Number)
-    const check = () =>
-      ports.forEach((p) =>
-        listening(p).then((ok) => {
-          if (live) setUp((m) => (m.get(p) === ok ? m : new Map(m).set(p, ok)))
-        }),
-      )
-    check()
-    const id = setInterval(check, 5000)
-    return () => {
-      live = false
-      clearInterval(id)
-    }
-  }, [key])
-  if (forwards.length === 0) return null
-
-  const copy = async (f: PortForward) => {
-    const cmd = `kubectl -n ${f.namespace} port-forward svc/${f.service} ${f.localPort}:${f.port}`
-    try {
-      await navigator.clipboard.writeText(cmd)
-      notify(`Copied: ${cmd}`)
-    } catch {
-      notify(`Copy failed. Run: ${cmd}`, 'bad')
-    }
-  }
-  const on = forwards.filter((f) => up.get(f.localPort)).length
-  return (
-    <div className="sb-ports">
-      <div className="sb-section">
-        <span>Port forwards</span>
-        <span className="sb-count">
-          {on}/{forwards.length}
-        </span>
-      </div>
-      <div className="sb-port-list">
-        {forwards.map((f) => {
-          const ok = up.get(f.localPort)
-          return ok ? (
-            <a key={`${f.namespace}/${f.service}`} className="sb-port" href={`http://localhost:${f.localPort}`} target="_blank" rel="noreferrer" title={`Forwarding: open http://localhost:${f.localPort}`}>
-              <span className="dot small ok" />
-              <span className="ns-label">{f.app}</span>
-              <span className="sb-port-num">:{f.localPort}</span>
-            </a>
-          ) : (
-            <button key={`${f.namespace}/${f.service}`} className="sb-port off" onClick={() => copy(f)} title={`Not forwarding. Click to copy:\nkubectl -n ${f.namespace} port-forward svc/${f.service} ${f.localPort}:${f.port}`}>
-              <span className="dot small none" />
-              <span className="ns-label">{f.app}</span>
-              <span className="sb-port-num">:{f.localPort}</span>
-              <span className="sb-port-copy">copy</span>
-            </button>
-          )
-        })}
-      </div>
-    </div>
   )
 }
 

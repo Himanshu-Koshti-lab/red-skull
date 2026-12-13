@@ -33,7 +33,7 @@ patches:
               - name: red-skull
                 env:
                   - {name: REDSKULL_SECURITY_DEV_QUICK_LOGIN, value: "true"}
-                  # Sidebar port-forwards: the main apps and the LOCAL_PORT each repo's `make port-forward` uses (namespace/service=port).
+                  # List Port column: the main apps and the LOCAL_PORT each repo's `make port-forward` uses (namespace/service=port).
                   - name: REDSKULL_LOCAL_PORTS
                     value: >-
                       infra-dev/red-skull=8091,infra-dev/rpaas=8101,infra-dev/pgaas=8102,infra-dev/vault-manager=8103,
