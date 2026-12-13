@@ -5,14 +5,20 @@ All notable changes to Red Skull. Versions follow [Semantic Versioning](https://
 ## [Unreleased]
 
 ### Changed
-- **Graph: a left-to-right flow.** Apps sit left of the apps they depend on, in columns ordered to keep links short
-  and uncrossed; apps with no link are grouped by namespace on the right. **Clicking an app or a pod shows its flow**:
-  what depends on it on the left, what it depends on on the right (transitively), with a *Show all* banner. Apps are
-  circles with a health-coloured border, one health-coloured dot per pod, and name, version and namespace below.
-- **Graph: helpers are moons, links are calmer.** Workloads named `<app>-…-agent` (the pgaas-agents) and native
-  sidecars are no longer apps of their own: they sit on their app's rim as small moons (sidecar solid, helper pod a
-  ring on a tether), cutting the dev graph from 34 to 28 apps. Their links start at the moon and are drawn thin,
-  dashed and faint. The legend explains the flow direction, moons and helper links.
+- **RBAC:** `get, list` on PVCs and Ingresses, and on the apps workloads in the read rules (`patch` stays an
+  action), for the graph view. Re-apply the ClusterRole.
+- **Graph: apps are circles that open into their resources.** Each app is a circle with its kind, name, version
+  and health (Healthy / Degraded / Failing / Scaled to 0 / No pods, pods ready), the circle in the health colour and
+  an outer ring with one segment per pod. Clicking a circle opens it in place into its resource card (below) and
+  shows its details; the card's title bar closes it. ⊞ / ⊟ open or close every app. Connections run circle to
+  circle while apps are closed.
+- **Graph: a map of Kubernetes resources.** The graph view now shows, per app card inside each namespace box, its
+  Ingresses, Services, Deployment / StatefulSet / DaemonSet, current ReplicaSets, pods, ConfigMaps, Secrets and PVCs,
+  linked the way Kubernetes links them (owner, Service selector, Ingress rules, volumes / env / envFrom), plus the
+  configured connections between apps as dashed lines from a workload to the Service it reaches. Clicking a resource
+  lights up its links and ownership chain and shows its details (the app panel with Restart / Scale for pods and
+  workloads). New endpoint `GET /api/topology?namespaces=a,b`. Secrets are known only by the names pod specs give;
+  they are never listed or read.
 - **Connections say when a sidecar holds them:** `/api/connections` adds `sidecars` (the sidecar containers whose
   config names the Service) and `direct` (the app's own containers do too); `via` notes `(sidecar <name>)`.
 

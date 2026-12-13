@@ -95,10 +95,12 @@ stays in PGaas, so users and history survive a redeploy.
 | `get, list, watch` on `namespaces, pods, pods/log, events, configmaps, nodes, services` | Everything read-only; `services` for the graph view's connections |
 | `get` on `secrets` | Resolving Secret-backed env (masked or revealed), listing `envFrom` secret keys |
 | `get, create` on `pods/exec` | Runtime env |
-| `get, list, patch` on `deployments, statefulsets, daemonsets, replicasets` (apps) | Restart and scale; `list` finds apps scaled to 0 |
+| `get, list` on `deployments, statefulsets, daemonsets, replicasets` (apps) | Graph view (workloads and ReplicaSets); finding apps scaled to 0 |
+| `get, list` on `persistentvolumeclaims`, and on `ingresses` (networking.k8s.io) | Graph view (PVCs and Ingresses; left out of the map without them) |
+| `patch` on `deployments, statefulsets, daemonsets, replicasets` (apps) | Restart and scale |
 | `delete` on `pods` | Restart pod and Delete pod |
 
-**Read-only install**: delete the `secrets`, `pods/exec`, `apps` patch and `pods` delete rules and set
+**Read-only install**: delete the `secrets`, `pods/exec`, `apps` `patch` and `pods` `delete` rules and set
 `REDSKULL_ALLOW_SECRET_REVEAL=false`, `REDSKULL_ALLOW_EXEC=false`, `REDSKULL_ALLOW_ACTIONS=false`. Secret-backed variables then show a "cannot read Secret" warning instead of a masked value.
 
 **Namespace-scoped install**: replace the ClusterRole/Binding with a Role/RoleBinding per namespace. The namespace

@@ -1,18 +1,14 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
-import { age, podHealth, type Connection, type Health, type PodSummary, type ScaledDown } from '../api'
+import { age, podHealth, type Connection, type Health, type PodSummary, type ScaledDown, type Topology, type TopologyNode } from '../api'
 import { versionsOf } from '../format'
 import { PodActions, ScaleUp, type Notify } from './Actions'
 
 /*
- * Graph view of the landing page, a left-to-right flow you can pan, zoom and rearrange:
- *   app = circle (border = health) with one dot per pod (coloured by health), name, version and namespace under it,
- *   arrow = app A is configured (env vars / ConfigMaps, see ConnectionService) to reach app B; A sits left of B.
- * Clicking an app or a pod shows only that app's flow: what depends on it (left) and what it depends on (right),
- * transitively. Apps with no link sit to the right, grouped by namespace.
- * Helpers sit on their app's rim as small moons instead of being apps of their own: a native sidecar (solid, same pod)
- * or a companion workload such as <app>-pgaas-agent (ring on a tether, own pod). Their links start at the moon and are
- * drawn faint and dashed. Dragged apps stay where they are dropped; apps outside the current filter that a visible app
- * connects to are drawn faded. Clicking also shows details bottom right.
+ * Graph view of the landing page: the resources of the selected namespaces and how they hang together, one card
+ * per app (TopologyService): Ingress → Service → Pod, Deployment → ReplicaSet → Pod (StatefulSet / DaemonSet → Pod),
+ * Pod → ConfigMap / Secret / PVC, and, between cards, an app's workload → the Service it is configured to reach.
+ * Companion workloads (<app>-pgaas-agent) share their app's card. Pods are coloured by health; other resources
+ * carry a health dot. Clicking a resource lights up its links and ownership chain and shows its details.
  */
 
 interface Props {
@@ -23,6 +19,8 @@ interface Props {
   /** Every pod, for apps at the other end of a connection. */
   allPods: PodSummary[]
   connections: Connection[] | null
+  /** Resources of the selected namespaces and their links (/api/topology). */
+  topology: Topology | null
   loading: boolean
   error: string | null
   /** Selected namespaces; empty = all. */
@@ -93,22 +91,11 @@ interface View {
   ty: number
   k: number
 }
-interface Off {
-  dx: number
-  dy: number
-}
-interface Snap {
-  view: View
-  /** Apps the user dragged: their offset from the flow layout. */
-  moved: Map<string, Off>
-}
 
 type Selection = { kind: 'ns'; ns: string } | { kind: 'app'; key: string } | { kind: 'pod'; key: string; pod: string } | null
 type Drag = {
-  kind: 'pan' | 'app' | 'ns'
-  /** The app's key for 'app', the namespace for 'ns'. */
-  id: string
-  pod?: string
+  /** What a press without movement selects (null: the background, which clears the selection). */
+  pick: TSel
   sx: number
   sy: number
   ox: number
@@ -123,66 +110,113 @@ const worst = (list: Health[]) => list.reduce<Health>((h, x) => (SEVERITY[x] > S
 const short = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s)
 
 export default function AppGraph(props: Props) {
-  const { pods, scaledDown, allPods, connections, loading, error, namespaces, selected, onSelect, onPickNs, search, onSearch, compact, canAct, notify, onChanged } = props
+  const { pods, scaledDown, allPods, connections, topology, loading, error, namespaces, onSelect, onPickNs, search, onSearch, compact, canAct, notify, onChanged } = props
   const nsKey = namespaces.join(',')
 
+  // The app model: for the details panel (pods, helpers, connections, Restart / Scale).
   const model = useMemo(() => buildModel(pods, scaledDown, allPods, connections ?? []), [pods, scaledDown, allPods, connections])
+  const podIndex = useMemo(() => new Map(allPods.map((p) => [`${p.namespace}/${p.name}`, p])), [allPods])
+  const topo = useMemo(() => buildTopo(topology, podIndex, search), [topology, podIndex, search])
   const stars = useMemo(() => starField(), [])
 
   const wrap = useRef<HTMLDivElement>(null)
   const svg = useRef<SVGSVGElement>(null)
   const view = useRef<View>({ tx: 0, ty: 0, k: 1 })
   const size = useRef({ w: 0, h: 0 })
-  /** Apps the user dragged: their offset from the flow layout. */
-  const moved = useRef(new Map<string, Off>())
   const drag = useRef<Drag | null>(null)
   const fitKey = useRef<string | null>(null)
 
-  const [snap, setSnap] = useState<Snap>(() => ({ view: { tx: 0, ty: 0, k: 1 }, moved: new Map() }))
+  const [aspect, setAspect] = useState(1.8)
+  const [snap, setSnap] = useState<View>({ tx: 0, ty: 0, k: 1 })
   const [hover, setHover] = useState<string | null>(null)
-  const [sel, setSel] = useState<Selection>(null)
-  // Clicking an app or one of its pods shows that app's flow; clicking the background shows everything again.
-  const focus = sel && sel.kind !== 'ns' ? sel.key : null
-  const lay = useMemo(() => layout(model, focus), [model, focus])
-  /** Copies the view and the drag offsets into state, for rendering. */
-  const rerender = useCallback(() => setSnap({ view: { ...view.current }, moved: new Map(moved.current) }), [])
+  const [sel, setSel] = useState<TSel>(null)
+  /** Apps opened from a circle into their resource card. */
+  const [open, setOpen] = useState<Set<string>>(() => new Set())
+  /** Where on screen the app being opened or closed was, so it stays put; or 'fit' after Open all / Close all. */
+  const anchor = useRef<{ key: string; sx: number; sy: number } | 'fit' | null>(null)
+  const rerender = useCallback(() => setSnap({ ...view.current }), [])
+  const lay = useMemo(() => layoutTopo(topo, aspect, open), [topo, aspect, open])
 
   const fit = useCallback(() => {
     const { w, h } = size.current
-    const pts = [...withOffsets(lay, moved.current).values()]
-    if (!w || !h || pts.length === 0) return false
-    const minX = Math.min(...pts.map((p) => p.x - 110), ...lay.groups.map((g) => g.at.x - 10))
-    const maxX = Math.max(...pts.map((p) => p.x + 110))
-    const minY = Math.min(...pts.map((p) => p.y - 60), ...(lay.looseTop ? [lay.looseTop.y - 20] : [])) - (lay.flow ? 50 : 0)
-    const maxY = Math.max(...pts.map((p) => p.y + 80))
-    const k = clamp(Math.min(w / (maxX - minX), (h - 30) / (maxY - minY)), 0.2, 1.4)
+    const boxes = [...lay.nss.values()]
+    if (!w || !h || boxes.length === 0) return false
+    const minX = Math.min(...boxes.map((b) => b.x))
+    const maxX = Math.max(...boxes.map((b) => b.x + b.w))
+    const minY = Math.min(...boxes.map((b) => b.y))
+    const maxY = Math.max(...boxes.map((b) => b.y + b.h))
+    const k = clamp(Math.min(w / (maxX - minX + 50), (h - 30) / (maxY - minY + 50)), 0.25, 1.3)
     view.current = { k, tx: w / 2 - ((minX + maxX) / 2) * k, ty: (h + 26) / 2 - ((minY + maxY) / 2) * k }
     return true
   }, [lay])
 
-  // A new filter, another flow, or a new shape (e.g. once connections load) gets a fresh, fitted layout; data refreshes
-  // that keep the shape keep the view where it is.
-  const shape = `${focus}|${lay.apps.size}|${lay.edges.length}`
+  // A new filter or a new shape (e.g. once the topology loads) gets a fitted view; refreshes keep the view.
+  const shape = `${nsKey}|${search}|${topo.cards.size}`
   useLayoutEffect(() => {
-    const key = `${nsKey}|${search}|${shape}`
-    if (fitKey.current !== key) {
-      moved.current.clear()
-      if (fit()) fitKey.current = key
+    if (fitKey.current !== shape && fit()) {
+      fitKey.current = shape
       rerender()
     }
-  }, [nsKey, search, shape, fit, rerender])
+  }, [shape, fit, rerender])
+
+  // After an app opens or closes, keep it where it was on screen (and its top-left corner in view).
+  useLayoutEffect(() => {
+    const a = anchor.current
+    if (!a) return
+    anchor.current = null
+    if (a === 'fit') {
+      if (fit()) rerender()
+      return
+    }
+    const b = lay.cards.get(a.key)
+    if (!b) return
+    const { k } = view.current
+    let tx = a.sx - (b.x + b.w / 2) * k
+    let ty = a.sy - (b.y + b.h / 2) * k
+    tx += Math.max(0, 16 - (b.x * k + tx))
+    ty += Math.max(0, 64 - (b.y * k + ty))
+    view.current = { k, tx, ty }
+    rerender()
+  }, [lay, fit, rerender])
+
+  const setOpenKeep = (key: string, next: Set<string>) => {
+    const b = lay.cards.get(key)
+    const { k, tx, ty } = view.current
+    if (b) anchor.current = { key, sx: (b.x + b.w / 2) * k + tx, sy: (b.y + b.h / 2) * k + ty }
+    setOpen(next)
+  }
+  const toggle = (key: string) => {
+    const next = new Set(open)
+    const opening = !next.has(key)
+    if (opening) next.add(key)
+    else next.delete(key)
+    setOpenKeep(key, next)
+    setSel(opening ? { kind: 'card', key } : null)
+  }
+  const openAll = (all: boolean) => {
+    anchor.current = 'fit'
+    setOpen(all ? new Set(topo.cards.keys()) : new Set())
+    if (!all) setSel(null)
+  }
+  /** Select from the details panel: a resource inside a closed app opens it. */
+  const select = (s: TSel) => {
+    setSel(s)
+    const n = s?.kind === 'node' ? topo.nodes.get(s.id) : undefined
+    if (n && !open.has(n.card)) setOpenKeep(n.card, new Set(open).add(n.card))
+  }
 
   useEffect(() => {
     const el = wrap.current
     if (!el) return
     const ro = new ResizeObserver(([e]) => {
       size.current = { w: e.contentRect.width, h: e.contentRect.height }
-      if (fitKey.current === null && fit()) fitKey.current = `${nsKey}|${search}|${shape}`
+      if (e.contentRect.height > 0) setAspect(clamp(e.contentRect.width / e.contentRect.height, 0.8, 3))
+      if (fitKey.current === null && fit()) fitKey.current = shape
       rerender()
     })
     ro.observe(el)
     return () => ro.disconnect()
-  }, [fit, rerender, nsKey, search, shape])
+  }, [fit, rerender, shape])
 
   const zoomAt = useCallback(
     (mx: number, my: number, factor: number) => {
@@ -207,74 +241,86 @@ export default function AppGraph(props: Props) {
     return () => el.removeEventListener('wheel', onWheel)
   }, [zoomAt])
 
-  const startDrag = (e: ReactPointerEvent, kind: Drag['kind'], id: string, pod?: string) => {
+  /** Press: on the background it pans; a press that doesn't move is a click and selects what is under it. */
+  const press = (e: ReactPointerEvent, pick: TSel) => {
     e.stopPropagation()
     if (e.button !== 0) return
     svg.current?.setPointerCapture(e.pointerId)
-    const o = kind === 'pan' ? { x: view.current.tx, y: view.current.ty } : { x: moved.current.get(id)?.dx ?? 0, y: moved.current.get(id)?.dy ?? 0 }
-    drag.current = { kind, id, pod, sx: e.clientX, sy: e.clientY, ox: o.x, oy: o.y, moved: false }
+    drag.current = { pick, sx: e.clientX, sy: e.clientY, ox: view.current.tx, oy: view.current.ty, moved: false }
   }
-
   const onMove = (e: ReactPointerEvent) => {
     const d = drag.current
-    if (!d || d.kind === 'ns') return
+    if (!d) return
     const dx = e.clientX - d.sx
     const dy = e.clientY - d.sy
     if (!d.moved && Math.hypot(dx, dy) < 4) return
     d.moved = true
-    if (d.kind === 'pan') view.current = { ...view.current, tx: d.ox + dx, ty: d.oy + dy }
-    else moved.current.set(d.id, { dx: d.ox + dx / view.current.k, dy: d.oy + dy / view.current.k })
+    view.current = { ...view.current, tx: d.ox + dx, ty: d.oy + dy }
     rerender()
   }
-
   const onUp = () => {
     const d = drag.current
     drag.current = null
     if (!d || d.moved) return
-    // A click, not a drag: select what was clicked.
-    if (d.kind === 'pan') setSel(null)
-    else if (d.kind === 'ns') setSel({ kind: 'ns', ns: d.id })
-    else if (d.pod) setSel({ kind: 'pod', key: d.id, pod: d.pod })
-    else setSel({ kind: 'app', key: d.id })
+    if (d.pick?.kind === 'card') toggle(d.pick.key)
+    else setSel(d.pick)
   }
 
-  const resetLayout = () => {
-    moved.current.clear()
-    setSel(null)
-    fit()
-    rerender()
-  }
-
-  const openApp = (a: AppM) => {
-    const p = [...a.pods].sort((x, y) => SEVERITY[podHealth(y)] - SEVERITY[podHealth(x)] || x.name.localeCompare(y.name))[0]
-    if (p) openPod(p)
-  }
   const openPod = (p: PodSummary) => {
     if (namespaces.length && !namespaces.includes(p.namespace)) onPickNs(p.namespace, true)
     onSelect(p)
   }
 
-  // Hovering an app lights up its own links.
-  const focusKey = hover
-  const related = useMemo(() => {
-    if (!focusKey) return null
-    const nodes = new Set([focusKey])
-    const edges = new Set<string>()
-    for (const e of lay.edges) {
-      if (e.from.key === focusKey || e.to.key === focusKey) {
-        edges.add(e.key)
-        nodes.add(e.from.key)
-        nodes.add(e.to.key)
-      }
-    }
-    return { nodes, edges }
-  }, [focusKey, lay.edges])
+  // A clicked (or hovered) resource lights up what it is linked to: its neighbours, and for a workload, ReplicaSet or
+  // pod the whole ownership chain.
+  // A hovered or selected app (circle or card header) lights up its links to other apps.
+  const focusId = hover ?? (sel?.kind === 'node' ? sel.id : sel?.kind === 'card' ? `card:${sel.key}` : null)
+  const lit = useMemo(
+    () => (!focusId ? null : focusId.startsWith('card:') ? cardNeighbourhood(topo, focusId.slice(5)) : neighbourhood(topo, focusId)),
+    [topo, focusId],
+  )
+  const edgeTitle = (e: TEdge) => `${e.from.kind} ${e.from.name} ${EDGE_VERB[e.type] ?? e.type} ${e.to.kind} ${e.to.name}${e.label ? `\n${e.label}` : ''}`
 
-  const v = snap.view
-  const at = withOffsets(lay, snap.moved)
-  const visibleNs = [...model.nss.values()].filter((n) => !n.ghost)
-  const visibleApps = [...model.apps.values()].filter((a) => !a.ghost).length
-  const flowApp = lay.flow ? model.apps.get(lay.flow.key) : undefined
+  const drawEdge = (e: TEdge) => {
+    const a = lay.nodes.get(e.from.id)
+    const b = lay.nodes.get(e.to.id)
+    if (!a || !b) return null
+    const hot = lit?.edges.has(e.id)
+    return (
+      <path key={e.id} d={treePath(a, b)} className={`tp-edge ${e.type} ${hot ? 'hot' : lit ? 'dim' : ''}`}>
+        <title>{edgeTitle(e)}</title>
+      </path>
+    )
+  }
+  // Links between apps: from the resource when its app is open, else from the app's circle; one line per pair.
+  const end = (n: TNode) => {
+    const p = lay.nodes.get(n.id)
+    if (p) return { p, r: ICON / 2 + 3, k: n.id }
+    const b = lay.cards.get(n.card)
+    return b && !open.has(n.card) ? { p: { x: b.x + b.w / 2, y: b.y + b.h / 2 }, r: BUB_R + 10, k: n.card } : null
+  }
+  const links = new Map<string, { id: string; a: { p: Pt; r: number }; b: { p: Pt; r: number }; edges: TEdge[]; hot: boolean }>()
+  for (const e of topo.edges) {
+    if (e.type !== 'connects') continue
+    const a = end(e.from)
+    const b = end(e.to)
+    if (!a || !b || a.k === b.k) continue
+    const id = `${a.k}>${b.k}`
+    const l = links.get(id) ?? links.set(id, { id, a, b, edges: [], hot: false }).get(id)!
+    l.edges.push(e)
+    if (lit?.edges.has(e.id)) l.hot = true
+  }
+  const drawLink = (l: { id: string; a: { p: Pt; r: number }; b: { p: Pt; r: number }; edges: TEdge[]; hot: boolean }) => (
+    <path key={l.id} d={connectPath(l.a.p, l.b.p, l.a.r, l.b.r)} className={`tp-edge connects ${l.hot ? 'hot' : lit ? 'dim' : ''}`} markerEnd="url(#sp-arrow)">
+      <title>{l.edges.map(edgeTitle).join('\n')}</title>
+    </path>
+  )
+  // Links between apps run under the cards (only their ends show) unless lit; links inside a card sit on top.
+  const between = [...links.values()]
+  const within = topo.edges.filter((e) => e.type !== 'connects')
+
+  const v = snap
+  const selNode = sel?.kind === 'node' ? topo.nodes.get(sel.id) : undefined
 
   return (
     <section className="app-graph card">
@@ -282,7 +328,7 @@ export default function AppGraph(props: Props) {
         <div className="search-box">
           <span className="search-icon">⌕</span>
           <input
-            placeholder={compact ? 'Filter pods…' : 'Filter by pod, namespace, status, node or image…'}
+            placeholder={compact ? 'Filter…' : 'Filter by name, app, kind, namespace or status…'}
             value={search}
             onChange={(e) => onSearch(e.target.value)}
           />
@@ -294,26 +340,25 @@ export default function AppGraph(props: Props) {
         </div>
         {!compact && (
           <span className="muted small">
-            {visibleNs.length} namespaces · {visibleApps} apps · {pods.length} pods · {model.edges.length} connection
-            {model.edges.length === 1 ? '' : 's'}
+            {lay.nss.size} namespace{lay.nss.size === 1 ? '' : 's'} · {topo.cards.size} apps · {topo.nodes.size} resources
           </span>
         )}
         <span className="spacer" />
-        {!compact && <span className="muted small">drag to move · scroll to zoom · click for details</span>}
+        {!compact && <span className="muted small">drag to pan · scroll to zoom · click a resource</span>}
       </div>
-      {error && <div className="banner bad">Failed to load connections: {error}</div>}
+      {error && <div className="banner bad">Failed to load the graph: {error}</div>}
 
       <div className="graph-wrap space" ref={wrap}>
-        {pods.length === 0 && scaledDown.length === 0 && <div className="space-empty">{loading ? 'Loading…' : 'No pods match.'}</div>}
+        {topo.nodes.size === 0 && <div className="space-empty">{loading || !topology ? 'Loading…' : 'Nothing matches.'}</div>}
         <svg
           ref={svg}
           className="space-svg"
-          onPointerDown={(e) => startDrag(e, 'pan', '')}
+          onPointerDown={(e) => press(e, null)}
           onPointerMove={onMove}
           onPointerUp={onUp}
           onPointerCancel={() => (drag.current = null)}
           role="img"
-          aria-label="App connectivity map"
+          aria-label="Resource map"
         >
           <defs>
             {stars.map((layer, i) => (
@@ -339,99 +384,96 @@ export default function AppGraph(props: Props) {
             <rect key={i} width="100%" height="100%" fill={`url(#stars-${i})`} pointerEvents="none" />
           ))}
 
-          <g transform={`translate(${v.tx},${v.ty}) scale(${v.k})`} className={related ? 'sp-focus' : ''}>
-            {lay.looseTop !== null && (
-              <text className="fl-section" x={lay.looseTop.x} y={lay.looseTop.y}>
-                Not connected
-              </text>
-            )}
-            {lay.groups.map((g) => (
-              <text
-                key={g.ns}
-                className={`fl-ns ${sel?.kind === 'ns' && sel.ns === g.ns ? 'sel' : ''} ${namespaces.includes(g.ns) ? 'filtered' : ''}`}
-                x={g.at.x}
-                y={g.at.y}
-                onPointerDown={(e) => startDrag(e, 'ns', g.ns)}
-              >
-                {g.ns}
-              </text>
+          <g transform={`translate(${v.tx},${v.ty}) scale(${v.k})`} className={lit ? 'sp-focus' : ''}>
+            {[...lay.nss].map(([ns, b]) => (
+              <g key={ns} className={`tp-ns ${sel?.kind === 'ns' && sel.ns === ns ? 'sel' : ''}`} transform={`translate(${b.x},${b.y})`}>
+                <rect className="tp-ns-box" width={b.w} height={b.h} rx={14} />
+                <text className={`tp-ns-label ${namespaces.includes(ns) ? 'filtered' : ''}`} x={18} y={23} onPointerDown={(e) => press(e, { kind: 'ns', ns })}>
+                  {ns}
+                </text>
+              </g>
             ))}
 
-            {lay.edges.map((e) => {
-              const a = at.get(e.from.key)
-              const b = at.get(e.to.key)
-              if (!a || !b) return null
-              const m = e.helper ? moonPos(e.from, e.helper) : null
-              const d = m ? flowPath(a.x + m.x, a.y + m.y, MOON_R, b.x, b.y, appR(e.to)) : flowPath(a.x, a.y, appR(e.from), b.x, b.y, appR(e.to))
+            {between.filter((l) => !l.hot).map(drawLink)}
+            {[...topo.cards.values()].map((c) => {
+              const b = lay.cards.get(c.key)
+              if (!b) return null
+              const app = model.apps.get(c.key)
+              const s = appStatus(c, app)
+              const dim = lit && !c.nodes.some((n) => lit.nodes.has(n.id)) ? 'dim' : ''
+              const isSel = sel?.kind === 'card' && sel.key === c.key ? 'sel' : ''
+              if (!open.has(c.key)) {
+                return (
+                  <Bubble
+                    key={c.key}
+                    card={c}
+                    status={s}
+                    version={app?.version ?? ''}
+                    x={b.x + b.w / 2}
+                    y={b.y + b.h / 2}
+                    className={`${dim} ${isSel}`}
+                    onPointerDown={(e) => press(e, { kind: 'card', key: c.key })}
+                    onHover={(on) => setHover(on ? `card:${c.key}` : null)}
+                  />
+                )
+              }
+              const nameMax = Math.floor((b.w - 150) / 7.6)
               return (
-                <path
-                  key={e.key}
-                  d={d}
-                  className={`sp-edge ${e.helper ? 'helper' : ''} ${related?.edges.has(e.key) ? 'hot' : related ? 'dim' : ''}`}
-                  markerEnd="url(#sp-arrow)"
-                >
-                  <title>{`${e.helper ? `${e.from.app} · ${e.helper.name} (${e.helper.kind === 'sidecar' ? 'sidecar' : 'own pod'})` : e.from.app} → ${e.to.app}\nfound in: ${e.c.via.join(', ')}`}</title>
-                </path>
+                <g key={c.key} className={`tp-card ${c.health} ${c.ghost ? 'ghost' : ''} ${isSel}`} transform={`translate(${b.x},${b.y})`}>
+                  <rect className="tp-card-box" width={b.w} height={b.h} rx={10} />
+                  <g
+                    className="tp-card-head"
+                    onPointerDown={(e) => press(e, { kind: 'card', key: c.key })}
+                    onPointerEnter={() => setHover(`card:${c.key}`)}
+                    onPointerLeave={() => setHover(null)}
+                  >
+                    <title>{`${c.app}${app?.version ? ` ${app.version}` : ''} · ${s.label}${s.pods ? ` · ${s.pods}` : ''}\nClick to close into a circle`}</title>
+                    <rect className="tp-card-headbox" width={b.w} height={CARD_HEAD - 4} rx={10} />
+                    <circle className={`tp-card-dot ${c.health}`} cx={14} cy={16} r={4.5} />
+                    <text className="tp-card-name" x={25} y={20}>
+                      {short(c.app, Math.max(8, nameMax))}
+                      {app?.version && <tspan className="tp-card-version"> {short(app.version, 14)}</tspan>}
+                    </text>
+                    <text className={`tp-card-health ${c.health}`} x={b.w - 32} y={20} textAnchor="end">
+                      {s.label}
+                      {s.ready && <tspan className="tp-card-ready"> {s.ready}</tspan>}
+                    </text>
+                    <circle className="tp-card-close" cx={b.w - 16} cy={16} r={8} />
+                    <text className="tp-card-close-x" x={b.w - 16} y={19.5} textAnchor="middle">
+                      −
+                    </text>
+                  </g>
+                </g>
               )
             })}
 
-            {[...model.apps.values()].map((a) => {
-              const p = at.get(a.key)
+            {within.map(drawEdge)}
+            {between.filter((l) => l.hot).map(drawLink)}
+            {[...topo.nodes.values()].map((n) => {
+              const p = lay.nodes.get(n.id)
               if (!p) return null
-              const r = appR(a)
-              const isSel = sel?.kind === 'app' && sel.key === a.key
-              const isFocus = a.key === lay.flow?.key
+              const isSel = sel?.kind === 'node' && sel.id === n.id
               return (
                 <g
-                  key={a.key}
-                  className={`st-app ${a.health} ${isFocus ? 'focus' : ''} ${a.ghost ? 'ghost' : ''} ${a.pods.length === 0 ? 'scaled-zero' : ''} ${isSel ? 'sel' : ''} ${related && !related.nodes.has(a.key) ? 'dim' : ''}`}
+                  key={n.id}
+                  className={`tp-node ${KIND_CLASS[n.kind] ?? 'other'} ${n.health} ${n.outside ? 'ghost' : ''} ${isSel ? 'sel' : ''} ${lit && !lit.nodes.has(n.id) ? 'dim' : ''}`}
                   transform={`translate(${p.x},${p.y})`}
-                  onPointerDown={(e) => startDrag(e, 'app', a.key)}
-                  onPointerEnter={() => setHover(a.key)}
+                  onPointerDown={(e) => press(e, { kind: 'node', id: n.id })}
+                  onPointerEnter={() => setHover(n.id)}
                   onPointerLeave={() => setHover(null)}
-                  onDoubleClick={() => openApp(a)}
+                  onDoubleClick={() => n.pod && openPod(n.pod)}
                 >
-                  <title>{`${a.app}${a.version ? ` ${a.version}` : ''} · ${a.ns} · ${a.pods.length} pod${a.pods.length === 1 ? '' : 's'} · ${a.health}`}</title>
-                  <circle className="st-app-body" r={r} />
-                  {a.pods.map((pod, i) => {
-                    const q = podPos(i, a.pods.length, r)
-                    const isPodSel = (sel?.kind === 'pod' && sel.pod === pod.name && sel.key === a.key) || (selected?.ns === pod.namespace && selected.name === pod.name)
-                    return (
-                      <circle
-                        key={pod.name}
-                        className={`st-pod ${podHealth(pod)} ${isPodSel ? 'sel' : ''}`}
-                        cx={q.x}
-                        cy={q.y}
-                        r={POD_R}
-                        onPointerDown={(e) => startDrag(e, 'app', a.key, pod.name)}
-                      >
-                        <title>{`${pod.name} · ${pod.status} · ${pod.readyContainers}/${pod.totalContainers} ready`}</title>
-                      </circle>
-                    )
-                  })}
-                  {a.pods.length === 0 && (
-                    <text className="st-zero" y={4} textAnchor="middle">
-                      0
-                    </text>
-                  )}
-                  {a.helpers.map((h) => {
-                    const m = moonPos(a, h)
-                    return (
-                      <g key={h.name} className={`st-moon ${h.kind} ${h.health}`}>
-                        {h.kind === 'pod' && <line className="st-tether" x1={(m.x * r) / m.d} y1={(m.y * r) / m.d} x2={m.x} y2={m.y} />}
-                        <circle cx={m.x} cy={m.y} r={MOON_R} />
-                        <title>{`${h.name} · ${h.kind === 'sidecar' ? 'sidecar in the same pod' : `own pod${h.pods.length === 1 ? '' : 's'} (${h.pods.length})`} · ${h.health}`}</title>
-                      </g>
-                    )
-                  })}
-                  <text className="st-name" y={r + 14} textAnchor="middle">
-                    {short(a.app, NAME_CHARS)}
+                  <title>{`${n.kind} ${n.name}${n.status ? `\n${n.status}` : ''}${n.detail ? `\n${n.detail}` : ''}`}</title>
+                  {n.kind === 'Pod' ? <circle className="tp-icon" r={ICON / 2} /> : <rect className="tp-icon" x={-ICON / 2} y={-ICON / 2} width={ICON} height={ICON} rx={8} />}
+                  <text className={`tp-glyph ${(GLYPH[n.kind] ?? '').length > 4 ? 'long' : ''}`} y={3.5} textAnchor="middle">
+                    {GLYPH[n.kind] ?? n.kind.slice(0, 3).toLowerCase()}
                   </text>
-                  <text className={`st-version ${a.mixed ? 'mixed' : ''}`} y={r + 26} textAnchor="middle">
-                    {short(a.version || '—', VERSION_CHARS)}
+                  {n.kind !== 'Pod' && n.health !== 'idle' && <circle className={`tp-health ${n.health}`} cx={ICON / 2 - 2} cy={-ICON / 2 + 2} r={4} />}
+                  <text className="tp-name" y={ICON / 2 + 12} textAnchor="middle">
+                    {nodeLabel(n)}
                   </text>
-                  <text className="st-ns-tag" y={r + 37} textAnchor="middle">
-                    {a.ns}
+                  <text className="tp-sub" y={ICON / 2 + 23} textAnchor="middle">
+                    {short(nodeSub(n), 19)}
                   </text>
                 </g>
               )
@@ -449,48 +491,29 @@ export default function AppGraph(props: Props) {
           <button onClick={() => (fit(), rerender())} title="Fit everything">
             ⤢
           </button>
-          <button onClick={resetLayout} title="Reset the layout (undo dragging)">
-            ↺
+          <button onClick={() => openAll(true)} title="Open every app into its resources">
+            ⊞
+          </button>
+          <button onClick={() => openAll(false)} title="Close every app into a circle">
+            ⊟
           </button>
           <span className="space-zoom">{Math.round(v.k * 100)}%</span>
         </div>
         <div className="space-legend">
-          <span title="An app sits left of the apps it is configured to reach. Click an app or pod to see only its flow.">
-            <i className="lg-flow">A → B</i> A depends on B
+          <span title="Ring colour: the app's health. Outer segments: one per pod, coloured by its health. Click a circle to see its resources; click the card's title bar to close it again.">
+            <i className="lg-bubble" /> app · ring = pods
           </span>
-          <span title="Border colour: the app's health">
-            <i className="lg-app" /> app
-          </span>
-          <span title="One dot per pod, coloured by its health">
-            <i className="lg-pod" /> pod
-          </span>
-          <span title="A container in the app's own pod (restartPolicy: Always)">
-            <i className="lg-moon" /> sidecar
-          </span>
-          <span title="A companion workload in its own pod, e.g. <app>-pgaas-agent">
-            <i className="lg-moon pod" /> helper pod
-          </span>
+          {LEGEND.map(([kind, title]) => (
+            <span key={kind} title={title}>
+              <i className={`lg-kind ${KIND_CLASS[kind]}`}>{GLYPH[kind]}</i> {kind === 'PersistentVolumeClaim' ? 'PVC' : kind}
+            </span>
+          ))}
           <span title="Read from env vars and ConfigMaps (Secrets are not read). Not live traffic.">
-            <i className="lg-edge" /> connection
-          </span>
-          <span title="A connection a sidecar or helper pod holds, not the app itself">
-            <i className="lg-edge helper" /> via helper
+            <i className="lg-edge helper" /> configured connection
           </span>
         </div>
 
-        {lay.flow && flowApp && (
-          <div className="fl-banner">
-            <span>
-              Flow of <b>{flowApp.app}</b>
-              <span className="muted">
-                {' '}
-                · {lay.flow.up} depend{lay.flow.up === 1 ? 's' : ''} on it (left) · it depends on {lay.flow.down} (right)
-              </span>
-            </span>
-            <button onClick={() => setSel(null)}>Show all</button>
-          </div>
-        )}
-        {sel && (
+        {sel?.kind === 'ns' && model.nss.has(sel.ns) && (
           <InfoPanel
             sel={sel}
             model={model}
@@ -498,7 +521,32 @@ export default function AppGraph(props: Props) {
             onClose={() => setSel(null)}
             onPickNs={onPickNs}
             onOpenPod={openPod}
-            onSelect={setSel}
+            onSelect={(s) => select(fromSelection(s, topo))}
+            actions={canAct ? { notify, onChanged } : null}
+          />
+        )}
+        {sel?.kind === 'card' && model.apps.has(sel.key) && (
+          <InfoPanel
+            sel={{ kind: 'app', key: sel.key }}
+            model={model}
+            namespaces={namespaces}
+            onClose={() => setSel(null)}
+            onPickNs={onPickNs}
+            onOpenPod={openPod}
+            onSelect={(s) => select(fromSelection(s, topo))}
+            actions={canAct ? { notify, onChanged } : null}
+          />
+        )}
+        {selNode && (
+          <NodePanel
+            node={selNode}
+            topo={topo}
+            model={model}
+            namespaces={namespaces}
+            onClose={() => setSel(null)}
+            onPickNs={onPickNs}
+            onOpenPod={openPod}
+            onSelect={select}
             actions={canAct ? { notify, onChanged } : null}
           />
         )}
@@ -710,6 +758,93 @@ function InfoPanel({
   return (
     <ResizablePanel>
       {body}
+    </ResizablePanel>
+  )
+}
+
+/** Details of a resource: pods and app workloads get the app panel (with its actions); the rest their own. */
+function NodePanel({
+  node,
+  topo,
+  model,
+  namespaces,
+  onClose,
+  onPickNs,
+  onOpenPod,
+  onSelect,
+  actions,
+}: {
+  node: TNode
+  topo: Topo
+  model: Model
+  namespaces: string[]
+  onClose: () => void
+  onPickNs: (ns: string, additive?: boolean) => void
+  onOpenPod: (p: PodSummary) => void
+  onSelect: (s: TSel) => void
+  actions: { notify: Notify; onChanged: () => void } | null
+}) {
+  const app = model.apps.get(node.card)
+  const appSel: Selection =
+    node.kind === 'Pod' && app?.pods.some((p) => p.name === node.name)
+      ? { kind: 'pod', key: node.card, pod: node.name }
+      : ROW[node.kind] === 0 && node.kind !== 'Ingress' && app && app.app === node.app
+        ? { kind: 'app', key: node.card }
+        : null
+  if (appSel) {
+    return (
+      <InfoPanel
+        sel={appSel}
+        model={model}
+        namespaces={namespaces}
+        onClose={onClose}
+        onPickNs={onPickNs}
+        onOpenPod={onOpenPod}
+        onSelect={(s) => onSelect(fromSelection(s, topo))}
+        actions={actions}
+      />
+    )
+  }
+  const out = topo.edges.filter((e) => e.from.id === node.id)
+  const inc = topo.edges.filter((e) => e.to.id === node.id)
+  const link = (e: TEdge, other: TNode, arrow: string) => (
+    <button key={e.id} className="ip-row" onClick={() => onSelect({ kind: 'node', id: other.id })} title={e.label ?? undefined}>
+      <span className="ip-dim">{arrow}</span>
+      <span className={`lg-kind small ${KIND_CLASS[other.kind] ?? ''}`}>{GLYPH[other.kind] ?? other.kind}</span>
+      <span className="ip-name">{other.name}</span>
+      <span className="ip-dim">{e.label ?? EDGE_VERB[e.type] ?? e.type}</span>
+    </button>
+  )
+  return (
+    <ResizablePanel>
+      <Head kind={node.kind === 'PersistentVolumeClaim' ? 'PVC' : node.kind} name={node.name} health={node.health} onClose={onClose} />
+      <Facts
+        items={[
+          ['Namespace', node.namespace],
+          ['App', node.app],
+          ...(node.status ? ([['Status', node.status]] as [string, string][]) : []),
+          ...(node.detail ? ([['Detail', node.detail]] as [string, string][]) : []),
+        ]}
+      />
+      {node.outside && <div className="ip-line ip-dim">In a namespace outside the current selection.</div>}
+      {node.kind === 'Secret' && <div className="ip-line ip-dim">Named in a pod spec; Red Skull never reads Secrets here.</div>}
+      {inc.length > 0 && (
+        <div className="ip-sec">
+          <div className="ip-k">From</div>
+          <div className="ip-list">{inc.map((e) => link(e, e.from, '←'))}</div>
+        </div>
+      )}
+      {out.length > 0 && (
+        <div className="ip-sec">
+          <div className="ip-k">To</div>
+          <div className="ip-list">{out.map((e) => link(e, e.to, '→'))}</div>
+        </div>
+      )}
+      {node.pod && (
+        <div className="ip-actions">
+          <button onClick={() => onOpenPod(node.pod!)}>Open pod details</button>
+        </div>
+      )}
     </ResizablePanel>
   )
 }
@@ -972,227 +1107,449 @@ function companions(keys: string[]): Map<string, { base: string; name: string }>
 }
 
 /** Two tiling star layers (seeded, so they never jump); the far one moves less when panning. */
-/* ---------------------------------------------------------------- flow layout (left to right) */
+/* ---------------------------------------------------------------- resource topology: model and layout */
 
-const GOLDEN = Math.PI * (3 - Math.sqrt(5))
-const POD_R = 3.6
-const MOON_R = 4.6
-const COL_GAP = 240
-const ROW_GAP = 92
-const LOOSE_GAP_X = 165
-const LOOSE_GAP_Y = 100
-const NAME_CHARS = 22
-const VERSION_CHARS = 24
+const ICON = 32
+const CELL_W = 116
+const CELL_H = 82
+const PER_LINE = 4
+const CARD_PAD = 12
+const CARD_HEAD = 34
+const CARD_GAP = 24
+const NS_HEAD = 38
+const NS_PAD = 18
+const NS_GAP = 40
+/** A closed app: a circle of this radius in a square cell (room for the pod ring). */
+const BUB_R = 64
+const BUB = 2 * BUB_R + 26
 
+const KIND_CLASS: Record<string, string> = {
+  Deployment: 'k-workload',
+  StatefulSet: 'k-workload',
+  DaemonSet: 'k-workload',
+  ReplicaSet: 'k-rs',
+  Pod: 'k-pod',
+  Service: 'k-svc',
+  Ingress: 'k-ing',
+  ConfigMap: 'k-cm',
+  Secret: 'k-secret',
+  PersistentVolumeClaim: 'k-pvc',
+}
+const GLYPH: Record<string, string> = {
+  Deployment: 'deploy',
+  StatefulSet: 'sts',
+  DaemonSet: 'ds',
+  ReplicaSet: 'rs',
+  Pod: 'pod',
+  Service: 'svc',
+  Ingress: 'ing',
+  ConfigMap: 'cm',
+  Secret: 'secret',
+  PersistentVolumeClaim: 'pvc',
+}
+const LEGEND: [string, string][] = [
+  ['Ingress', 'Routes outside traffic to Services'],
+  ['Deployment', 'Workload (Deployment, StatefulSet or DaemonSet): owns the ReplicaSets or pods below it'],
+  ['Service', 'Selects pods by label'],
+  ['ReplicaSet', 'The current rollout of a Deployment'],
+  ['Pod', 'Colour: its health'],
+  ['ConfigMap', 'Used as a volume, env or envFrom'],
+  ['Secret', 'Named in the pod spec (never read)'],
+  ['PersistentVolumeClaim', 'Mounted volume'],
+]
+const EDGE_VERB: Record<string, string> = {
+  owns: 'owns',
+  selects: 'selects',
+  routes: 'routes to',
+  uses: 'uses',
+  mounts: 'mounts',
+  connects: 'is configured to reach',
+}
+/** Rows inside an app card, top to bottom. */
+const ROW: Record<string, number> = {
+  Ingress: 0,
+  Deployment: 0,
+  StatefulSet: 0,
+  DaemonSet: 0,
+  Service: 1,
+  ReplicaSet: 1,
+  Pod: 2,
+  ConfigMap: 3,
+  Secret: 3,
+  PersistentVolumeClaim: 3,
+}
+const ORDER = ['Ingress', 'Service', 'Deployment', 'StatefulSet', 'DaemonSet', 'ReplicaSet', 'Pod', 'ConfigMap', 'Secret', 'PersistentVolumeClaim']
+
+interface TNode extends TopologyNode {
+  health: Health
+  /** The card (app) it is drawn in: ns/app, companions (<app>-…-agent) folded into their app. */
+  card: string
+  pod?: PodSummary
+}
+interface TEdge {
+  id: string
+  from: TNode
+  to: TNode
+  type: string
+  label: string | null
+}
+interface TCard {
+  key: string
+  ns: string
+  app: string
+  nodes: TNode[]
+  health: Health
+  ghost: boolean
+}
+interface Topo {
+  nodes: Map<string, TNode>
+  cards: Map<string, TCard>
+  edges: TEdge[]
+}
+type TSel = { kind: 'node'; id: string } | { kind: 'ns'; ns: string } | { kind: 'card'; key: string } | null
 interface Pt {
   x: number
   y: number
 }
-interface Layout {
-  apps: Map<string, Pt>
-  /** The links drawn: all of them, or in a flow only those between its apps. */
-  edges: Edge[]
-  /** Apps with no link, right of the flow: grouped by namespace, labelled. */
-  groups: { ns: string; at: Pt }[]
-  /** Where the "Not connected" heading goes. */
-  looseTop: Pt | null
-  /** In a flow: how many apps depend on the focused one (left) and how many it depends on (right). */
-  flow: { key: string; up: number; down: number } | null
+interface Box extends Pt {
+  w: number
+  h: number
 }
 
-/** Circle size: grows with the pod count. */
-const appR = (a: AppM) => 14 + 4.5 * Math.sqrt(Math.max(1, a.pods.length))
-
-/** Everything reachable from key along next (transitively), key itself excluded. */
-function reach(key: string, next: Map<string, Set<string>>) {
-  const seen = new Set<string>()
-  const todo = [key]
-  while (todo.length) {
-    for (const n of next.get(todo.pop()!) ?? []) {
-      if (n === key || seen.has(n)) continue
-      seen.add(n)
-      todo.push(n)
-    }
+function buildTopo(t: Topology | null, pods: Map<string, PodSummary>, search: string): Topo {
+  const nodes = new Map<string, TNode>()
+  const cards = new Map<string, TCard>()
+  if (!t) return { nodes, cards, edges: [] }
+  const fold = companions(t.nodes.map((n) => keyOf(n.namespace, n.app)))
+  for (const n of t.nodes) {
+    const pod = n.kind === 'Pod' ? pods.get(`${n.namespace}/${n.name}`) : undefined
+    const health: Health = n.kind === 'Pod' ? (pod ? podHealth(pod) : 'idle') : ((n.health as Health | null) ?? 'idle')
+    const raw = keyOf(n.namespace, n.app)
+    nodes.set(n.id, { ...n, health, pod, card: fold.get(raw)?.base ?? raw })
   }
-  return seen
+  // The filter keeps whole cards: those with a resource whose name, kind, app, namespace or status matches.
+  const q = search.trim().toLowerCase()
+  const keep = new Set<string>()
+  for (const n of nodes.values()) {
+    if (!q || [n.name, n.kind, n.app, n.namespace, n.status ?? ''].some((s) => s.toLowerCase().includes(q))) keep.add(n.card)
+  }
+  for (const n of nodes.values()) {
+    if (!keep.has(n.card)) {
+      nodes.delete(n.id)
+      continue
+    }
+    let c = cards.get(n.card)
+    if (!c) {
+      const [ns, app] = [n.card.slice(0, n.card.indexOf('/')), n.card.slice(n.card.indexOf('/') + 1)]
+      c = { key: n.card, ns, app, nodes: [], health: 'idle', ghost: true }
+      cards.set(n.card, c)
+    }
+    c.nodes.push(n)
+    if (!n.outside) c.ghost = false
+  }
+  for (const c of cards.values()) {
+    c.nodes.sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || a.name.localeCompare(b.name))
+    c.health = worst(c.nodes.filter((n) => ROW[n.kind] !== 3).map((n) => n.health))
+  }
+  const edges: TEdge[] = []
+  for (const e of t.edges) {
+    const from = nodes.get(e.from)
+    const to = nodes.get(e.to)
+    if (from && to) edges.push({ id: `${e.from}>${e.to}>${e.type}`, from, to, type: e.type, label: e.label })
+  }
+  return { nodes, cards, edges }
 }
 
 /**
- * Left to right: an app sits left of the apps it is configured to reach, so links read "depends on →". Columns come
- * from the longest chain of links before an app (cycles are broken where a search first closes them); within a
- * column apps are ordered to sit level with their neighbours, which keeps links short and uncrossed. Apps with no link
- * go below, one row per namespace. With a focus, only its flow is laid out: the apps that (transitively) depend on it,
- * left, and the apps it (transitively) depends on, right.
+ * One card per app: its resources in rows (Ingress and workloads; Services and ReplicaSets; pods; ConfigMaps,
+ * Secrets and PVCs), at most four to a line, each line centred. Cards fill a namespace box left to right (about as
+ * wide as tall), and namespace boxes fill rows, tallest first, about as wide as the view's shape asks.
  */
-function layout(m: Model, focus: string | null): Layout {
-  const succ = new Map<string, Set<string>>()
-  const pred = new Map<string, Set<string>>()
-  const add = (map: Map<string, Set<string>>, a: string, b: string) => {
-    if (!map.has(a)) map.set(a, new Set())
-    map.get(a)!.add(b)
-  }
-  for (const e of m.edges) {
-    add(succ, e.from.key, e.to.key)
-    add(pred, e.to.key, e.from.key)
-  }
+function layoutTopo(t: Topo, aspect: number, open: Set<string>) {
+  const nodes = new Map<string, Pt>()
+  const cards = new Map<string, Box>()
+  const nss = new Map<string, Box>()
 
-  let keys: string[]
-  let edges = m.edges
-  let flow: Layout['flow'] = null
-  if (focus && m.apps.has(focus)) {
-    const up = reach(focus, pred)
-    const down = reach(focus, succ)
-    const inFlow = new Set([focus, ...up, ...down])
-    edges = m.edges.filter((e) => inFlow.has(e.from.key) && inFlow.has(e.to.key))
-    keys = [...inFlow]
-    flow = { key: focus, up: up.size, down: down.size }
-  } else keys = [...m.apps.keys()]
-
-  const linked = new Set(edges.flatMap((e) => [e.from.key, e.to.key]))
-  if (flow) linked.add(flow.key)
-  const byName = (a: string, b: string) => {
-    const x = m.apps.get(a)!
-    const y = m.apps.get(b)!
-    return x.ns.localeCompare(y.ns) || x.app.localeCompare(y.app)
-  }
-  const nodes = keys.filter((k) => linked.has(k)).sort(byName)
-  const out = (k: string) => [...(succ.get(k) ?? [])].filter((n) => linked.has(n) && keys.includes(n))
-
-  // Break cycles: drop the links a depth-first search finds pointing back into its own path.
-  const back = new Set<string>()
-  const state = new Map<string, 1 | 2>()
-  const visit = (k: string) => {
-    state.set(k, 1)
-    for (const n of out(k)) {
-      if (state.get(n) === 1) back.add(`${k}>${n}`)
-      else if (!state.has(n)) visit(n)
+  // Card sizes and node offsets inside each card.
+  const inner = new Map<string, { w: number; h: number; at: Map<string, Pt> }>()
+  for (const c of t.cards.values()) {
+    if (!open.has(c.key)) {
+      inner.set(c.key, { w: BUB, h: BUB, at: new Map() })
+      continue
     }
-    state.set(k, 2)
-  }
-  for (const k of nodes) if (!state.has(k)) visit(k)
-  const fwd = (k: string) => out(k).filter((n) => !back.has(`${k}>${n}`))
-
-  // Column = longest chain of links before the app.
-  const col = new Map<string, number>()
-  const colOf = (k: string, seen = new Set<string>()): number => {
-    if (col.has(k)) return col.get(k)!
-    seen.add(k)
-    let c = 0
-    for (const p of pred.get(k) ?? []) {
-      if (!linked.has(p) || !keys.includes(p) || back.has(`${p}>${k}`) || seen.has(p)) continue
-      c = Math.max(c, colOf(p, seen) + 1)
-    }
-    col.set(k, c)
-    return c
-  }
-  nodes.forEach((k) => colOf(k))
-  // Pull apps with nothing on their left next to what they reach, so a lone caller doesn't sit far away.
-  for (let pass = 0; pass < 2; pass++) {
-    for (const k of nodes) {
-      const ins = [...(pred.get(k) ?? [])].filter((p) => col.has(p) && !back.has(`${p}>${k}`))
-      const outs = fwd(k)
-      if (ins.length === 0 && outs.length) col.set(k, Math.max(col.get(k)!, Math.min(...outs.map((n) => col.get(n)!)) - 1))
-    }
+    const rows: TNode[][] = [[], [], [], []]
+    for (const n of c.nodes) rows[ROW[n.kind] ?? 3].push(n)
+    const lines = rows.filter((r) => r.length).flatMap((r) => Array.from({ length: Math.ceil(r.length / PER_LINE) }, (_, i) => r.slice(i * PER_LINE, i * PER_LINE + PER_LINE)))
+    const widest = Math.max(1, ...lines.map((l) => l.length))
+    const w = Math.max(widest * CELL_W + 2 * CARD_PAD, 170)
+    const at = new Map<string, Pt>()
+    lines.forEach((line, li) => {
+      const left = (w - line.length * CELL_W) / 2
+      line.forEach((n, i) => at.set(n.id, { x: left + i * CELL_W + CELL_W / 2, y: CARD_HEAD + li * CELL_H + ICON / 2 + 4 }))
+    })
+    inner.set(c.key, { w, h: CARD_HEAD + lines.length * CELL_H - 8, at })
   }
 
-  const cols: string[][] = []
-  for (const k of nodes) (cols[col.get(k)!] ??= []).push(k)
-  const index = new Map<string, number>()
-  const reindex = () => cols.forEach((c) => c?.forEach((k, i) => index.set(k, i - (c.length - 1) / 2)))
-  reindex()
-  // Barycentre sweeps: order each column by the mean row of its neighbours in the previous one.
-  const mean = (list: string[]) => (list.length ? list.reduce((s, k) => s + index.get(k)!, 0) / list.length : null)
-  for (let sweep = 0; sweep < 6; sweep++) {
-    const right = sweep % 2 === 0
-    const order = right ? cols.map((_, i) => i) : cols.map((_, i) => cols.length - 1 - i)
-    for (const i of order) {
-      const c = cols[i]
-      if (!c) continue
-      const near = (k: string) => (right ? [...(pred.get(k) ?? [])] : fwd(k)).filter((n) => index.has(n) && col.get(n) !== i)
-      const want = new Map(c.map((k) => [k, mean(near(k)) ?? index.get(k)!]))
-      c.sort((a, b) => want.get(a)! - want.get(b)! || byName(a, b))
-      reindex()
-    }
-  }
-
-  const apps = new Map<string, Pt>()
-  let maxY = 0
-  let maxX = 0
-  cols.forEach((c, i) =>
-    c?.forEach((k) => {
-      const p = { x: i * COL_GAP, y: index.get(k)! * ROW_GAP }
-      apps.set(k, p)
-      maxY = Math.max(maxY, p.y)
-      maxX = Math.max(maxX, p.x)
-    }),
-  )
-
-  // Apps with no link: to the right of the flow (the view is wide), a few per row, grouped by namespace.
-  const loose = keys.filter((k) => !linked.has(k)).sort(byName)
-  const groups: Layout['groups'] = []
-  let looseTop: Pt | null = null
-  if (loose.length) {
-    const minY = Math.min(0, ...[...apps.values()].map((p) => p.y))
-    const left = nodes.length ? maxX + 300 : 0
-    const perRow = 3
-    let y = minY + 40
-    looseTop = { x: left - 60, y: minY - 28 }
-    let i = 0
-    while (i < loose.length) {
-      const ns = m.apps.get(loose[i])!.ns
-      groups.push({ ns, at: { x: left - 60, y: y - 34 } })
-      let c = 0
-      while (i < loose.length && m.apps.get(loose[i])!.ns === ns) {
-        if (c === perRow) {
-          c = 0
-          y += LOOSE_GAP_Y
-        }
-        apps.set(loose[i], { x: left + c * LOOSE_GAP_X, y })
-        c++
-        i++
+  // Namespaces, real ones first; within each, cards with more resources first.
+  const byNs = new Map<string, TCard[]>()
+  for (const c of t.cards.values()) (byNs.get(c.ns) ?? byNs.set(c.ns, []).get(c.ns)!).push(c)
+  const order = [...byNs.keys()].sort((a, b) => Number(byNs.get(a)!.every((c) => c.ghost)) - Number(byNs.get(b)!.every((c) => c.ghost)) || a.localeCompare(b))
+  // Each namespace about as wide as tall (wider when it is the only one); namespace boxes then fill rows as wide
+  // as the view's shape asks.
+  const blocks: { ns: string; w: number; h: number; place: { key: string; x: number; y: number }[] }[] = []
+  for (const ns of order) {
+    const list = byNs.get(ns)!.sort((a, b) => Number(a.ghost) - Number(b.ghost) || b.nodes.length - a.nodes.length || a.app.localeCompare(b.app))
+    const area = list.reduce((s, c) => s + (inner.get(c.key)!.w + CARD_GAP) * (inner.get(c.key)!.h + CARD_GAP), 0)
+    const maxW = Math.max(...list.map((c) => inner.get(c.key)!.w), Math.sqrt(area * (order.length === 1 ? aspect : 1.4)))
+    const place: { key: string; x: number; y: number }[] = []
+    let x = NS_PAD
+    let rowY = NS_HEAD
+    let rowH = 0
+    let w = 0
+    for (const c of list) {
+      const b = inner.get(c.key)!
+      if (x > NS_PAD && x + b.w > maxW + NS_PAD) {
+        x = NS_PAD
+        rowY += rowH + CARD_GAP
+        rowH = 0
       }
-      y += LOOSE_GAP_Y + 24
+      place.push({ key: c.key, x, y: rowY })
+      x += b.w + CARD_GAP
+      w = Math.max(w, x - CARD_GAP + NS_PAD)
+      rowH = Math.max(rowH, b.h)
     }
+    blocks.push({ ns, w: Math.max(w, ns.length * 9 + 60), h: rowY + rowH + NS_PAD, place })
   }
-  return { apps, edges, groups, looseTop, flow }
+  const total = blocks.reduce((s, b) => s + (b.w + NS_GAP) * (b.h + NS_GAP), 0)
+  const rowMax = Math.max(...blocks.map((b) => b.w), Math.sqrt(total * aspect))
+  // Tallest first into rows; within a row, top-aligned.
+  const rows: { items: typeof blocks; w: number; h: number }[] = []
+  for (const b of [...blocks].sort((a, c) => c.h - a.h)) {
+    const row = rows.find((r) => r.w + NS_GAP + b.w <= rowMax)
+    if (row) {
+      row.items.push(b)
+      row.w += NS_GAP + b.w
+      row.h = Math.max(row.h, b.h)
+    } else rows.push({ items: [b], w: b.w, h: b.h })
+  }
+  let y = 0
+  for (const row of rows) {
+    let x = 0
+    for (const b of row.items) {
+      nss.set(b.ns, { x, y, w: b.w, h: b.h })
+      for (const p of b.place) {
+        const c = inner.get(p.key)!
+        cards.set(p.key, { x: x + p.x, y: y + p.y, w: c.w, h: c.h })
+        for (const [id, q] of c.at) nodes.set(id, { x: x + p.x + q.x, y: y + p.y + q.y })
+      }
+      x += b.w + NS_GAP
+    }
+    y += row.h + NS_GAP
+  }
+  return { nodes, cards, nss }
 }
 
-/** The layout with dragged apps moved by their offsets. */
-function withOffsets(l: Layout, moved: Map<string, Off>): Map<string, Pt> {
-  if (moved.size === 0) return l.apps
-  return new Map(
-    [...l.apps].map(([k, p]) => {
-      const o = moved.get(k)
-      return [k, o ? { x: p.x + o.dx, y: p.y + o.dy } : p]
-    }),
+/** The resource, its direct links, and (for workloads, ReplicaSets and pods) the whole ownership chain. */
+function neighbourhood(t: Topo, id: string) {
+  const nodes = new Set([id])
+  const edges = new Set<string>()
+  const chain = [id]
+  const seenChain = new Set([id])
+  while (chain.length) {
+    const k = chain.pop()!
+    for (const e of t.edges) {
+      if (e.type !== 'owns' || (e.from.id !== k && e.to.id !== k)) continue
+      edges.add(e.id)
+      const other = e.from.id === k ? e.to.id : e.from.id
+      nodes.add(other)
+      if (!seenChain.has(other) && other !== id && (k === id || e.from.id === k)) {
+        seenChain.add(other)
+        chain.push(other)
+      }
+    }
+  }
+  for (const e of t.edges) {
+    if (e.from.id === id || e.to.id === id) {
+      edges.add(e.id)
+      nodes.add(e.from.id)
+      nodes.add(e.to.id)
+    }
+  }
+  return { nodes, edges }
+}
+
+/** An app's resources and its links to other apps. */
+function cardNeighbourhood(t: Topo, key: string) {
+  const nodes = new Set<string>()
+  const edges = new Set<string>()
+  for (const n of t.cards.get(key)?.nodes ?? []) nodes.add(n.id)
+  for (const e of t.edges) {
+    if (e.from.card !== key && e.to.card !== key) continue
+    edges.add(e.id)
+    nodes.add(e.from.id)
+    nodes.add(e.to.id)
+  }
+  return { nodes, edges }
+}
+
+interface AppStatus {
+  /** Deployment, StatefulSet, DaemonSet or Service. */
+  kind: string
+  /** Healthy, Degraded, Failing, Scaled to 0, … */
+  label: string
+  /** "2/2" pods ready, or ''. */
+  ready: string
+  /** "2 pods", or ''. */
+  pods: string
+  podHealth: Health[]
+}
+
+const HEALTH_LABEL: Record<Health, string> = { ok: 'Healthy', warn: 'Degraded', bad: 'Failing', idle: 'Unknown' }
+
+function appStatus(c: TCard, app: AppM | undefined): AppStatus {
+  const workload = c.nodes.find((n) => ['Deployment', 'StatefulSet', 'DaemonSet'].includes(n.kind) && n.app === c.app) ?? c.nodes.find((n) => ['Deployment', 'StatefulSet', 'DaemonSet'].includes(n.kind))
+  const pods = c.nodes.filter((n) => n.kind === 'Pod')
+  const ok = pods.filter((n) => n.health === 'ok').length
+  const label = c.ghost ? 'Outside view' : pods.length ? HEALTH_LABEL[c.health] : app?.scaled.length || workload?.detail === 'replicas 0' ? 'Scaled to 0' : 'No pods'
+  return {
+    kind: workload?.kind ?? c.nodes[0]?.kind ?? 'App',
+    label,
+    ready: pods.length ? `${ok}/${pods.length}` : '',
+    pods: pods.length ? `${pods.length} pod${pods.length === 1 ? '' : 's'}` : '',
+    podHealth: pods.map((n) => n.health),
+  }
+}
+
+/** A closed app: kind, name, version and health inside a health-coloured circle, one ring segment per pod. */
+function Bubble({
+  card,
+  status,
+  version,
+  x,
+  y,
+  className,
+  onPointerDown,
+  onHover,
+}: {
+  card: TCard
+  status: AppStatus
+  version: string
+  x: number
+  y: number
+  className: string
+  onPointerDown: (e: ReactPointerEvent) => void
+  onHover: (on: boolean) => void
+}) {
+  const n = Math.min(status.podHealth.length, 36)
+  const gap = n > 1 ? 0.12 : 0
+  const ringR = BUB_R + 6
+  const ver = short(version, 16)
+  const verW = ver.length * 6.7 + 16
+  const health = card.ghost ? 'idle' : status.label === 'Scaled to 0' || status.label === 'No pods' ? 'idle' : card.health
+  return (
+    <g
+      className={`tp-bub ${health} ${card.ghost ? 'ghost' : ''} ${className}`}
+      transform={`translate(${x},${y})`}
+      onPointerDown={onPointerDown}
+      onPointerEnter={() => onHover(true)}
+      onPointerLeave={() => onHover(false)}
+    >
+      <title>{`${card.app}\n${status.kind} in ${card.ns}${version ? `\nversion ${version}` : ''}\n${status.label}${status.ready ? ` · ${status.ready} pods ready` : ''}\nClick to see its resources`}</title>
+      <circle className="tp-bub-glow" r={BUB_R + 2} />
+      <circle className="tp-bub-body" r={BUB_R} />
+      {n === 1 && <circle className={`tp-bub-pod ${status.podHealth[0]}`} r={ringR} />}
+      {n > 1 &&
+        status.podHealth.slice(0, n).map((h, i) => {
+          const a0 = -Math.PI / 2 + (i * 2 * Math.PI) / n + gap / 2
+          const a1 = -Math.PI / 2 + ((i + 1) * 2 * Math.PI) / n - gap / 2
+          return <path key={i} className={`tp-bub-pod ${h}`} d={arcPath(ringR, a0, a1)} />
+        })}
+      {n === 0 && <circle className="tp-bub-pod none" r={ringR} />}
+      <text className="tp-bub-kind" y={-34} textAnchor="middle">
+        {status.kind.toUpperCase()}
+      </text>
+      <text className="tp-bub-name" y={-13} textAnchor="middle">
+        {short(card.app, 15)}
+      </text>
+      {ver && (
+        <>
+          <rect className="tp-bub-ver-box" x={-verW / 2} y={-3} width={verW} height={18} rx={9} />
+          <text className="tp-bub-ver" y={10} textAnchor="middle">
+            {ver}
+          </text>
+        </>
+      )}
+      <text className={`tp-bub-health ${health}`} y={ver ? 31 : 22} textAnchor="middle">
+        ● {status.label}
+      </text>
+      {status.ready && (
+        <text className="tp-bub-ready" y={ver ? 44 : 35} textAnchor="middle">
+          {status.ready} pods ready
+        </text>
+      )}
+      <g className="tp-bub-plus" transform={`translate(${BUB_R * 0.74},${BUB_R * 0.74})`}>
+        <circle r={9} />
+        <text y={4} textAnchor="middle">
+          +
+        </text>
+      </g>
+    </g>
   )
 }
 
-/** A pod's dot inside its app circle: one in the middle, more on a sunflower spiral. */
-function podPos(i: number, n: number, r: number) {
-  if (n === 1) return { x: 0, y: 0 }
-  const d = (r - POD_R - 4) * Math.sqrt((i + 0.5) / n)
-  return { x: Math.cos(i * GOLDEN) * d, y: Math.sin(i * GOLDEN) * d }
+function arcPath(r: number, a0: number, a1: number) {
+  const [x0, y0] = [r * Math.cos(a0), r * Math.sin(a0)]
+  const [x1, y1] = [r * Math.cos(a1), r * Math.sin(a1)]
+  return `M${x0},${y0} A${r},${r} 0 ${a1 - a0 > Math.PI ? 1 : 0} 1 ${x1},${y1}`
 }
 
-/** Where a helper's moon sits, relative to its app's centre: on the rim from the top right, clockwise. */
-function moonPos(a: AppM, h: Helper) {
-  const i = a.helpers.indexOf(h)
-  const t = -Math.PI / 4 + i * 0.6
-  const d = appR(a) + (h.kind === 'sidecar' ? 0 : 9)
-  return { x: Math.cos(t) * d, y: Math.sin(t) * d, d }
+/** Inside a card: from the bottom of one icon down to the top of the next. */
+function treePath(a: Pt, b: Pt) {
+  const sy = a.y + ICON / 2 + 1
+  const ty = b.y - ICON / 2 - 1
+  if (ty <= sy) return `M${a.x},${a.y} L${b.x},${b.y}`
+  const m = (sy + ty) / 2
+  return `M${a.x},${sy} C${a.x},${m} ${b.x},${m} ${b.x},${ty}`
 }
 
-/** A link from the right of one circle to the left of the next; one pointing back loops underneath. */
-function flowPath(ax: number, ay: number, ar: number, bx: number, by: number, br: number) {
-  if (bx - br > ax + ar + 20) {
-    const sx = ax + ar + 2
-    const tx = bx - br - 5
-    const k = Math.max(40, (tx - sx) / 2)
-    return `M${sx},${ay} C${sx + k},${ay} ${tx - k},${by} ${tx},${by}`
+/** Between cards: a smooth curve from the workload to the Service it is configured to reach. */
+function connectPath(a: Pt, b: Pt, ra = ICON / 2 + 3, rb = ICON / 2 + 3) {
+  const dx = b.x - a.x
+  const dy = b.y - a.y
+  const d = Math.hypot(dx, dy) || 1
+  const sx = a.x + (dx / d) * ra
+  const sy = a.y + (dy / d) * ra
+  const tx = b.x - (dx / d) * (rb + 3)
+  const ty = b.y - (dy / d) * (rb + 3)
+  // Between circles the line arcs wider, so it clears the circles it passes.
+  const bend = ra > ICON || rb > ICON ? Math.min(150, d * 0.32) : Math.min(80, d * 0.18)
+  return `M${sx},${sy} Q${(sx + tx) / 2 - (dy / d) * bend},${(sy + ty) / 2 + (dx / d) * bend} ${tx},${ty}`
+}
+
+function nodeLabel(n: TNode) {
+  // Pods and ReplicaSets carry generated suffixes: keep the end, which tells them apart.
+  if ((n.kind === 'Pod' || n.kind === 'ReplicaSet') && n.name.length > 17) return `…${n.name.slice(-15)}`
+  return short(n.name, 17)
+}
+
+function nodeSub(n: TNode) {
+  if (n.kind === 'Pod') return n.pod ? `${n.pod.status} · ${n.pod.readyContainers}/${n.pod.totalContainers}` : (n.status ?? '')
+  if (n.kind === 'PersistentVolumeClaim') return [n.status, n.detail].filter(Boolean).join(' · ')
+  if (n.kind === 'ConfigMap' || n.kind === 'Secret') return n.kind
+  if (n.outside) return `${n.namespace} (outside)`
+  return n.status ?? ''
+}
+
+/** A Selection from the app details panel, as a resource in the graph. */
+function fromSelection(s: Selection, t: Topo): TSel {
+  if (!s) return null
+  if (s.kind === 'ns') return s
+  if (s.kind === 'pod') {
+    const ns = s.key.slice(0, s.key.indexOf('/'))
+    return { kind: 'node', id: `Pod/${ns}/${s.pod}` }
   }
-  const drop = Math.max(ar, br) + 46
-  return `M${ax},${ay + ar + 2} C${ax + 60},${ay + drop + 40} ${bx - 60},${by + drop + 40} ${bx},${by + br + 5}`
+  const workload = t.cards.get(s.key)?.nodes.find((n) => ROW[n.kind] === 0 && n.kind !== 'Ingress')
+  return workload ? { kind: 'node', id: workload.id } : null
 }
 
 function starField() {
