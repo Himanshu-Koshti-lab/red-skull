@@ -55,6 +55,7 @@ export default function SignInDetails({ me }: { me: Me }) {
           tone={me.failedAttemptsSincePrevious ? 'warn' : undefined}
         />
         <Item k="Password set" v={when(me.passwordChangedAt)} />
+        <Item k="Idle limit" v={`${Math.round(me.sessionTimeoutSeconds / 60)} min without activity signs you out`} />
         <Item k="Storage" v="bcrypt (cost 12), sent RSA-OAEP encrypted" />
         <Item k="Lockout" v={`${p.maxFailedAttempts} wrong passwords → locked ${p.lockMinutes} min`} />
         <Item k="Rate limit" v={`${p.rateLimitAttempts} attempts / ${Math.round(p.rateLimitWindowSeconds / 60)} min per address`} />

@@ -8,6 +8,8 @@ export function usePoll<T>(load: () => Promise<T>, deps: unknown[], intervalMs =
   const [data, setData] = useState<T | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
+  /** When data last arrived (ms since epoch), for "updated at" notes. */
+  const [updatedAt, setUpdatedAt] = useState<number | null>(null)
   const loadRef = useRef(load)
   const generation = useRef(0)
 
@@ -21,6 +23,7 @@ export function usePoll<T>(load: () => Promise<T>, deps: unknown[], intervalMs =
       const d = await loadRef.current()
       if (gen !== generation.current) return
       setData(d)
+      setUpdatedAt(Date.now())
       setError(null)
     } catch (e) {
       if (gen !== generation.current) return
@@ -48,7 +51,7 @@ export function usePoll<T>(load: () => Promise<T>, deps: unknown[], intervalMs =
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [...deps, intervalMs, refresh])
 
-  return { data, error, loading, refresh }
+  return { data, error, loading, refresh, updatedAt }
 }
 
 /** Mirrors a few pieces of UI state into the query string so views can be bookmarked/shared. */

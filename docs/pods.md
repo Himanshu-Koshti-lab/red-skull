@@ -1,22 +1,24 @@
 # Pod list
 
-The landing page: namespaces in the sidebar, the stat cards, and every pod grouped by namespace and application.
+The landing page: namespaces in the sidebar, the cluster header, and every pod grouped by namespace and application.
+Each fact has one place on screen, as in PGaas.
 Clicking a pod opens its [details](pod-details.md).
 
-![Landing page as admin](screenshots/02-dashboard.png)
+![Landing page: cluster header, pod list and status bar](screenshots/02-dashboard.png)
 
 ## Sidebar and header
 
 - **Namespaces:** *All namespaces*, then every namespace with its pod count and a dot showing its worst pod health:
   green healthy, amber pending, coral failing, grey completed, hollow empty. **Click a namespace to add it to
-  the view, click it again to remove it**: the list, the stat cards and the graph cover all the selected
-  namespaces (the URL keeps them as `?ns=a,b`). Removing the last one shows all namespaces again. *N selected ✕*
-  in the section header, or *All namespaces*, clears the selection. A *Find namespace* box appears when there are
+  the view, click it again to remove it**: the list, the cluster header and the graph cover all the selected
+  namespaces (the URL keeps them as `?ns=a,b`). Removing the last one shows all namespaces again; *All namespaces*
+  clears the selection. A *Find namespace* box appears when there are
   more than 8.
 - **Groups and environments:** namespaces labelled `group` and `env` (`infra-dev` has `group: infra`, `env: dev`)
-  are listed under their group, in environment order (dev, qa, stage, prod); unlabelled ones under *other*. Click a
-  group heading to show exactly its namespaces, or an environment chip (*dev*, *qa*, ...) above the list to show
-  every namespace of that environment. Clicking it again shows all namespaces. Without any `group` label the list
+  are listed under their group, in environment order (dev, qa, stage, prod); unlabelled ones under *other*. Group headings are plain labels
+  (their namespaces show the health and counts); click one to show exactly its namespaces. With more than one
+  environment, a chip per environment (*dev*, *qa*, ...) above the list shows every namespace of it; with one, there
+  is no chip, since it would just mean *all*. Clicking it again shows all namespaces. Without any `group` label the list
   stays flat.
 
 ![Sidebar grouped by the group and env labels](screenshots/35-namespace-groups.png)
@@ -32,9 +34,17 @@ Clicking a pod opens its [details](pod-details.md).
 
 ![Collapsed rail with the infra group picked, dark theme](screenshots/37-sidebar-collapsed-dark.png)
 
-- **Header:** `context / namespace`, the Kubernetes version and node count, the *Live* / *Paused* toggle, and *Refresh*.
-- **Stat cards:** pods, containers, healthy, pending, failing and total restarts in the selected namespace. A card
-  that isn't zero gets a coloured top edge (all except pods and containers).
+- **Toolbar** (one row, wraps on narrow screens), left to right: the selected namespace (or *All namespaces*, or
+  *N namespaces* with their names), the **filter box** (shared by the list and the graph), the **cluster strip**,
+  *Pause* / *Resume* for ADMINs, and the **List / Graph** switch.
+- **Cluster strip:** an icon per item: the Kubernetes version and nodes (hover for in-cluster or the context and
+  the API server), then for the selected namespaces **pods** (with a health bar, and how many are pending or
+  failing when any are), **apps** (and how many are scaled to 0), **containers** (how many are not ready, if any)
+  and **restarts** (hover for the pod with the most).
+- **Status bar** (bottom): *live · every 5 s* (click to pause), when the list was last updated, *refresh*, and
+  whether you can act (*actions on*) or not (*read-only*).
+- **No repeats in the list:** with one namespace in view it gets no group row (the top bar names it); an app with
+  one pod shows no totals (its pod row has them).
 
 ## Namespace › application grouping
 
@@ -73,7 +83,7 @@ The filter box matches versions too.
 - **Filter box:** matches the pod, namespace, status, node, image or version.
 - **Sortable columns:** pod, status, restarts, node, age. Sorting applies within each app.
 - **Status as in `kubectl get pods`:** `Running`, `CrashLoopBackOff`, `ImagePullBackOff`, `Init:…`, `Terminating`, `Evicted`, and so on.
-- **Live refresh** every 5 s. Turn off *Live* to freeze the view.
+- **Live refresh** every 5 s. Click *live* in the status bar to freeze the view.
 - **Links:** the URL holds the namespace, filter, pod, tab and container, so any view can be shared.
 
 ## Graph view
@@ -130,7 +140,7 @@ the clearest map; *All namespaces* shows them all, packed side by side.
 
 ![Every app in infra-dev opened (⊞): each pod above the config only it uses](screenshots/40-graph-open-all.png)
 
-The graph is refreshed every 15 s while *Live* is on, and only while it is showing.
+The graph is refreshed every 15 s while *live* is on, and only while it is showing.
 
 ## Actions (ADMIN)
 
