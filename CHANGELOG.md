@@ -4,6 +4,12 @@ All notable changes to Red Skull. Versions follow [Semantic Versioning](https://
 
 ## [Unreleased]
 
+### Changed
+- **List: the version is shown per pod, not per app.** A new sortable *Version* column on each pod row, since pods
+  of one app can run different versions (a rollout under way or stuck). The app row no longer repeats the version;
+  when its pods differ it shows an amber `N versions` chip (hover for the counts) and those pods' versions turn
+  amber. Apps scaled to 0 still show their workload's version.
+
 ## [1.8.0] - 2026-12-13
 
 ### Fixed
