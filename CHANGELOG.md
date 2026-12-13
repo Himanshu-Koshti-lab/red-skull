@@ -4,6 +4,8 @@ All notable changes to Red Skull. Versions follow [Semantic Versioning](https://
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-13
+
 ### Changed
 - **UI revamp, each fact said once (as in PGaas).** The top bar, the six stat tiles and the cluster pills become one
   **toolbar**: the namespace, the filter box (moved up from the list and the graph), a compact **cluster strip**
@@ -221,7 +223,8 @@ First release.
 - Dev-profile quick login.
 - Dockerfile, in-cluster manifest with RBAC, Makefile.
 
-[Unreleased]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.7.0...HEAD
+[Unreleased]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.8.0...HEAD
+[1.8.0]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.6.1...v1.7.0
 [1.6.1]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.5.0...v1.6.0
