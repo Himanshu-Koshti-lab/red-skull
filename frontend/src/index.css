@@ -865,22 +865,26 @@ button.danger-solid:disabled { opacity: 1; background: transparent; color: var(-
    Cluster strip (one compact row: where, then how it is doing) and
    the status bar, as in PGaas: each fact said once.
    ============================================================ */
-.cl-strip { display: flex; align-items: stretch; flex-wrap: wrap; margin: 12px 20px; flex: none; overflow: hidden; font-size: 12px; }
-.cl-item { display: inline-flex; align-items: center; gap: 7px; padding: 8px 14px; min-width: 0; white-space: nowrap; color: var(--muted); }
+.toolbar {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap; flex: none;
+  padding: 10px 20px; margin-bottom: 12px; border-bottom: 1px solid var(--line-soft);
+}
+.toolbar .crumbs { flex: none; max-width: 260px; }
+.toolbar .search-box { flex: 0 1 240px; min-width: 150px; }
+.cl-strip { display: flex; align-items: center; flex-wrap: wrap; font-size: 12px; border: 1px solid var(--line-soft); border-radius: 8px; background: var(--card); }
+.cl-item { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; min-width: 0; white-space: nowrap; color: var(--muted); cursor: default; }
 .cl-item + .cl-item { border-left: 1px solid var(--line-soft); }
-.cl-where { flex: 1 1 auto; }
 .cl-icon { flex: none; color: var(--faint); }
 .cl-item.warn .cl-icon { color: var(--warn); }
 .cl-item.bad .cl-icon { color: var(--bad); }
-.cl-num { font-size: 14px; font-weight: 650; color: var(--heading); font-variant-numeric: tabular-nums; }
+.cl-num { font-size: 13px; font-weight: 650; color: var(--heading); font-variant-numeric: tabular-nums; }
 .cl-item.warn .cl-num { color: var(--warn); }
 .cl-item.bad .cl-num { color: var(--bad); }
-.cl-label { color: var(--text2); }
-.cl-note { display: inline-flex; align-items: center; gap: 7px; color: var(--faint); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; }
-.cl-meta { display: inline-flex; gap: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.cl-label { color: var(--muted); }
+.cl-note { display: inline-flex; align-items: center; gap: 6px; color: var(--faint); font-size: 11px; }
+.cl-meta { display: inline-flex; min-width: 0; }
 .cl-meta b { color: var(--text2); font-weight: 600; }
-.cl-meta > * + *::before { content: '·'; margin: 0 8px; color: var(--faint); }
-.cl-err { overflow: hidden; text-overflow: ellipsis; }
+.cl-meta > * + *::before { content: '·'; margin: 0 6px; color: var(--faint); }
 .health-bar { display: inline-flex; width: 46px; height: 4px; border-radius: 2px; overflow: hidden; background: var(--line); flex: none; }
 .health-bar i { display: block; height: 100%; }
 .health-bar i.ok { background: var(--ok); } .health-bar i.warn { background: var(--warn); } .health-bar i.bad { background: var(--bad); }

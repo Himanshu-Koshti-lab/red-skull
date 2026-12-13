@@ -17,7 +17,6 @@ interface Props {
   selected: { ns: string; name: string } | null
   onSelect: (p: PodSummary) => void
   search: string
-  onSearch: (q: string) => void
 }
 
 interface AppGroup {
@@ -44,7 +43,7 @@ interface NsGroup {
 const SEVERITY: Record<Health, number> = { bad: 3, warn: 2, ok: 1, idle: 0 }
 const COLLAPSED_KEY = 'redskull.collapsed'
 
-export default function PodList({ pods, scaledDown, actions, loading, error, compact, selected, onSelect, search, onSearch }: Props) {
+export default function PodList({ pods, scaledDown, actions, loading, error, compact, selected, onSelect, search }: Props) {
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'name', dir: 1 })
   const [collapsed, setCollapsed] = useState<Set<string>>(() => {
     try {
@@ -93,19 +92,6 @@ export default function PodList({ pods, scaledDown, actions, loading, error, com
   return (
     <section className="pod-list card">
       <div className="list-head">
-        <div className="search-box">
-          <span className="search-icon">⌕</span>
-          <input
-            placeholder={compact ? 'Filter pods…' : 'Filter by pod, namespace, status, node or image…'}
-            value={search}
-            onChange={(e) => onSearch(e.target.value)}
-          />
-          {search && (
-            <button className="icon" onClick={() => onSearch('')} title="Clear filter">
-              ✕
-            </button>
-          )}
-        </div>
         {search && !compact && (
           <span className="muted small">
             {pods.length} pod{pods.length === 1 ? '' : 's'} match

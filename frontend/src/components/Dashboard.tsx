@@ -163,7 +163,8 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
       />
 
       <div className="workspace">
-        <header className="topbar">
+        {/* One toolbar: where you are, the filter, how the cluster and the selected namespaces are doing, the view. */}
+        <header className="toolbar">
           <div className="crumbs">
             <h1>{nsFilter.length === 0 ? 'All namespaces' : nsFilter.length === 1 ? nsFilter[0] : `${nsFilter.length} namespaces`}</h1>
             {nsFilter.length > 1 && (
@@ -172,6 +173,20 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
               </span>
             )}
           </div>
+          <div className="search-box">
+            <span className="search-icon">⌕</span>
+            <input
+              placeholder={view === 'graph' ? 'Filter by name, app, kind or status…' : 'Filter by pod, status, node or image…'}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+            {search && (
+              <button className="icon" onClick={() => setSearch('')} title="Clear filter">
+                ✕
+              </button>
+            )}
+          </div>
+          <ClusterStrip c={c} error={cluster.error} stats={stats} />
           <div className="spacer" />
           {canAct && pauseState && <PauseButton state={pauseState} notify={notify} onDone={afterAction} />}
           <div className="segmented view-switch" role="tablist" aria-label="View">
@@ -183,8 +198,6 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
             </button>
           </div>
         </header>
-
-        <ClusterHeader c={c} error={cluster.error} stats={stats} />
 
         <main className={selected ? 'main split' : 'main'}>
           {view === 'graph' ? (
@@ -204,7 +217,6 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
               notify={notify}
               onChanged={afterAction}
               search={search}
-              onSearch={setSearch}
               compact={!!selected}
             />
           ) : (
@@ -218,7 +230,6 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
               selected={selected}
               onSelect={(p) => setSelected({ ns: p.namespace, name: p.name })}
               search={search}
-              onSearch={setSearch}
             />
           )}
           {selected && (
@@ -323,31 +334,27 @@ interface Stats {
 }
 
 /**
- * The cluster, said once, in one compact strip: where it is (context, Kubernetes version, nodes) and how the selected
- * namespaces are doing. The namespaces are named in the top bar; refresh state is in the status bar.
+ * The cluster, said once, inside the toolbar: where it is, then how the selected namespaces are doing, an icon and a
+ * number each; the details are in the tooltips. The namespaces are named left of the filter; refresh state is in the
+ * status bar.
  */
-function ClusterHeader({ c, error, stats }: { c: ClusterInfo | null; error: string | null; stats: Stats }) {
+function ClusterStrip({ c, error, stats }: { c: ClusterInfo | null; error: string | null; stats: Stats }) {
   const share = (n: number) => (stats.total ? `${(n / stats.total) * 100}%` : '0')
-  const healthTitle = `${stats.ok} healthy · ${stats.warn} pending · ${stats.bad} failing`
+  const where = c ? `${c.inCluster ? 'in-cluster' : c.context} · Kubernetes ${c.version}${c.nodes >= 0 ? ` · ${c.nodes} node${c.nodes === 1 ? '' : 's'}` : ''}\n${c.server}` : ''
   return (
-    <section className={`card cl-strip ${error ? 'down' : ''}`}>
-      <div className="cl-item cl-where" title={c?.server}>
+    <div className={`cl-strip ${error ? 'down' : ''}`}>
+      <div className="cl-item cl-where" title={error ? `cluster unreachable: ${error}` : where}>
         <span className={`dot small ${error ? 'bad' : c ? 'ok' : 'idle'}`} />
         <Icon name="cluster" />
         {error ? (
-          <span className="bad-text cl-err">cluster unreachable: {error}</span>
+          <span className="bad-text cl-err">unreachable</span>
         ) : c ? (
           <span className="cl-meta">
-            <b>{c.inCluster ? 'in-cluster' : c.context}</b>
-            <span>k8s {c.version}</span>
-            {c.nodes >= 0 && (
-              <span>
-                {c.nodes} node{c.nodes === 1 ? '' : 's'}
-              </span>
-            )}
+            <b>k8s {c.version}</b>
+            {c.nodes >= 0 && <span>{c.nodes} node{c.nodes === 1 ? '' : 's'}</span>}
           </span>
         ) : (
-          <span className="muted">connecting…</span>
+          <span className="muted">…</span>
         )}
       </div>
       <Item
@@ -355,7 +362,7 @@ function ClusterHeader({ c, error, stats }: { c: ClusterInfo | null; error: stri
         value={stats.total}
         label="pods"
         tone={stats.bad ? 'bad' : stats.warn ? 'warn' : ''}
-        title={healthTitle}
+        title={`${stats.ok} healthy · ${stats.warn} pending · ${stats.bad} failing`}
         note={
           <>
             <span className="health-bar">
@@ -363,28 +370,28 @@ function ClusterHeader({ c, error, stats }: { c: ClusterInfo | null; error: stri
               <i className="warn" style={{ width: share(stats.warn) }} />
               <i className="bad" style={{ width: share(stats.bad) }} />
             </span>
-            {stats.bad ? <span className="bad-text">{stats.bad} failing</span> : stats.warn ? <span className="warn-text">{stats.warn} pending</span> : <span className="ok-text">all healthy</span>}
+            {stats.bad > 0 && <span className="bad-text">{stats.bad} failing</span>}
+            {!stats.bad && stats.warn > 0 && <span className="warn-text">{stats.warn} pending</span>}
           </>
         }
       />
-      <Item icon="apps" value={stats.apps} label="apps" note={stats.scaled ? `${stats.scaled} scaled to 0` : undefined} />
+      <Item icon="apps" value={stats.apps} label="apps" title={stats.scaled ? `${stats.scaled} scaled to 0` : 'none scaled to 0'} note={stats.scaled ? `${stats.scaled} scaled to 0` : undefined} />
       <Item
         icon="containers"
         value={stats.containers}
         label="containers"
         tone={stats.ready < stats.containers ? 'warn' : ''}
+        title={stats.ready === stats.containers ? `${stats.containers} containers, all ready` : `${stats.containers} containers, ${stats.containers - stats.ready} not ready`}
         note={stats.ready < stats.containers ? `${stats.containers - stats.ready} not ready` : undefined}
-        title={stats.ready === stats.containers ? 'all ready' : undefined}
       />
       <Item
         icon="restarts"
         value={stats.restarts}
         label="restarts"
         tone={stats.restarts ? 'warn' : ''}
-        note={stats.most ? `most ${stats.most.app || stats.most.name} (${stats.most.restarts})` : undefined}
-        title={stats.most?.name}
+        title={stats.most ? `Most: ${stats.most.name} (${stats.most.restarts})` : 'No restarts'}
       />
-    </section>
+    </div>
   )
 }
 
