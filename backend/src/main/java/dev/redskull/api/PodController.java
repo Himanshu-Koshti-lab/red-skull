@@ -5,6 +5,7 @@ import dev.redskull.service.ConnectionService;
 import dev.redskull.service.EnvService;
 import dev.redskull.service.LogService;
 import dev.redskull.service.PodService;
+import dev.redskull.service.PortService;
 import dev.redskull.service.TopologyService;
 import dev.redskull.service.WorkloadService;
 import org.springframework.http.MediaType;
@@ -25,15 +26,17 @@ public class PodController {
 	private final ConnectionService connections;
 	private final WorkloadService workloads;
 	private final TopologyService topology;
+	private final PortService ports;
 
 	public PodController(PodService pods, EnvService env, LogService logs, ConnectionService connections,
-			WorkloadService workloads, TopologyService topology) {
+			WorkloadService workloads, TopologyService topology, PortService ports) {
 		this.pods = pods;
 		this.env = env;
 		this.logs = logs;
 		this.connections = connections;
 		this.workloads = workloads;
 		this.topology = topology;
+		this.ports = ports;
 	}
 
 	@GetMapping("/cluster")
@@ -62,6 +65,13 @@ public class PodController {
 	@GetMapping("/topology")
 	public Topology topology(@RequestParam(required = false) String namespaces) {
 		return topology.topology(namespaces == null || namespaces.isBlank() ? List.of()
+				: Arrays.stream(namespaces.split(",")).map(String::trim).filter(n -> !n.isEmpty()).toList());
+	}
+
+	/** The Ports view: Services of the given namespaces (comma separated; none = all), their ports and local ports. */
+	@GetMapping("/ports")
+	public List<PortEntry> ports(@RequestParam(required = false) String namespaces) {
+		return ports.ports(namespaces == null || namespaces.isBlank() ? List.of()
 				: Arrays.stream(namespaces.split(",")).map(String::trim).filter(n -> !n.isEmpty()).toList());
 	}
 

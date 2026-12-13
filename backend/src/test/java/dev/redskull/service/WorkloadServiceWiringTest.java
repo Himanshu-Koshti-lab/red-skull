@@ -18,7 +18,7 @@ class WorkloadServiceWiringTest {
 	void springPicksThePublicConstructor() {
 		new ApplicationContextRunner()
 				.withBean(KubernetesClient.class, () -> client)
-				.withBean(RedSkullProperties.class, () -> new RedSkullProperties(false, false, 5000, true))
+				.withBean(RedSkullProperties.class, () -> new RedSkullProperties(false, false, 5000, true, null, null))
 				.withBean(ActionAuditService.class, () -> new ActionAuditService(null))
 				.withBean(WorkloadService.class)
 				.run(ctx -> {

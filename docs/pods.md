@@ -8,6 +8,9 @@ Clicking a pod opens its [details](pod-details.md).
 
 ## Sidebar and header
 
+A URL that names no namespace opens on the **default namespaces**, *infra-dev* and *product-dev* (setting
+`redskull.default-namespaces`, see [Configuration](configuration.md)). *All namespaces* still shows everything.
+
 - **Namespaces:** *All namespaces*, then every namespace with its pod count and a dot showing its worst pod health:
   green healthy, amber pending, coral failing, grey completed, hollow empty. **Click a namespace to add it to
   the view, click it again to remove it**: the list, the cluster header and the graph cover all the selected
@@ -36,7 +39,7 @@ Clicking a pod opens its [details](pod-details.md).
 
 - **Toolbar** (one row, wraps on narrow screens), left to right: the selected namespace (or *All namespaces*, or
   *N namespaces*, named in its tooltip), the **filter box** (shared by the list and the graph), the **cluster strip**,
-  *Pause* / *Resume* for ADMINs, and the **List / Graph** switch.
+  *Pause* / *Resume* for ADMINs, and the **List / Graph / Ports** switch.
 - **Cluster strip:** an icon per item: the Kubernetes version and nodes (hover for in-cluster or the context and
   the API server), then for the selected namespaces **pods** (with a health bar, and how many are pending or
   failing when any are), **apps** (and how many are scaled to 0), **containers** (how many are not ready, if any)
@@ -141,6 +144,22 @@ the clearest map; *All namespaces* shows them all, packed side by side.
 ![Every app in infra-dev opened (⊞): each pod above the config only it uses](screenshots/40-graph-open-all.png)
 
 The graph is refreshed every 15 s while *live* is on, and only while it is showing.
+
+## Ports view
+
+![Ports view](screenshots/41-ports-view.png)
+
+**⇄ Ports** lists every Service of the selected namespaces by app: each port and the container port it targets,
+the pods the Service selects (ready / all), the **local port** and the `kubectl port-forward` command (*Copy*).
+Red Skull runs in the cluster, so it can't open a forward on your machine itself: run the command in a terminal.
+
+- **Local port:** the Service's `redskull.dev/local-port` annotation, else the `redskull.local-ports` setting (the
+  dev overlay lists each repo's `make port-forward` port), else a suggestion marked `?`: the port itself, or
+  8000 + port below 1024. The annotation and the setting name a Service's first port.
+- **Forward:** your browser checks localhost on that port every 5 seconds while the console is live. *up* means
+  something answers there, with *Open ↗* to open it. Non-HTTP ports (Postgres, Kafka) show *no answer* even when
+  they are forwarded.
+- The filter box matches the app, service, namespace or a port.
 
 ## Actions (ADMIN)
 

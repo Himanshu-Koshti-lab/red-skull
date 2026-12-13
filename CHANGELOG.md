@@ -4,6 +4,15 @@ All notable changes to Red Skull. Versions follow [Semantic Versioning](https://
 
 ## [Unreleased]
 
+### Added
+- **Ports view** (⇄ Ports, next to List and Graph): every Service of the selected namespaces by app, with its ports,
+  target ports, ready pods, the local port and a copyable `kubectl port-forward` command. The browser checks
+  whether each local port answers (*up*, with *Open ↗*). Local ports come from the Service annotation
+  `redskull.dev/local-port`, the new setting `redskull.local-ports` (the dev overlay lists every repo's
+  `LOCAL_PORT`), else a suggestion. New endpoint `GET /api/ports`.
+- **Default namespaces:** a URL that names none opens on *infra-dev* and *product-dev* (new setting
+  `redskull.default-namespaces`, returned in `/api/cluster`).
+
 ## [1.8.0] - 2026-12-13
 
 ### Fixed

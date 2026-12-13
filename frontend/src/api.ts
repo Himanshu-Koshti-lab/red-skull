@@ -8,6 +8,31 @@ export interface ClusterInfo {
   allowExec: boolean
   /** Restart, delete pod and scale are allowed for this user (ADMIN, and switched on on the server). */
   allowActions: boolean
+  /** Selected when the URL names no namespace (only those that exist); empty = all. */
+  defaultNamespaces: string[]
+}
+
+/** One port of a Service (the Ports view). localPortSource: annotation, config or suggested. */
+export interface ServicePort {
+  name: string | null
+  port: number
+  targetPort: string
+  protocol: string
+  nodePort: number | null
+  localPort: number
+  localPortSource: 'annotation' | 'config' | 'suggested'
+}
+
+/** A Service with the app it selects (ready / pods: the pods it selects) and its ports. */
+export interface PortEntry {
+  namespace: string
+  app: string
+  service: string
+  type: string
+  clusterIp: string | null
+  ready: number
+  pods: number
+  ports: ServicePort[]
 }
 
 /** A Deployment or StatefulSet at 0 replicas: no pods, so listed separately to stay visible (and scalable). */
@@ -388,6 +413,7 @@ export const api = {
   connections: () => get<Connection[]>('/api/connections'),
   topology: (namespaces: string[]) => get<Topology>(`/api/topology?namespaces=${e(namespaces.join(','))}`),
   scaledDown: () => get<ScaledDown[]>('/api/scaled-down'),
+  ports: (namespaces: string[]) => get<PortEntry[]>(`/api/ports?namespaces=${e(namespaces.join(','))}`),
   pauseStates: () => get<PauseState[]>('/api/pause-states'),
   /* Write actions: ADMIN-only, audited on the server. */
   deletePod: (ns: string, pod: string) => send<void>('DELETE', podPath(ns, pod)),

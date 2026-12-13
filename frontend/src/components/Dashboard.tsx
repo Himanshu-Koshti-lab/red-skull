@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api, podHealth, type ClusterInfo, type Health, type Me, type PodSummary, type ScaledDown } from '../api'
 import { readQuery, usePoll, writeQuery } from '../hooks'
 import { PauseButton, Toast, type Notify } from './Actions'
 import AppGraph from './AppGraph'
 import PodList from './PodList'
 import PodPanel from './PodPanel'
+import PortView from './PortView'
 import Sidebar, { type NsStat } from './Sidebar'
 
 const SEVERITY: Record<Health, number> = { bad: 3, warn: 2, ok: 1, idle: 0 }
@@ -20,7 +21,12 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
     return { ns, name }
   })
   const [autoRefresh, setAutoRefresh] = useState(true)
-  const [view, setView] = useState<'list' | 'graph'>(() => (readQuery('view') === 'graph' ? 'graph' : 'list'))
+  const [view, setView] = useState<'list' | 'graph' | 'ports'>(() => {
+    const v = readQuery('view')
+    return v === 'graph' || v === 'ports' ? v : 'list'
+  })
+  // A URL without ?ns= (and without a pod deep link) starts on the server's default namespaces, once.
+  const needsDefault = useRef(!readQuery('ns') && !readQuery('pod'))
 
   const cluster = usePoll(api.cluster, [], 30000)
   const namespaces = usePoll(api.namespaces, [], 30000)
@@ -35,9 +41,19 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
   // The graph's resources and their links, for the selected namespaces.
   const nsKey = nsFilter.join(',')
   const topology = usePoll(() => (view === 'graph' ? api.topology(nsKey ? nsKey.split(',') : []) : Promise.resolve(null)), [view, nsKey], autoRefresh ? 15000 : 0)
+  // The Ports view: Services and their ports change with deploys only.
+  const ports = usePoll(() => (view === 'ports' ? api.ports(nsKey ? nsKey.split(',') : []) : Promise.resolve(null)), [view, nsKey], autoRefresh ? 15000 : 0)
 
   useEffect(() => {
-    writeQuery({ ns: nsFilter.join(','), q: search, pod: selected ? `${selected.ns}/${selected.name}` : '', view: view === 'graph' ? 'graph' : '' })
+    if (!needsDefault.current || !cluster.data || !namespaces.data) return
+    needsDefault.current = false
+    const have = new Set(namespaces.data.map((n) => n.name))
+    const picked = (cluster.data.defaultNamespaces ?? []).filter((n) => have.has(n)).sort()
+    if (picked.length) setNsFilter(picked)
+  }, [cluster.data, namespaces.data])
+
+  useEffect(() => {
+    writeQuery({ ns: nsFilter.join(','), q: search, pod: selected ? `${selected.ns}/${selected.name}` : '', view: view === 'list' ? '' : view })
   }, [nsFilter, search, selected, view])
 
   const inNs = useMemo(() => {
@@ -174,7 +190,9 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
           <div className="search-box">
             <span className="search-icon">⌕</span>
             <input
-              placeholder={view === 'graph' ? 'Filter by name, app, kind or status…' : 'Filter by pod, status, node or image…'}
+              placeholder={
+                view === 'graph' ? 'Filter by name, app, kind or status…' : view === 'ports' ? 'Filter by app, service or port…' : 'Filter by pod, status, node or image…'
+              }
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
@@ -194,11 +212,23 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
             <button className={view === 'graph' ? 'active' : ''} onClick={() => setView('graph')} title="Resources per app: Ingress, Service, workload, ReplicaSet, pods, ConfigMaps, Secrets, PVCs, and how they link">
               ✦ Graph
             </button>
+            <button className={view === 'ports' ? 'active' : ''} onClick={() => setView('ports')} title="Each app's Service ports, with the kubectl port-forward command and whether it is up on this machine">
+              ⇄ Ports
+            </button>
           </div>
         </header>
 
         <main className={selected ? 'main split' : 'main'}>
-          {view === 'graph' ? (
+          {view === 'ports' ? (
+            <PortView
+              entries={ports.data}
+              loading={ports.loading && !ports.data}
+              error={ports.error}
+              search={search}
+              live={autoRefresh}
+              notify={notify}
+            />
+          ) : view === 'graph' ? (
             <AppGraph
               pods={filtered}
               scaledDown={idle}
@@ -262,6 +292,7 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
                 connections.refresh()
                 topology.refresh()
               }
+              if (view === 'ports') ports.refresh()
             }}
             title="Refresh now"
           >

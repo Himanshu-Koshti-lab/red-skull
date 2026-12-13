@@ -33,6 +33,12 @@ patches:
               - name: red-skull
                 env:
                   - {name: REDSKULL_SECURITY_DEV_QUICK_LOGIN, value: "true"}
+                  # Ports view: the LOCAL_PORT each repo's `make port-forward` uses (namespace/service=port).
+                  - name: REDSKULL_LOCAL_PORTS
+                    value: >-
+                      infra-dev/red-skull=8091,infra-dev/rpaas=8101,infra-dev/pgaas=8102,infra-dev/vault-manager=8103,
+                      infra-dev/grafana=8105,infra-dev/prometheus=8106,infra-dev/hawkeye=8195,infra-dev/postgres=15432,
+                      product-dev/taskmanager=8104,product-dev/eds=8197,product-dev/ers=8198,product-dev/falcon=8199
   # The ClusterRoleBinding is not namespaced, so the namespace of its ServiceAccount is set here.
   - target: {kind: ClusterRoleBinding, name: red-skull}
     patch: |-
