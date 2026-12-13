@@ -900,13 +900,16 @@ button.danger-solid:disabled { opacity: 1; background: transparent; color: var(-
 .seg-btn.live { color: var(--ok-fg); }
 button.sb-alert { text-align: left; cursor: pointer; }
 
-/* Ports view: one row per Service port; the app and service are named on their first row only. */
-.port-view th { cursor: default; }
-.port-view tr.port-row.first td { border-top: 1px solid var(--line); }
-.port-view .tag.port-name { margin-left: 6px; text-transform: none; letter-spacing: 0; }
-.port-view td.nowrap { white-space: nowrap; }
-.port-view td.cmd { max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text2); font-size: 12px; }
-.port-view .port-actions { white-space: nowrap; display: flex; gap: 6px; align-items: center; }
-.port-view .tiny-link { font-size: 11px; color: var(--accent-text); text-decoration: none; }
-.port-view .tiny-link:hover { text-decoration: underline; }
-.port-view sup { color: var(--muted); margin-left: 1px; }
+/* Sidebar port-forwards: one line per main app; a forwarding one opens it, the others copy the command. */
+.sb-ports { border-top: 1px solid var(--line-soft); padding-top: 6px; }
+.sb-port-list { display: flex; flex-direction: column; gap: 1px; padding: 0 8px 8px; max-height: 40vh; overflow: auto; }
+.sb-port {
+  display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 10px; border: 1px solid transparent;
+  border-radius: 7px; background: none; color: var(--text2); font-size: 13px; text-align: left; text-decoration: none; cursor: pointer;
+}
+.sb-port:hover:not(:disabled) { background: var(--card); color: var(--text); border-color: transparent; }
+.sb-port.off { color: var(--muted); }
+.sb-port .ns-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-port-num { font-family: var(--mono, ui-monospace, monospace); font-size: 11.5px; color: var(--muted); }
+.sb-port-copy { font-size: 10.5px; color: var(--faint); }
+.sb-port.off:hover .sb-port-copy { color: var(--accent-text); }

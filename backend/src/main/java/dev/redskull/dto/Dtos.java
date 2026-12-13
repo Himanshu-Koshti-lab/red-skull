@@ -13,17 +13,10 @@ public final class Dtos {
 	}
 
 	/**
-	 * One port of a Service, for the Ports view. {@code localPort}: where {@code kubectl port-forward} puts it on
-	 * your machine; {@code localPortSource}: annotation ({@code redskull.dev/local-port}), config
-	 * ({@code redskull.local-ports}) or suggested (the port itself from 1024 up, else 8000 + port).
+	 * A main app's port-forward for the sidebar: Service {@code service} port {@code port} goes to
+	 * {@code localhost:localPort}. Only Services with a known local port are listed.
 	 */
-	public record ServicePort(String name, int port, String targetPort, String protocol, Integer nodePort, int localPort,
-			String localPortSource) {
-	}
-
-	/** A Service with the app it selects and its ports. {@code ready}/{@code pods}: the pods it selects. */
-	public record PortEntry(String namespace, String app, String service, String type, String clusterIp, int ready,
-			int pods, List<ServicePort> ports) {
+	public record PortForward(String namespace, String app, String service, int port, int localPort) {
 	}
 
 	/** {@code group} and {@code env}: the namespace's labels of those names (infra-dev: infra / dev), or null. */

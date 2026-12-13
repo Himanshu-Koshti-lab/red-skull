@@ -12,27 +12,13 @@ export interface ClusterInfo {
   defaultNamespaces: string[]
 }
 
-/** One port of a Service (the Ports view). localPortSource: annotation, config or suggested. */
-export interface ServicePort {
-  name: string | null
-  port: number
-  targetPort: string
-  protocol: string
-  nodePort: number | null
-  localPort: number
-  localPortSource: 'annotation' | 'config' | 'suggested'
-}
-
-/** A Service with the app it selects (ready / pods: the pods it selects) and its ports. */
-export interface PortEntry {
+/** A main app's port-forward (sidebar): Service port `port` on localhost:`localPort`. */
+export interface PortForward {
   namespace: string
   app: string
   service: string
-  type: string
-  clusterIp: string | null
-  ready: number
-  pods: number
-  ports: ServicePort[]
+  port: number
+  localPort: number
 }
 
 /** A Deployment or StatefulSet at 0 replicas: no pods, so listed separately to stay visible (and scalable). */
@@ -413,7 +399,7 @@ export const api = {
   connections: () => get<Connection[]>('/api/connections'),
   topology: (namespaces: string[]) => get<Topology>(`/api/topology?namespaces=${e(namespaces.join(','))}`),
   scaledDown: () => get<ScaledDown[]>('/api/scaled-down'),
-  ports: (namespaces: string[]) => get<PortEntry[]>(`/api/ports?namespaces=${e(namespaces.join(','))}`),
+  ports: () => get<PortForward[]>('/api/ports'),
   pauseStates: () => get<PauseState[]>('/api/pause-states'),
   /* Write actions: ADMIN-only, audited on the server. */
   deletePod: (ns: string, pod: string) => send<void>('DELETE', podPath(ns, pod)),

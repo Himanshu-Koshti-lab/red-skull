@@ -68,11 +68,10 @@ public class PodController {
 				: Arrays.stream(namespaces.split(",")).map(String::trim).filter(n -> !n.isEmpty()).toList());
 	}
 
-	/** The Ports view: Services of the given namespaces (comma separated; none = all), their ports and local ports. */
+	/** The sidebar's port-forwards: main apps with a known local port. */
 	@GetMapping("/ports")
-	public List<PortEntry> ports(@RequestParam(required = false) String namespaces) {
-		return ports.ports(namespaces == null || namespaces.isBlank() ? List.of()
-				: Arrays.stream(namespaces.split(",")).map(String::trim).filter(n -> !n.isEmpty()).toList());
+	public List<PortForward> ports() {
+		return ports.forwards();
 	}
 
 	@GetMapping("/namespaces/{ns}/pods/{pod}")

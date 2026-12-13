@@ -11,7 +11,7 @@ import java.util.List;
  * @param allowActions      whether ADMINs may restart workloads, delete pods and scale (write actions)
  * @param defaultNamespaces namespaces the console selects when the URL names none (those that exist); empty = all
  * @param localPorts        the local port each Service is port-forwarded to, as {@code namespace/service=port}
- *                          (the Ports view); a Service's {@code redskull.dev/local-port} annotation wins
+ *                          (sidebar port-forwards, main apps only); a Service's {@code redskull.dev/local-port} annotation wins
  */
 @ConfigurationProperties(prefix = "redskull")
 public record RedSkullProperties(boolean allowSecretReveal, boolean allowExec, int maxLogLines, boolean allowActions,
