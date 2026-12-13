@@ -106,10 +106,9 @@ export default function PodList({ pods, scaledDown, actions, loading, error, com
             </button>
           )}
         </div>
-        {!compact && (
+        {search && !compact && (
           <span className="muted small">
-            {groups.length} namespace{groups.length === 1 ? '' : 's'} · {groups.reduce((n, g) => n + g.apps.length, 0)} apps · {pods.length} pods
-            {scaledDown.length > 0 && ` · ${scaledDown.length} scaled to 0`}
+            {pods.length} pod{pods.length === 1 ? '' : 's'} match
           </span>
         )}
         <span className="spacer" />
@@ -152,10 +151,12 @@ export default function PodList({ pods, scaledDown, actions, loading, error, com
             )}
             {groups.map((g) => {
               const nsKey = `ns:${g.ns}`
-              const nsOpen = !collapsed.has(nsKey)
+              // One namespace: the top bar names it and the header counts it, so it gets no row of its own.
+              const single = groups.length === 1
+              const nsOpen = single || !collapsed.has(nsKey)
               return (
                 <Fragment key={nsKey}>
-                  <tr className="group-ns" onClick={() => toggle(nsKey)}>
+                  {!single && <tr className="group-ns" onClick={() => toggle(nsKey)}>
                     <td colSpan={cols}>
                       <span className={`caret ${nsOpen ? 'open' : ''}`} />
                       <span className="ns-name">{g.ns}</span>
@@ -178,7 +179,7 @@ export default function PodList({ pods, scaledDown, actions, loading, error, com
                         )}
                       </span>
                     </td>
-                  </tr>
+                  </tr>}
                   {nsOpen &&
                     g.apps.map((a) => {
                       const appOpen = !collapsed.has(a.key)
@@ -202,12 +203,13 @@ export default function PodList({ pods, scaledDown, actions, loading, error, com
                                   {w}
                                 </span>
                               ))}
-                              <span className="muted small app-meta">
-                                {a.pods.length === 0
-                                  ? 'no pods'
-                                  : `${a.pods.length} pod${a.pods.length === 1 ? '' : 's'} · ${a.ready}/${a.total} containers ready`}
-                              </span>
-                              {a.restarts > 0 && <span className="hc restarts">↻ {a.restarts}</span>}
+                              {/* Totals only when they add something: one pod's row already shows its own. */}
+                              {(a.pods.length > 1 || (a.pods.length === 0 && a.scaled.length === 0)) && (
+                                <span className="muted small app-meta">
+                                  {a.pods.length === 0 ? 'no pods' : `${a.pods.length} pods · ${a.ready}/${a.total} containers ready`}
+                                </span>
+                              )}
+                              {a.pods.length > 1 && a.restarts > 0 && <span className="hc restarts">↻ {a.restarts}</span>}
                               {a.scaled.map((w) => (
                                 <span key={w.name} className="scaled-zero">
                                   <span className="tag scaled" title={`${w.kind} ${w.name} has 0 replicas`}>

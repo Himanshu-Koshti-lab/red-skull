@@ -17,16 +17,11 @@ protected is covered in [security.md](security.md).
 
 ## Your session in the sidebar
 
-The bottom of the sidebar shows who you are and how you signed in:
-
-| Field | Meaning |
-|---|---|
-| Name and role | `ADMIN` (can reveal Secrets and read runtime env) or `VIEWER` (read-only, Secrets masked) |
-| Signed in | How long ago, from which IP (`localhost` for loopback), and which browser and OS. Hover for the exact time |
-| Previous | Your previous successful sign-in and its IP |
-| Password | When your password was last set |
-| Idle limit | Idle timeout, 30 minutes by default |
-| ⚠ failed attempts | Wrong passwords on *your* account since your previous sign-in |
+The bottom of the sidebar shows who you are: your name, your role (`ADMIN` can reveal Secrets and read runtime
+env; `VIEWER` is read-only with Secrets masked) and, when there were any, a ⚠ warning with the wrong passwords on
+*your* account since your previous sign-in (click it for the details). When and where you signed in, your previous
+sign-in, when your password was set and the idle limit (30 minutes by default) are in **Settings → Sign-in
+details**, so they are said once.
 
 ## Settings
 

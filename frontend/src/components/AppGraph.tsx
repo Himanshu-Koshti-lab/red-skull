@@ -340,7 +340,7 @@ export default function AppGraph(props: Props) {
         </div>
         {!compact && (
           <span className="muted small">
-            {lay.nss.size} namespace{lay.nss.size === 1 ? '' : 's'} · {topo.cards.size} apps · {topo.nodes.size} resources
+            {topo.nodes.size} resources
           </span>
         )}
         <span className="spacer" />

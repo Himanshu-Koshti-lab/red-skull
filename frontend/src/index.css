@@ -291,11 +291,6 @@ input::placeholder { color: var(--faint); }
   padding: 4px 18px 6px; font-size: 10.5px; font-weight: 600; letter-spacing: .8px; text-transform: uppercase; color: var(--faint);
 }
 .sb-count { font-variant-numeric: tabular-nums; }
-.sb-clear {
-  padding: 1px 7px; font-size: 10px; font-weight: 600; letter-spacing: .3px; text-transform: none;
-  color: var(--accent-text); background: var(--accent-soft); border-color: var(--accent-line); border-radius: 5px;
-}
-.sb-hint { padding: 8px 10px 2px; font-size: 10.5px; color: var(--faint); }
 .sb-filter { margin: 0 12px 6px; padding: 5px 9px; font-size: 12px; }
 .sb-nav { flex: 1; min-height: 0; overflow: auto; padding: 0 8px 8px; display: flex; flex-direction: column; gap: 1px; }
 .sb-empty { color: var(--faint); font-size: 12px; padding: 8px 10px; }
@@ -381,12 +376,13 @@ input::placeholder { color: var(--faint); }
 .workspace { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 
 .topbar {
-  display: flex; align-items: center; gap: 14px;
-  padding: 14px 20px 12px;
+  display: flex; align-items: center; gap: 14px; min-height: 57px;
+  padding: 11px 20px; border-bottom: 1px solid var(--line-soft);
 }
 .crumbs { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
 .crumb-root { color: var(--muted); font-size: 13px; }
 .crumb-sep { color: var(--faint); }
+.crumb-note { color: var(--muted); font-size: 12px; margin-left: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .crumbs h1 { font-size: 19px; font-weight: 650; letter-spacing: -.2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cluster { display: flex; gap: 6px; flex-wrap: wrap; }
 .live-toggle {
@@ -397,21 +393,6 @@ input::placeholder { color: var(--faint); }
 .live-toggle.on { color: var(--ok-fg); border-color: rgba(52, 211, 153, .3); background: rgba(52, 211, 153, .07); }
 .live-toggle:hover { border-color: var(--line-hover); }
 
-.stats { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; padding: 0 20px 14px; }
-.stat {
-  position: relative; display: flex; flex-direction: column; gap: 2px;
-  padding: 10px 14px 11px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden;
-}
-.stat::after { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 2px; background: transparent; }
-.stat-label { font-size: 11px; color: var(--muted); font-weight: 500; }
-.stat-value { font-size: 22px; font-weight: 650; letter-spacing: -.3px; font-variant-numeric: tabular-nums; line-height: 1.15; }
-.stat.ok .stat-value { color: var(--ok); }
-.stat.ok::after { background: linear-gradient(90deg, var(--ok), transparent); }
-.stat.warn .stat-value { color: var(--warn); }
-.stat.warn::after { background: linear-gradient(90deg, var(--warn), transparent); }
-.stat.bad .stat-value { color: var(--bad); }
-.stat.bad::after { background: linear-gradient(90deg, var(--bad), transparent); }
-.stat.bad { border-color: rgba(251, 113, 133, .35); background: linear-gradient(180deg, rgba(251, 113, 133, .07), var(--card) 70%); }
 
 .main { flex: 1; min-height: 0; display: flex; gap: 12px; padding: 0 20px 18px; }
 
@@ -602,8 +583,7 @@ mark { background: var(--mark-bg); color: var(--mark-text); border-radius: 2px; 
    Responsive
    ============================================================ */
 @media (max-width: 1280px) {
-  .stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
+  }
 @media (max-width: 1100px) {
   .sidebar { flex-basis: 210px; }
   .main.split { flex-direction: column; }
@@ -880,3 +860,34 @@ button.danger-solid:disabled { opacity: 1; background: transparent; color: var(-
 .tp-card-head:hover .tp-card-close { fill: #4338ca; }
 .tp-card-close-x { fill: #e0e7ff; font-size: 13px; font-weight: 700; pointer-events: none; }
 .lg-bubble { display: inline-block; width: 11px; height: 11px; border-radius: 50%; border: 2px solid var(--sp-ok); box-shadow: 0 0 0 2px rgba(52, 211, 153, .25); vertical-align: -1px; }
+
+/* ============================================================
+   Cluster header (one card: where, then how it is doing) and the
+   status bar, as in PGaas: each fact said once.
+   ============================================================ */
+.cl-head { margin: 16px 20px 14px; overflow: hidden; flex: none; }
+.cl-head-top { display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-bottom: 1px solid var(--line-soft); font-size: 12px; flex-wrap: wrap; }
+.cl-meta { display: flex; flex-wrap: wrap; gap: 4px 0; color: var(--muted); min-width: 0; }
+.cl-meta > span + span::before { content: '·'; margin: 0 9px; color: var(--faint); }
+.kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.kpi { display: flex; flex-direction: column; gap: 3px; padding: 11px 16px 12px; min-width: 0; }
+.kpi + .kpi { border-left: 1px solid var(--line-soft); }
+.kpi-label { font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .5px; color: var(--faint); }
+.kpi-value { font-size: 20px; font-weight: 650; letter-spacing: -.3px; color: var(--heading); font-variant-numeric: tabular-nums; line-height: 1.25; }
+.kpi.warn .kpi-value { color: var(--warn); }
+.kpi.bad .kpi-value { color: var(--bad); }
+.kpi-sub { display: flex; align-items: center; min-height: 15px; font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kpi-health { display: inline-flex; align-items: center; gap: 0; min-width: 0; }
+.health-bar { display: inline-flex; width: 64px; height: 5px; border-radius: 3px; overflow: hidden; background: var(--line); margin-right: 9px; flex: none; }
+.health-bar i { display: block; height: 100%; }
+.health-bar i.ok { background: var(--ok); } .health-bar i.warn { background: var(--warn); } .health-bar i.bad { background: var(--bad); }
+
+.statusbar {
+  display: flex; flex-wrap: wrap; align-items: center; flex: none; font-size: 11.5px; color: var(--muted);
+  border-top: 1px solid var(--line-soft); background: var(--rail); white-space: nowrap;
+}
+.seg { display: inline-flex; align-items: center; gap: 6px; padding: 5px 14px; border-right: 1px solid var(--line-soft); }
+.seg-btn { background: none; border: 0; border-right: 1px solid var(--line-soft); border-radius: 0; color: var(--muted); font-size: 11.5px; cursor: pointer; }
+.seg-btn:hover:not(:disabled) { background: var(--hover-tint-strong); color: var(--text); border-color: var(--line-soft); }
+.seg-btn.live { color: var(--ok-fg); }
+button.sb-alert { text-align: left; cursor: pointer; }
