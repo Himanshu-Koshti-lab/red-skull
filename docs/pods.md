@@ -91,10 +91,14 @@ the clearest map; *All namespaces* shows them all, packed side by side.
 - **Click a circle to open it** into its card of resources (below); it opens in place and its details panel opens.
   Click the card's title bar (or its **−**) to close it back into a circle. **⊞ / ⊟** open or close every app.
   A resource picked in a details panel opens its app.
+- **Apps are in layers:** inside a namespace, an app sits above the apps it is configured to reach (e.g. red-skull
+  → pgaas → postgres top to bottom); apps with no link there come after. Namespaces follow the same order, callers
+  first. Links between apps are square lines: down, across, down; a longer one runs in the gap beside the target's
+  column.
 - **An open app is a card**, its resources laid out as a tree, top to bottom: Ingress and Deployment; Service,
   ReplicaSet, StatefulSet and DaemonSet; pods; ConfigMaps, Secrets and PVCs. Each owner sits straight above its
-  pods (Deployment → ReplicaSet → Pod is one column), and each link runs straight down, with one square bend when
-  the two are not in line. Companion workloads such as `<app>-pgaas-agent` share their app's card. The card's dot and border are
+  pods (Deployment → ReplicaSet → Pod is one column), each pod straight above the ConfigMaps, Secrets and PVCs only
+  it uses, and each link runs straight down, with square bends when the two are not in line. Companion workloads such as `<app>-pgaas-agent` share their app's card. The card's dot and border are
   the app's health.
 - **Resources are icons by kind** (see the legend: `ing`, `deploy`, `svc`, `rs`, `pod`, `cm`, `secret`, `pvc`) with
   the name and status under them. A pod's colour is its health; other resources carry a health dot: a workload or

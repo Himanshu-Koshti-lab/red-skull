@@ -1194,8 +1194,6 @@ const TREE_ROW: Record<string, number> = {
   Secret: 3,
   PersistentVolumeClaim: 3,
 }
-/** Who gets the spot when two want it: the owner chain stays straight. */
-const TIE: Record<string, number> = { Deployment: 0, ReplicaSet: 0, StatefulSet: 0, DaemonSet: 0, Ingress: 1, Service: 1, PersistentVolumeClaim: 2, ConfigMap: 3, Secret: 4 }
 /** Bend height per kind of link, so links of different kinds don't run on top of each other. */
 const JOG: Record<string, number> = { owns: -5, routes: -5, selects: 0, uses: 5, mounts: 5 }
 const ORDER = ['Ingress', 'Service', 'Deployment', 'StatefulSet', 'DaemonSet', 'ReplicaSet', 'Pod', 'ConfigMap', 'Secret', 'PersistentVolumeClaim']
@@ -1300,43 +1298,74 @@ function layoutTopo(t: Topo, aspect: number, open: Set<string>) {
     inner.set(c.key, treeLayout(c, t.edges))
   }
 
-  // Namespaces, real ones first; within each, cards with more resources first.
+  // Apps in layers by their configured connections inside the namespace: callers above what they call, so links
+  // run down. Apps with no link inside the namespace come after. Rows are left-aligned, so closed apps form columns
+  // and links can run in the gaps between them. Namespaces are ordered the same way: callers first.
   const byNs = new Map<string, TCard[]>()
   for (const c of t.cards.values()) (byNs.get(c.ns) ?? byNs.set(c.ns, []).get(c.ns)!).push(c)
-  const order = [...byNs.keys()].sort((a, b) => Number(byNs.get(a)!.every((c) => c.ghost)) - Number(byNs.get(b)!.every((c) => c.ghost)) || a.localeCompare(b))
-  // Each namespace about as wide as tall (wider when it is the only one); namespace boxes then fill rows as wide
-  // as the view's shape asks.
+  const links = new Map<string, [string, string]>()
+  for (const e of t.edges) if (e.type === 'connects' && e.from.card !== e.to.card && t.cards.has(e.from.card) && t.cards.has(e.to.card)) links.set(`${e.from.card}>${e.to.card}`, [e.from.card, e.to.card])
+  const pairs = [...links.values()]
+  const nsOf = (k: string) => t.cards.get(k)!.ns
+  const nsDepth = depthOf([...byNs.keys()], pairs.map(([a, b]) => [nsOf(a), nsOf(b)]))
+  const ghostNs = (ns: string) => byNs.get(ns)!.every((c) => c.ghost)
+  const order = [...byNs.keys()].sort((a, b) => Number(ghostNs(a)) - Number(ghostNs(b)) || nsDepth.get(a)! - nsDepth.get(b)! || a.localeCompare(b))
   const blocks: { ns: string; w: number; h: number; place: { key: string; x: number; y: number }[] }[] = []
   for (const ns of order) {
-    const list = byNs.get(ns)!.sort((a, b) => Number(a.ghost) - Number(b.ghost) || b.nodes.length - a.nodes.length || a.app.localeCompare(b.app))
-    const area = list.reduce((s, c) => s + (inner.get(c.key)!.w + CARD_GAP) * (inner.get(c.key)!.h + CARD_GAP), 0)
-    const maxW = Math.max(...list.map((c) => inner.get(c.key)!.w), Math.sqrt(area * (order.length === 1 ? aspect : 1.4)))
-    const place: { key: string; x: number; y: number }[] = []
-    let x = NS_PAD
-    let rowY = NS_HEAD
-    let rowH = 0
-    let w = 0
-    for (const c of list) {
-      const b = inner.get(c.key)!
-      if (x > NS_PAD && x + b.w > maxW + NS_PAD) {
-        x = NS_PAD
-        rowY += rowH + CARD_GAP
-        rowH = 0
+    const list = byNs.get(ns)!.sort((a, b) => Number(a.ghost) - Number(b.ghost) || a.app.localeCompare(b.app))
+    const keys = new Set(list.map((c) => c.key))
+    const local = pairs.filter(([a, b]) => keys.has(a) && keys.has(b))
+    const linked = new Set(local.flat())
+    const depth = depthOf([...keys], local)
+    const layers: TCard[][] = []
+    for (const c of list) if (linked.has(c.key)) (layers[depth.get(c.key)!] ??= []).push(c)
+    // Within a layer, under the middle of their callers (fewer crossings).
+    const idx = new Map<string, number>()
+    const groups = layers.filter(Boolean)
+    groups.forEach((layer, li) => {
+      if (li > 0) {
+        const bary = (c: TCard) => {
+          const xs = local.filter(([, b]) => b === c.key).map(([a]) => idx.get(a)).filter((v): v is number => v !== undefined)
+          return xs.length ? xs.reduce((s, v) => s + v, 0) / xs.length : 1e9
+        }
+        layer.sort((a, b) => bary(a) - bary(b))
       }
-      place.push({ key: c.key, x, y: rowY })
-      x += b.w + CARD_GAP
-      w = Math.max(w, x - CARD_GAP + NS_PAD)
-      rowH = Math.max(rowH, b.h)
+      layer.forEach((c, i) => idx.set(c.key, i))
+    })
+    const loose = list.filter((c) => !linked.has(c.key))
+    if (loose.length) groups.push(loose)
+
+    const area = list.reduce((s, c) => s + (inner.get(c.key)!.w + CARD_GAP) * (inner.get(c.key)!.h + CARD_GAP), 0)
+    const maxW = Math.max(...list.map((c) => inner.get(c.key)!.w), Math.sqrt(area * (order.length === 1 ? aspect : 1.4)), ...groups.slice(0, -1).map((g) => g.reduce((s, c) => s + inner.get(c.key)!.w + CARD_GAP, -CARD_GAP)).filter((v) => v < 1400))
+    const place: { key: string; x: number; y: number }[] = []
+    let rowY = NS_HEAD
+    let w = 0
+    for (const g of groups) {
+      let x = NS_PAD
+      let rowH = 0
+      for (const c of g) {
+        const b = inner.get(c.key)!
+        if (x > NS_PAD && x + b.w > maxW + NS_PAD) {
+          x = NS_PAD
+          rowY += rowH + CARD_GAP
+          rowH = 0
+        }
+        place.push({ key: c.key, x, y: rowY })
+        x += b.w + CARD_GAP
+        w = Math.max(w, x - CARD_GAP + NS_PAD)
+        rowH = Math.max(rowH, b.h)
+      }
+      rowY += rowH + CARD_GAP
     }
-    blocks.push({ ns, w: Math.max(w, ns.length * 9 + 60), h: rowY + rowH + NS_PAD, place })
+    blocks.push({ ns, w: Math.max(w, ns.length * 9 + 60), h: rowY - CARD_GAP + NS_PAD, place })
   }
   const total = blocks.reduce((s, b) => s + (b.w + NS_GAP) * (b.h + NS_GAP), 0)
   const rowMax = Math.max(...blocks.map((b) => b.w), Math.sqrt(total * aspect))
-  // Tallest first into rows; within a row, top-aligned.
+  // Namespaces in that order into rows; within a row, top-aligned.
   const rows: { items: typeof blocks; w: number; h: number }[] = []
-  for (const b of [...blocks].sort((a, c) => c.h - a.h)) {
-    const row = rows.find((r) => r.w + NS_GAP + b.w <= rowMax)
-    if (row) {
+  for (const b of blocks) {
+    const row = rows[rows.length - 1]
+    if (row && row.w + NS_GAP + b.w <= rowMax) {
       row.items.push(b)
       row.w += NS_GAP + b.w
       row.h = Math.max(row.h, b.h)
@@ -1515,12 +1544,14 @@ function arcPath(r: number, a0: number, a1: number) {
 
 /**
  * An open app's resources as a tree, so links run straight down: Ingress and Deployment; Service, ReplicaSet,
- * StatefulSet and DaemonSet; pods; ConfigMaps, Secrets and PVCs. Pods are grouped by owner; each resource above
- * sits over the middle of what it links down to (its owner first, so the ownership chain is one straight column),
- * each one below under the middle of the pods that use it. Where two want the same spot, the later one moves right.
+ * StatefulSet and DaemonSet; pods; ConfigMaps, Secrets and PVCs. The ownership tree is laid out first, each pod in a
+ * block as wide as the ConfigMaps, Secrets and PVCs only it uses (they sit right under it), each owner centred over
+ * its children, so Deployment → ReplicaSet → Pod is one straight column and no link crosses another pod's block.
+ * Services, Ingresses and shared config then take the free spot nearest to what they link to.
  */
 function treeLayout(c: TCard, allEdges: TEdge[]) {
   const ids = new Set(c.nodes.map((n) => n.id))
+  const byId = new Map(c.nodes.map((n) => [n.id, n]))
   const edges = allEdges.filter((e) => e.type !== 'connects' && ids.has(e.from.id) && ids.has(e.to.id))
   const kids = new Map<string, string[]>()
   const parents = new Map<string, string[]>()
@@ -1530,82 +1561,152 @@ function treeLayout(c: TCard, allEdges: TEdge[]) {
     ;(parents.get(e.to.id) ?? parents.set(e.to.id, []).get(e.to.id)!).push(e.from.id)
     if (e.type === 'owns' && !owner.has(e.to.id)) owner.set(e.to.id, e.from.id)
   }
-  const rows: TNode[][] = [[], [], [], []]
-  for (const n of c.nodes) rows[TREE_ROW[n.kind] ?? 3].push(n)
+  const row = (n: TNode) => TREE_ROW[n.kind] ?? 3
+  const byName = (a: TNode, b: TNode) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || a.name.localeCompare(b.name)
+  const owned = (n: TNode) => (kids.get(n.id) ?? []).filter((k) => owner.get(k) === n.id).map((k) => byId.get(k)!).sort(byName)
+  // Config, Secrets and PVCs used by this pod alone.
+  const own = (n: TNode) =>
+    row(n) !== 2 ? [] : (kids.get(n.id) ?? []).map((k) => byId.get(k)!).filter((k) => row(k) === 3 && (parents.get(k.id) ?? []).length === 1).sort(byName)
+  const widths = new Map<string, number>()
+  const width = (n: TNode): number => {
+    if (!widths.has(n.id)) widths.set(n.id, Math.max(1, row(n) === 2 ? own(n).length : owned(n).reduce((s, k) => s + width(k), 0)))
+    return widths.get(n.id)!
+  }
+
   const x = new Map<string, number>()
+  const taken: number[][] = [[], [], [], []]
+  const put = (n: TNode, at: number) => {
+    x.set(n.id, at)
+    taken[row(n)].push(at)
+  }
+  const lay = (n: TNode, start: number) => {
+    const w = width(n)
+    if (row(n) === 2) own(n).forEach((k, i) => put(k, start + i + (w - own(n).length) / 2))
+    else {
+      let s = start
+      for (const k of owned(n)) {
+        lay(k, s)
+        s += width(k)
+      }
+    }
+    put(n, start + (w - 1) / 2)
+  }
+  // Roots of the ownership tree: Deployments, StatefulSets, DaemonSets, lone ReplicaSets and pods.
+  const roots = c.nodes.filter((n) => row(n) <= 2 && !owner.has(n.id) && (owned(n).length > 0 || ['Deployment', 'StatefulSet', 'DaemonSet', 'ReplicaSet', 'Pod'].includes(n.kind))).sort(byName)
+  let cursor = 0
+  for (const r of roots) {
+    lay(r, cursor)
+    cursor += width(r)
+  }
+
+  // Everything else: the free spot nearest to the middle of what it links to (right first on a tie).
   const mean = (list: string[] | undefined) => {
     const xs = (list ?? []).map((id) => x.get(id)).filter((v): v is number => v !== undefined)
     return xs.length ? xs.reduce((s, v) => s + v, 0) / xs.length : null
   }
-  const place = (row: TNode[], want: (n: TNode) => number | null) => {
-    const items = row.map((n) => ({ n, d: want(n) }))
-    const known = items.filter((i) => i.d !== null).sort((a, b) => a.d! - b.d! || (TIE[a.n.kind] ?? 9) - (TIE[b.n.kind] ?? 9) || a.n.name.localeCompare(b.n.name))
-    let last = -Infinity
-    for (const i of known) {
-      last = Math.max(i.d!, last + CELL_W)
-      x.set(i.n.id, last)
+  const free = (r: number, want: number) => {
+    const base = Math.round(want * 2) / 2
+    for (let k = 0; k < 400; k++) {
+      for (const p of k ? [base + k / 2, base - k / 2] : [base]) if (taken[r].every((o) => Math.abs(o - p) >= 1)) return p
     }
-    for (const i of items.filter((i) => i.d === null)) {
-      last = last === -Infinity ? 0 : last + CELL_W
-      x.set(i.n.id, last)
-    }
+    return base
   }
-  // Pods side by side, grouped by owner; then upwards over their pods, then the volumes and config under them.
-  rows[2].sort((a, b) => (owner.get(a.id) ?? '~').localeCompare(owner.get(b.id) ?? '~') || a.name.localeCompare(b.name))
-  rows[2].forEach((n, i) => x.set(n.id, i * CELL_W))
-  place(rows[1], (n) => mean(kids.get(n.id)))
-  // Then each owner's pods straight under it (a Service pushed in between moves them, not the owner).
-  const group = new Map<string, TNode[]>()
-  for (const n of rows[2]) {
-    const o = owner.get(n.id)
-    if (o && x.has(o)) (group.get(o) ?? group.set(o, []).get(o)!).push(n)
+  const end = () => Math.max(-1, ...[...x.values()]) + 1
+  const rest = (list: TNode[], want: (n: TNode) => number | null) => {
+    const items = list.filter((n) => !x.has(n.id)).map((n) => ({ n, d: want(n) }))
+    items.sort((a, b) => (a.d ?? 1e9) - (b.d ?? 1e9) || byName(a.n, b.n))
+    for (const i of items) put(i.n, free(row(i.n), i.d ?? end()))
   }
-  const before = new Map(rows[2].map((n) => [n.id, x.get(n.id)!]))
-  place(rows[2], (n) => {
-    const o = owner.get(n.id)
-    const g = o ? group.get(o) : undefined
-    return g ? x.get(o!)! + (g.indexOf(n) - (g.length - 1) / 2) * CELL_W : before.get(n.id)!
-  })
-  place(rows[0], (n) => mean(kids.get(n.id)))
-  place(rows[3], (n) => mean(parents.get(n.id)))
+  rest(c.nodes.filter((n) => row(n) === 1), (n) => mean(kids.get(n.id)))
+  rest(c.nodes.filter((n) => row(n) === 0), (n) => mean(kids.get(n.id)))
+  rest(c.nodes.filter((n) => row(n) === 2), (n) => mean(parents.get(n.id)))
+  rest(c.nodes.filter((n) => row(n) === 3), (n) => mean(parents.get(n.id)))
 
   const xs = [...x.values()]
   const minX = Math.min(...xs)
-  const span = Math.max(...xs) - minX + CELL_W
+  const span = Math.max(...xs) - minX + 1
   // Wide enough for the title bar's name, version and health.
-  const w = Math.max(span + 2 * CARD_PAD, 270)
-  const left = (w - span) / 2 + CELL_W / 2 - minX
+  const w = Math.max(span * CELL_W + 2 * CARD_PAD, 270)
+  const left = (w - span * CELL_W) / 2 + CELL_W / 2
+  const used = [0, 1, 2, 3].filter((r) => c.nodes.some((n) => row(n) === r))
   const at = new Map<string, Pt>()
-  const used = rows.filter((r) => r.length)
-  used.forEach((row, li) => row.forEach((n) => at.set(n.id, { x: left + x.get(n.id)!, y: CARD_HEAD + li * CELL_H + ICON / 2 + 4 })))
+  for (const n of c.nodes) at.set(n.id, { x: left + (x.get(n.id)! - minX) * CELL_W, y: CARD_HEAD + used.indexOf(row(n)) * CELL_H + ICON / 2 + 4 })
   return { w, h: CARD_HEAD + used.length * CELL_H - 14, at }
 }
 
-/** Inside a card: straight down from one icon to the next, with one square bend when they are not in line. */
+/** Longest-path layers: each key one below the deepest key linking to it (cycles stop at the number of keys). */
+function depthOf(keys: string[], pairs: [string, string][]) {
+  const d = new Map(keys.map((k) => [k, 0]))
+  const ok = pairs.filter(([a, b]) => a !== b && d.has(a) && d.has(b))
+  for (let i = 0; i < keys.length; i++) {
+    let changed = false
+    for (const [a, b] of ok) {
+      const v = d.get(a)! + 1
+      if (v > d.get(b)! && v < keys.length) {
+        d.set(b, v)
+        changed = true
+      }
+    }
+    if (!changed) break
+  }
+  return d
+}
+
+/** A path through the points with rounded corners. */
+function ortho(points: Pt[], r = 7) {
+  const pts = points.filter((p, i) => i === 0 || Math.hypot(p.x - points[i - 1].x, p.y - points[i - 1].y) > 0.5)
+  let d = `M${pts[0].x},${pts[0].y}`
+  for (let i = 1; i < pts.length - 1; i++) {
+    const [p, q, n] = [pts[i - 1], pts[i], pts[i + 1]]
+    const l1 = Math.hypot(q.x - p.x, q.y - p.y)
+    const l2 = Math.hypot(n.x - q.x, n.y - q.y)
+    const rr = Math.min(r, l1 / 2, l2 / 2)
+    d += ` L${q.x + ((p.x - q.x) / l1) * rr},${q.y + ((p.y - q.y) / l1) * rr} Q${q.x},${q.y} ${q.x + ((n.x - q.x) / l2) * rr},${q.y + ((n.y - q.y) / l2) * rr}`
+  }
+  const z = pts[pts.length - 1]
+  return `${d} L${z.x},${z.y}`
+}
+
+/** -1, 0 or 1 by column, so bends of neighbouring parents sit at different heights instead of on top of each other. */
+const lane = (x: number, w: number) => ((((Math.round(x / w) % 3) + 3) % 3) - 1)
+
+/** Inside a card: straight down from one icon to the next, with square bends when they are not in line. */
 function treePath(a: Pt, b: Pt, type: string) {
   const sy = a.y + ICON / 2 + 1
   const ty = b.y - ICON / 2 - 1
   if (ty <= sy) return `M${a.x},${a.y} L${b.x},${b.y}`
   if (Math.abs(a.x - b.x) < 1) return `M${a.x},${sy} V${ty}`
-  // The bend sits just above the child, below the parent's label; each kind of link at its own height.
-  const m = ty - 13 + (JOG[type] ?? 0)
-  const r = 6
-  const dir = b.x > a.x ? 1 : -1
-  return `M${a.x},${sy} V${m - r} Q${a.x},${m} ${a.x + dir * r},${m} H${b.x - dir * r} Q${b.x},${m} ${b.x},${m + r} V${ty}`
+  // The bend sits just above the child, below the parent's label; each kind of link and parent at its own height.
+  const m = ty - 13 + (JOG[type] ?? 0) + lane(a.x, CELL_W) * 3
+  return ortho([{ x: a.x, y: sy }, { x: a.x, y: m }, { x: b.x, y: m }, { x: b.x, y: ty }], 6)
 }
 
-/** Between cards: a smooth curve from the workload to the Service it is configured to reach. */
+/**
+ * Between apps: square lines that leave the bottom of the source. To the next row down: down, across, down into the
+ * target's top. Further down, up, or in the same row: across to the gap beside the target's column, along it, and
+ * into the target (its top from above, its bottom from below).
+ */
 function connectPath(a: Pt, b: Pt, ra = ICON / 2 + 3, rb = ICON / 2 + 3) {
-  const dx = b.x - a.x
-  const dy = b.y - a.y
-  const d = Math.hypot(dx, dy) || 1
-  const sx = a.x + (dx / d) * ra
-  const sy = a.y + (dy / d) * ra
-  const tx = b.x - (dx / d) * (rb + 3)
-  const ty = b.y - (dy / d) * (rb + 3)
-  // Between circles the line arcs wider, so it clears the circles it passes.
-  const bend = ra > ICON || rb > ICON ? Math.min(150, d * 0.32) : Math.min(80, d * 0.18)
-  return `M${sx},${sy} Q${(sx + tx) / 2 - (dy / d) * bend},${(sy + ty) / 2 + (dx / d) * bend} ${tx},${ty}`
+  const G = 15
+  const st = lane(a.x, 60) * 4
+  const sy = a.y + ra
+  const m1 = sy + G + st
+  const side = b.x >= a.x ? -1 : 1
+  const cx = b.x + (side * (BUB + CARD_GAP)) / 2
+  if (Math.abs(a.y - b.y) < 1) {
+    return ortho([{ x: a.x, y: sy }, { x: a.x, y: m1 }, { x: b.x, y: m1 }, { x: b.x, y: b.y + rb + 3 }])
+  }
+  if (b.y > a.y) {
+    const ty = b.y - rb - 3
+    const m2 = b.y - rb - G + st
+    if (m2 - m1 < G) {
+      const m = (sy + ty) / 2 + st
+      return ortho([{ x: a.x, y: sy }, { x: a.x, y: m }, { x: b.x, y: m }, { x: b.x, y: ty }])
+    }
+    return ortho([{ x: a.x, y: sy }, { x: a.x, y: m1 }, { x: cx, y: m1 }, { x: cx, y: m2 }, { x: b.x, y: m2 }, { x: b.x, y: ty }])
+  }
+  const m2 = b.y + rb + G + st
+  return ortho([{ x: a.x, y: sy }, { x: a.x, y: m1 }, { x: cx, y: m1 }, { x: cx, y: m2 }, { x: b.x, y: m2 }, { x: b.x, y: b.y + rb + 3 }])
 }
 
 function nodeLabel(n: TNode) {
