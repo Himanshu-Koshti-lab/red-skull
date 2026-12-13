@@ -82,12 +82,14 @@ The tag next to an app shows how it runs:
 
 ## Versions
 
-Each app row shows the **version** it runs, as a chip next to its name. The version comes from the pod's
+Each pod row shows the **version** that pod runs, in the *Version* column (sortable): pods of one app can run
+different versions, e.g. during a rollout or when a rollout is stuck. The version comes from the pod's
 `app.kubernetes.io/version` label (or a plain `version` label). Without one, Red Skull uses the image tag of the app's
 main container: the container named after the app, else the first one. So `pgaas:0.14.1` gives `0.14.1`, an untagged
 image gives `latest`, and a digest-only image gives `@` plus 12 hex digits. While pods of one app run different
-versions (a rollout under way), the row shows every version in amber with its pod count, e.g. `0.14.0 ×1`
-`0.14.1 ×2`. The graph shows the version under each app's name, and its details panel shows it for apps and pods.
+versions, their version cells turn amber and the app row gets an amber `2 versions` chip (hover for each version
+with its pod count, e.g. `0.14.0 ×1` `0.14.1 ×2`), so it shows while the app is collapsed too. An app scaled to 0
+has no pods, so its row shows the version of its workload. The graph shows the version under each app's name, and its details panel shows it for apps and pods.
 The filter box matches versions too.
 
 ## Finding pods
