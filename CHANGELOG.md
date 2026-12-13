@@ -4,11 +4,7 @@ All notable changes to Red Skull. Versions follow [Semantic Versioning](https://
 
 ## [Unreleased]
 
-### Fixed
-- **Signing in no longer signs you out of Hawkeye (and the other apps on localhost).** The session cookie is now
-  `REDSKULL_SESSION` instead of `JSESSIONID`. Browsers scope cookies by host, not port, so every Spring app reached on
-  `localhost:<port>` shared one `JSESSIONID` and each sign-in replaced the other app's session. Existing sessions end
-  once with this upgrade.
+## [1.9.0] - 2026-12-13
 
 ### Added
 - **Port column in the list** (after IP): the main apps (Hawkeye, PGaas, Red Skull, ...; no agents or databases)
@@ -23,6 +19,12 @@ All notable changes to Red Skull. Versions follow [Semantic Versioning](https://
   of one app can run different versions (a rollout under way or stuck). The app row no longer repeats the version;
   when its pods differ it shows an amber `N versions` chip (hover for the counts) and those pods' versions turn
   amber. Apps scaled to 0 still show their workload's version.
+
+### Fixed
+- **Signing in no longer signs you out of Hawkeye (and the other apps on localhost).** The session cookie is now
+  `REDSKULL_SESSION` instead of `JSESSIONID`. Browsers scope cookies by host, not port, so every Spring app reached on
+  `localhost:<port>` shared one `JSESSIONID` and each sign-in replaced the other app's session. Existing sessions end
+  once with this upgrade.
 
 ## [1.8.0] - 2026-12-13
 
@@ -246,7 +248,8 @@ First release.
 - Dev-profile quick login.
 - Dockerfile, in-cluster manifest with RBAC, Makefile.
 
-[Unreleased]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.8.0...HEAD
+[Unreleased]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.9.0...HEAD
+[1.9.0]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.6.1...v1.7.0
 [1.6.1]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.6.0...v1.6.1
