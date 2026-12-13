@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { age, type Health, type Me, type NamespaceInfo } from '../api'
-import { browser, displayIp } from '../format'
 import SettingsDialog from './SettingsDialog'
 import { ThemeSwitch } from '../theme'
 
@@ -30,6 +29,11 @@ const ENV_ORDER = ['dev', 'qa', 'stage', 'prod']
 const envRank = (e: string | null) => {
   const i = ENV_ORDER.indexOf(e ?? '')
   return i < 0 ? ENV_ORDER.length : i
+}
+/** Environment chips, only when there is a choice: with one environment a chip would just mean "all". */
+function environments(namespaces: NamespaceInfo[]) {
+  const envs = [...new Set(namespaces.map((n) => n.env).filter((e): e is string => !!e))].sort((a, b) => envRank(a) - envRank(b) || a.localeCompare(b))
+  return envs.length > 1 ? envs : []
 }
 const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x))
 
@@ -107,9 +111,7 @@ function ExpandedSidebar({ me, namespaces, stats, total, current, onPick, onPick
   const list = namespaces.filter((n) => !q || [n.name, n.group ?? '', n.env ?? ''].some((s) => s.toLowerCase().includes(q)))
   // Namespaces labelled group=<g> (infra-dev, product-dev, ...) are shown under their group; without any, a flat list.
   const grouped = namespaces.some((n) => n.group)
-  const envs = [...new Set(namespaces.map((n) => n.env).filter((e): e is string => !!e))].sort(
-    (a, b) => envRank(a) - envRank(b) || a.localeCompare(b),
-  )
+  const envs = environments(namespaces)
   const item = (n: NamespaceInfo) => (
     <NsItem
       key={n.name}
@@ -138,13 +140,7 @@ function ExpandedSidebar({ me, namespaces, stats, total, current, onPick, onPick
 
       <div className="sb-section">
         <span>Namespaces</span>
-        {current.length > 1 ? (
-          <button className="sb-clear" onClick={() => onPick('')} title="Clear the selection: all namespaces">
-            {current.length} selected ✕
-          </button>
-        ) : (
-          <span className="sb-count">{namespaces.length}</span>
-        )}
+        <span className="sb-count">{namespaces.length}</span>
       </div>
       {namespaces.length > 8 && (
         <input className="sb-filter" placeholder="Find namespace…" value={filter} onChange={(e) => setFilter(e.target.value)} />
@@ -174,8 +170,9 @@ function ExpandedSidebar({ me, namespaces, stats, total, current, onPick, onPick
         {grouped
           ? sections(list).map((s) => {
               const names = s.items.map((n) => n.name)
-              const stat = sum(names, stats)
-              const on = sameSet(names, current)
+              // Lit only when it adds something: a one-namespace group's namespace is lit already.
+              const on = sameSet(names, current) && names.length > 1
+              // A heading, not a row: its namespaces below already show their health and pod counts.
               return (
                 <div key={s.group ?? ''} className="sb-group">
                   <button
@@ -184,9 +181,7 @@ function ExpandedSidebar({ me, namespaces, stats, total, current, onPick, onPick
                     aria-pressed={on}
                     title={on ? 'Show all namespaces' : `Show only ${s.group ?? 'the namespaces without a group'}: ${names.join(', ')}`}
                   >
-                    <span className={`dot small ${stat.health ?? 'none'}`} />
-                    <span className="ns-label">{s.group ?? 'other'}</span>
-                    <span className="ns-num">{stat.pods}</span>
+                    {s.group ?? 'other'}
                   </button>
                   {s.items.map(item)}
                 </div>
@@ -194,7 +189,6 @@ function ExpandedSidebar({ me, namespaces, stats, total, current, onPick, onPick
             })
           : list.map(item)}
         {list.length === 0 && q && <div className="sb-empty">No namespace matches.</div>}
-        <div className="sb-hint">Click to add or remove namespaces</div>
       </nav>
 
       <Session me={me} onSignOut={onSignOut} />
@@ -209,9 +203,7 @@ function ExpandedSidebar({ me, namespaces, stats, total, current, onPick, onPick
 function CollapsedSidebar({ me, namespaces, stats, total, current, onPick, onPickSet, paused, onSignOut, onExpand }: Props & { onExpand: () => void }) {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const grouped = namespaces.some((n) => n.group)
-  const envs = [...new Set(namespaces.map((n) => n.env).filter((e): e is string => !!e))].sort(
-    (a, b) => envRank(a) - envRank(b) || a.localeCompare(b),
-  )
+  const envs = environments(namespaces)
   const failed = me.failedAttemptsSincePrevious
   return (
     <aside className="sidebar collapsed" aria-label="Sidebar (collapsed)">
@@ -350,27 +342,16 @@ function NsItem({
   )
 }
 
+/** The signed-in user. Sign-in times, history and the idle limit are in Settings, said once there. */
 function Session({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
-  const [, tick] = useState(0)
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const [changedNote, setChangedNote] = useState(false)
-  useEffect(() => {
-    const id = setInterval(() => tick((n) => n + 1), 30000) // keep the relative times fresh
-    return () => clearInterval(id)
-  }, [])
-
-  const from = [displayIp(me.ip), browser(me.userAgent)].filter(Boolean).join(' · ')
-  const prev = me.previousLoginAt
-    ? `${age(me.previousLoginAt)} ago${me.previousLoginIp ? ` from ${displayIp(me.previousLoginIp)}` : ''}`
-    : 'first since server start'
-
   return (
     <div className="sb-session">
       {me.failedAttemptsSincePrevious > 0 && (
-        <div className="sb-alert">
+        <button className="sb-alert" onClick={() => setSettingsOpen(true)} title="See the sign-in details">
           ⚠ {me.failedAttemptsSincePrevious} failed sign-in attempt{me.failedAttemptsSincePrevious > 1 ? 's' : ''} before this login
           {me.lastFailedAt ? ` (latest ${age(me.lastFailedAt)} ago)` : ''}
-        </div>
+        </button>
       )}
       <div className="sb-user">
         <span className="avatar">{me.username.slice(0, 1).toUpperCase()}</span>
@@ -383,23 +364,9 @@ function Session({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
               </span>
             ))}
           </div>
-          <div className="sb-user-cap">{me.admin ? 'Can reveal secrets, restart, scale & delete pods' : 'Read-only · secrets masked'}</div>
+          <div className="sb-user-cap">{me.admin ? 'Reveal secrets, restart, scale & delete pods' : 'Read-only · secrets masked'}</div>
         </div>
       </div>
-      <dl className="sb-meta">
-        <dt>Signed in</dt>
-        <dd title={new Date(me.loginAt).toLocaleString()}>
-          {age(me.loginAt)} ago{from ? ` · ${from}` : ''}
-        </dd>
-        <dt>Previous</dt>
-        <dd title={me.previousLoginAt ? new Date(me.previousLoginAt).toLocaleString() : ''}>{prev}</dd>
-        <dt>Password</dt>
-        <dd title={me.passwordChangedAt ? new Date(me.passwordChangedAt).toLocaleString() : ''}>
-          {changedNote ? 'changed just now' : me.passwordChangedAt ? `set ${age(me.passwordChangedAt)} ago` : '—'}
-        </dd>
-        <dt>Idle limit</dt>
-        <dd>{Math.round(me.sessionTimeoutSeconds / 60)} min</dd>
-      </dl>
       <ThemeSwitch />
       <div className="sb-actions">
         <button onClick={() => setSettingsOpen(true)}>Settings</button>
@@ -407,16 +374,7 @@ function Session({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
           Sign out
         </button>
       </div>
-      {settingsOpen && (
-        <SettingsDialog
-          me={me}
-          onClose={() => setSettingsOpen(false)}
-          onPasswordChanged={() => {
-            setSettingsOpen(false)
-            setChangedNote(true)
-          }}
-        />
-      )}
+      {settingsOpen && <SettingsDialog me={me} onClose={() => setSettingsOpen(false)} onPasswordChanged={() => setSettingsOpen(false)} />}
     </div>
   )
 }

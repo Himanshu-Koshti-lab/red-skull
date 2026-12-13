@@ -30,7 +30,6 @@ interface Props {
   /** '' = all; additive adds or removes one namespace, else shows only it. */
   onPickNs: (ns: string, additive?: boolean) => void
   search: string
-  onSearch: (q: string) => void
   compact: boolean
   /** Show restart / scale / delete pod in the details panel. */
   canAct: boolean
@@ -110,7 +109,7 @@ const worst = (list: Health[]) => list.reduce<Health>((h, x) => (SEVERITY[x] > S
 const short = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s)
 
 export default function AppGraph(props: Props) {
-  const { pods, scaledDown, allPods, connections, topology, loading, error, namespaces, onSelect, onPickNs, search, onSearch, compact, canAct, notify, onChanged } = props
+  const { pods, scaledDown, allPods, connections, topology, loading, error, namespaces, onSelect, onPickNs, search, compact, canAct, notify, onChanged } = props
   const nsKey = namespaces.join(',')
 
   // The app model: for the details panel (pods, helpers, connections, Restart / Scale).
@@ -326,22 +325,9 @@ export default function AppGraph(props: Props) {
   return (
     <section className="app-graph card">
       <div className="list-head">
-        <div className="search-box">
-          <span className="search-icon">⌕</span>
-          <input
-            placeholder={compact ? 'Filter…' : 'Filter by name, app, kind, namespace or status…'}
-            value={search}
-            onChange={(e) => onSearch(e.target.value)}
-          />
-          {search && (
-            <button className="icon" onClick={() => onSearch('')} title="Clear filter">
-              ✕
-            </button>
-          )}
-        </div>
         {!compact && (
           <span className="muted small">
-            {lay.nss.size} namespace{lay.nss.size === 1 ? '' : 's'} · {topo.cards.size} apps · {topo.nodes.size} resources
+            {topo.nodes.size} resources
           </span>
         )}
         <span className="spacer" />

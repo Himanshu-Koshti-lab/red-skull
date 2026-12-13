@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { api, podHealth, type Health, type Me, type PodSummary } from '../api'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { api, podHealth, type ClusterInfo, type Health, type Me, type PodSummary, type ScaledDown } from '../api'
 import { readQuery, usePoll, writeQuery } from '../hooks'
 import { PauseButton, Toast, type Notify } from './Actions'
 import AppGraph from './AppGraph'
@@ -86,17 +86,29 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
     return { m, total }
   }, [pods.data])
 
+  // When the pod list last came in, for the status bar.
+  const updated = pods.updatedAt ? new Date(pods.updatedAt) : null
+
   const stats = useMemo(() => {
+    const set = new Set(nsFilter)
     const by = { ok: 0, warn: 0, bad: 0, idle: 0 }
     let restarts = 0
     let containers = 0
+    let ready = 0
+    let most: PodSummary | null = null
+    const apps = new Set<string>()
     for (const p of inNs) {
       by[podHealth(p)]++
       restarts += p.restarts
       containers += p.totalContainers
+      ready += p.readyContainers
+      apps.add(`${p.namespace}/${p.app}`)
+      if (p.restarts > 0 && (!most || p.restarts > most.restarts)) most = p
     }
-    return { total: inNs.length, containers, restarts, ...by }
-  }, [inNs])
+    const scaled: ScaledDown[] = (scaledDown.data ?? []).filter((w) => set.size === 0 || set.has(w.namespace))
+    for (const w of scaled) apps.add(`${w.namespace}/${w.app}`)
+    return { total: inNs.length, containers, ready, restarts, most, apps: apps.size, scaled: scaled.length, ...by }
+  }, [inNs, scaledDown.data, nsFilter])
 
   /** ns '' = all namespaces. Additive (a sidebar click) adds or removes one; else shows only `ns`. */
   const pickNs = (ns: string, additive = false) => {
@@ -118,7 +130,7 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
   // Write actions (restart / scale / delete pod): ADMIN and switched on on the server; results in a toast.
   const canAct = !!cluster.data?.allowActions
   const [toast, setToast] = useState<{ message: string; tone: 'ok' | 'bad' } | null>(null)
-  const notify: Notify = useCallback((message, tone = 'ok') => setToast({ message, tone }), [])
+  const notify: Notify = useCallback((message, tone = 'ok') => setToast({ message, tone }), [setToast])
   const refreshPods = pods.refresh
   const refreshIdle = scaledDown.refresh
   const refreshPause = pauseStates.refresh
@@ -151,37 +163,30 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
       />
 
       <div className="workspace">
-        <header className="topbar">
+        {/* One toolbar: where you are, the filter, how the cluster and the selected namespaces are doing, the view. */}
+        <header className="toolbar">
           <div className="crumbs">
-            <span className="crumb-root">{c?.context ?? 'cluster'}</span>
-            <span className="crumb-sep">/</span>
-            <h1 title={nsFilter.join(', ')}>
-              {nsFilter.length === 0 ? 'All namespaces' : nsFilter.length === 1 ? nsFilter[0] : `${nsFilter.length} namespaces`}
-            </h1>
-          </div>
-          <div className="cluster">
-            {cluster.error ? (
-              <span className="pill bad">cluster unreachable: {cluster.error}</span>
-            ) : c ? (
-              <>
-                <span className="pill" title={c.server}>
-                  <b>k8s</b> {c.version}
-                </span>
-                {c.nodes >= 0 && (
-                  <span className="pill">
-                    <b>nodes</b> {c.nodes}
-                  </span>
-                )}
-                {c.inCluster && (
-                  <span className="pill">
-                    <b>mode</b> in-cluster
-                  </span>
-                )}
-              </>
-            ) : (
-              <span className="muted small">connecting…</span>
+            <h1>{nsFilter.length === 0 ? 'All namespaces' : nsFilter.length === 1 ? nsFilter[0] : `${nsFilter.length} namespaces`}</h1>
+            {nsFilter.length > 1 && (
+              <span className="crumb-note" title={nsFilter.join(', ')}>
+                {nsFilter.join(' · ')}
+              </span>
             )}
           </div>
+          <div className="search-box">
+            <span className="search-icon">⌕</span>
+            <input
+              placeholder={view === 'graph' ? 'Filter by name, app, kind or status…' : 'Filter by pod, status, node or image…'}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+            {search && (
+              <button className="icon" onClick={() => setSearch('')} title="Clear filter">
+                ✕
+              </button>
+            )}
+          </div>
+          <ClusterStrip c={c} error={cluster.error} stats={stats} />
           <div className="spacer" />
           {canAct && pauseState && <PauseButton state={pauseState} notify={notify} onDone={afterAction} />}
           <div className="segmented view-switch" role="tablist" aria-label="View">
@@ -192,33 +197,7 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
               ✦ Graph
             </button>
           </div>
-          <label className={`live-toggle ${autoRefresh ? 'on' : ''}`} title="Refresh the pod list every 5 seconds">
-            <input type="checkbox" checked={autoRefresh} onChange={(e) => setAutoRefresh(e.target.checked)} />
-            {autoRefresh && <span className="live-dot" />}
-            {autoRefresh ? 'Live' : 'Paused'}
-          </label>
-          <button
-            onClick={() => {
-              pods.refresh()
-              if (view === 'graph') {
-                connections.refresh()
-                topology.refresh()
-              }
-            }}
-            title="Refresh now"
-          >
-            ↻ Refresh
-          </button>
         </header>
-
-        <div className="stats">
-          <Stat label="Pods" value={stats.total} />
-          <Stat label="Containers" value={stats.containers} />
-          <Stat label="Healthy" value={stats.ok} tone="ok" />
-          <Stat label="Pending" value={stats.warn} tone="warn" />
-          <Stat label="Failing" value={stats.bad} tone="bad" />
-          <Stat label="Restarts" value={stats.restarts} tone="warn" />
-        </div>
 
         <main className={selected ? 'main split' : 'main'}>
           {view === 'graph' ? (
@@ -238,7 +217,6 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
               notify={notify}
               onChanged={afterAction}
               search={search}
-              onSearch={setSearch}
               compact={!!selected}
             />
           ) : (
@@ -252,7 +230,6 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
               selected={selected}
               onSelect={(p) => setSelected({ ns: p.namespace, name: p.name })}
               search={search}
-              onSearch={setSearch}
             />
           )}
           {selected && (
@@ -269,17 +246,151 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
             />
           )}
         </main>
+
+        <footer className="statusbar">
+          <button className={`seg seg-btn ${autoRefresh ? 'live' : ''}`} onClick={() => setAutoRefresh((v) => !v)} title={autoRefresh ? 'Pause the refresh' : 'Refresh the pod list every 5 seconds'}>
+            {autoRefresh ? <span className="live-dot" /> : <span className="dot small idle" />}
+            {autoRefresh ? 'live · every 5 s' : 'paused'}
+          </button>
+          <span className="seg" title={updated?.toLocaleString()}>
+            {pods.error ? <span className="bad-text">refresh failed: {pods.error}</span> : updated ? `updated ${updated.toLocaleTimeString()}` : 'loading…'}
+          </span>
+          <button
+            className="seg seg-btn"
+            onClick={() => {
+              pods.refresh()
+              scaledDown.refresh()
+              if (view === 'graph') {
+                connections.refresh()
+                topology.refresh()
+              }
+            }}
+            title="Refresh now"
+          >
+            ↻ refresh
+          </button>
+          <span className="seg" title={canAct ? 'Restart, scale, pause and delete pod are on for you' : 'Actions are off for you or on the server'}>
+            {canAct ? 'actions on' : 'read-only'}
+          </span>
+        </footer>
       </div>
       {toast && <Toast message={toast.message} tone={toast.tone} onClose={() => setToast(null)} />}
     </div>
   )
 }
 
-function Stat({ label, value, tone }: { label: string; value: number; tone?: string }) {
+/** Small line icons (16 px grid, stroke = currentColor) for the cluster strip. */
+const ICONS: Record<string, ReactNode> = {
+  // Helm wheel: the cluster.
+  cluster: (
+    <>
+      <circle cx="8" cy="8" r="4.2" />
+      <circle cx="8" cy="8" r="1.3" />
+      <path d="M8 1.5v2.3M8 12.2v2.3M1.5 8h2.3M12.2 8h2.3M3.4 3.4l1.6 1.6M11 11l1.6 1.6M3.4 12.6L5 11M11 5l1.6-1.6" />
+    </>
+  ),
+  pods: <path d="M8 1.8l5.6 3.1v6.2L8 14.2l-5.6-3.1V4.9zM2.4 4.9L8 8l5.6-3.1M8 8v6.2" />,
+  apps: <path d="M8 2l6 3-6 3-6-3zM2 8l6 3 6-3M2 11l6 3 6-3" />,
+  containers: (
+    <>
+      <rect x="2" y="3" width="12" height="10" rx="1.5" />
+      <path d="M5.5 3v10M10.5 3v10" />
+    </>
+  ),
+  restarts: <path d="M13.5 8A5.5 5.5 0 1 1 11.9 4.1M13.5 2.2v3.2h-3.2" />,
+}
+
+function Icon({ name }: { name: keyof typeof ICONS }) {
   return (
-    <div className={`stat ${tone && value ? tone : ''}`}>
-      <span className="stat-label">{label}</span>
-      <span className="stat-value">{value}</span>
+    <svg className="cl-icon" viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      {ICONS[name]}
+    </svg>
+  )
+}
+
+/** One item of the cluster strip: icon, number, what it counts, and a short note. */
+function Item({ icon, value, label, note, tone, title }: { icon: string; value: ReactNode; label: string; note?: ReactNode; tone?: string; title?: string }) {
+  return (
+    <div className={`cl-item ${tone ?? ''}`} title={title}>
+      <Icon name={icon} />
+      <b className="cl-num">{value}</b>
+      <span className="cl-label">{label}</span>
+      {note && <span className="cl-note">{note}</span>}
+    </div>
+  )
+}
+
+interface Stats {
+  total: number
+  containers: number
+  ready: number
+  restarts: number
+  most: PodSummary | null
+  apps: number
+  scaled: number
+  ok: number
+  warn: number
+  bad: number
+}
+
+/**
+ * The cluster, said once, inside the toolbar: where it is, then how the selected namespaces are doing, an icon and a
+ * number each; the details are in the tooltips. The namespaces are named left of the filter; refresh state is in the
+ * status bar.
+ */
+function ClusterStrip({ c, error, stats }: { c: ClusterInfo | null; error: string | null; stats: Stats }) {
+  const share = (n: number) => (stats.total ? `${(n / stats.total) * 100}%` : '0')
+  const where = c ? `${c.inCluster ? 'in-cluster' : c.context} · Kubernetes ${c.version}${c.nodes >= 0 ? ` · ${c.nodes} node${c.nodes === 1 ? '' : 's'}` : ''}\n${c.server}` : ''
+  return (
+    <div className={`cl-strip ${error ? 'down' : ''}`}>
+      <div className="cl-item cl-where" title={error ? `cluster unreachable: ${error}` : where}>
+        <span className={`dot small ${error ? 'bad' : c ? 'ok' : 'idle'}`} />
+        <Icon name="cluster" />
+        {error ? (
+          <span className="bad-text cl-err">unreachable</span>
+        ) : c ? (
+          <span className="cl-meta">
+            <b>k8s {c.version}</b>
+            {c.nodes >= 0 && <span>{c.nodes} node{c.nodes === 1 ? '' : 's'}</span>}
+          </span>
+        ) : (
+          <span className="muted">…</span>
+        )}
+      </div>
+      <Item
+        icon="pods"
+        value={stats.total}
+        label="pods"
+        tone={stats.bad ? 'bad' : stats.warn ? 'warn' : ''}
+        title={`${stats.ok} healthy · ${stats.warn} pending · ${stats.bad} failing`}
+        note={
+          <>
+            <span className="health-bar">
+              <i className="ok" style={{ width: share(stats.ok) }} />
+              <i className="warn" style={{ width: share(stats.warn) }} />
+              <i className="bad" style={{ width: share(stats.bad) }} />
+            </span>
+            {stats.bad > 0 && <span className="bad-text">{stats.bad} failing</span>}
+            {!stats.bad && stats.warn > 0 && <span className="warn-text">{stats.warn} pending</span>}
+          </>
+        }
+      />
+      <Item icon="apps" value={stats.apps} label="apps" title={stats.scaled ? `${stats.scaled} scaled to 0` : 'none scaled to 0'} note={stats.scaled ? `${stats.scaled} scaled to 0` : undefined} />
+      <Item
+        icon="containers"
+        value={stats.containers}
+        label="containers"
+        tone={stats.ready < stats.containers ? 'warn' : ''}
+        title={stats.ready === stats.containers ? `${stats.containers} containers, all ready` : `${stats.containers} containers, ${stats.containers - stats.ready} not ready`}
+        note={stats.ready < stats.containers ? `${stats.containers - stats.ready} not ready` : undefined}
+      />
+      <Item
+        icon="restarts"
+        value={stats.restarts}
+        label="restarts"
+        tone={stats.restarts ? 'warn' : ''}
+        title={stats.most ? `Most: ${stats.most.name} (${stats.most.restarts})` : 'No restarts'}
+      />
     </div>
   )
 }
