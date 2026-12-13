@@ -4,6 +4,12 @@ All notable changes to Red Skull. Versions follow [Semantic Versioning](https://
 
 ## [Unreleased]
 
+### Fixed
+- **Signing in no longer signs you out of Hawkeye (and the other apps on localhost).** The session cookie is now
+  `REDSKULL_SESSION` instead of `JSESSIONID`. Browsers scope cookies by host, not port, so every Spring app reached on
+  `localhost:<port>` shared one `JSESSIONID` and each sign-in replaced the other app's session. Existing sessions end
+  once with this upgrade.
+
 ### Added
 - **Port column in the list** (after IP): the main apps (Hawkeye, PGaas, Red Skull, ...; no agents or databases)
   with their local port: green, click to open when forwarding on this machine, else click to copy the
