@@ -7,8 +7,16 @@ public final class Dtos {
 	private Dtos() {
 	}
 
+	/** {@code defaultNamespaces}: selected when the URL names none (empty = all). */
 	public record ClusterInfo(String context, String server, String version, int nodes, boolean inCluster,
-			boolean allowSecretReveal, boolean allowExec, boolean allowActions) {
+			boolean allowSecretReveal, boolean allowExec, boolean allowActions, List<String> defaultNamespaces) {
+	}
+
+	/**
+	 * A main app's port-forward for the sidebar: Service {@code service} port {@code port} goes to
+	 * {@code localhost:localPort}. Only Services with a known local port are listed.
+	 */
+	public record PortForward(String namespace, String app, String service, int port, int localPort) {
 	}
 
 	/** {@code group} and {@code env}: the namespace's labels of those names (infra-dev: infra / dev), or null. */

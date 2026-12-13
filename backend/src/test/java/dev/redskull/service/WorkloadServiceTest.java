@@ -35,7 +35,7 @@ class WorkloadServiceTest {
 				audited.add(u + " " + a + " " + k + " " + ns + "/" + n + " " + d + " -> " + (error == null ? "OK" : error));
 			}
 		};
-		return new WorkloadService(client, new RedSkullProperties(true, true, 5000, allowActions), audit, "infra-dev");
+		return new WorkloadService(client, new RedSkullProperties(true, true, 5000, allowActions, null, null), audit, "infra-dev");
 	}
 
 	private static void signIn(String user, String role) {

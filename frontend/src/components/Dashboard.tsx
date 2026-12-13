@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api, podHealth, type ClusterInfo, type Health, type Me, type PodSummary, type ScaledDown } from '../api'
 import { readQuery, usePoll, writeQuery } from '../hooks'
 import { PauseButton, Toast, type Notify } from './Actions'
@@ -21,6 +21,8 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
   })
   const [autoRefresh, setAutoRefresh] = useState(true)
   const [view, setView] = useState<'list' | 'graph'>(() => (readQuery('view') === 'graph' ? 'graph' : 'list'))
+  // A URL without ?ns= (and without a pod deep link) starts on the server's default namespaces, once.
+  const needsDefault = useRef(!readQuery('ns') && !readQuery('pod'))
 
   const cluster = usePoll(api.cluster, [], 30000)
   const namespaces = usePoll(api.namespaces, [], 30000)
@@ -35,6 +37,16 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
   // The graph's resources and their links, for the selected namespaces.
   const nsKey = nsFilter.join(',')
   const topology = usePoll(() => (view === 'graph' ? api.topology(nsKey ? nsKey.split(',') : []) : Promise.resolve(null)), [view, nsKey], autoRefresh ? 15000 : 0)
+  // The sidebar's port-forwards: main apps and their local ports change with deploys only.
+  const ports = usePoll(api.ports, [], 60000)
+
+  useEffect(() => {
+    if (!needsDefault.current || !cluster.data || !namespaces.data) return
+    needsDefault.current = false
+    const have = new Set(namespaces.data.map((n) => n.name))
+    const picked = (cluster.data.defaultNamespaces ?? []).filter((n) => have.has(n)).sort()
+    if (picked.length) setNsFilter(picked)
+  }, [cluster.data, namespaces.data])
 
   useEffect(() => {
     writeQuery({ ns: nsFilter.join(','), q: search, pod: selected ? `${selected.ns}/${selected.name}` : '', view: view === 'graph' ? 'graph' : '' })
@@ -159,6 +171,8 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
         onPick={pickNs}
         onPickSet={pickSet}
         paused={pausedNs}
+        forwards={ports.data ?? []}
+        notify={notify}
         onSignOut={onSignOut}
       />
 

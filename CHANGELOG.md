@@ -4,6 +4,14 @@ All notable changes to Red Skull. Versions follow [Semantic Versioning](https://
 
 ## [Unreleased]
 
+### Added
+- **Sidebar port forwards:** the main apps (Hawkeye, PGaas, Red Skull, ...; no agents or databases) with their
+  local port: green and click to open when forwarding on this machine, else click to copy the
+  `kubectl port-forward` command. Apps come from the Service annotation `redskull.dev/local-port` or the new setting
+  `redskull.local-ports` (the dev overlay lists every repo's `LOCAL_PORT`). New endpoint `GET /api/ports`.
+- **Default namespaces:** a URL that names none opens on *infra-dev* and *product-dev* (new setting
+  `redskull.default-namespaces`, returned in `/api/cluster`).
+
 ### Changed
 - **List: the version is shown per pod, not per app.** A new sortable *Version* column on each pod row, since pods
   of one app can run different versions (a rollout under way or stuck). The app row no longer repeats the version;

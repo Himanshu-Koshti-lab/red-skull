@@ -8,6 +8,17 @@ export interface ClusterInfo {
   allowExec: boolean
   /** Restart, delete pod and scale are allowed for this user (ADMIN, and switched on on the server). */
   allowActions: boolean
+  /** Selected when the URL names no namespace (only those that exist); empty = all. */
+  defaultNamespaces: string[]
+}
+
+/** A main app's port-forward (sidebar): Service port `port` on localhost:`localPort`. */
+export interface PortForward {
+  namespace: string
+  app: string
+  service: string
+  port: number
+  localPort: number
 }
 
 /** A Deployment or StatefulSet at 0 replicas: no pods, so listed separately to stay visible (and scalable). */
@@ -388,6 +399,7 @@ export const api = {
   connections: () => get<Connection[]>('/api/connections'),
   topology: (namespaces: string[]) => get<Topology>(`/api/topology?namespaces=${e(namespaces.join(','))}`),
   scaledDown: () => get<ScaledDown[]>('/api/scaled-down'),
+  ports: () => get<PortForward[]>('/api/ports'),
   pauseStates: () => get<PauseState[]>('/api/pause-states'),
   /* Write actions: ADMIN-only, audited on the server. */
   deletePod: (ns: string, pod: string) => send<void>('DELETE', podPath(ns, pod)),
