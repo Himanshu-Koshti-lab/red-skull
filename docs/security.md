@@ -82,7 +82,8 @@ put Red Skull behind TLS when it's reachable over a network.
 
 ## Sessions
 
-- Server-side HTTP session with an `HttpOnly`, `SameSite=Lax` cookie. Idle timeout is 30 min.
+- Server-side HTTP session with an `HttpOnly`, `SameSite=Lax` cookie named `REDSKULL_SESSION` (not `JSESSIONID`: cookies are
+  per host, not per port, so apps on `localhost:<port>` would replace each other's session). Idle timeout is 30 min.
 - The session id changes at login (session-fixation protection).
 - Unauthenticated API calls get `401`, which sends the UI back to the login page.
 - **CSRF** protection is on for every POST (login, logout, password change). The token comes from `/api/auth/csrf`.
