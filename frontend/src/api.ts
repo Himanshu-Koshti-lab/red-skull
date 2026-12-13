@@ -89,6 +89,35 @@ export interface PodSummary {
 }
 
 /** `fromApp` is configured (env vars / ConfigMaps) to reach `toApp`. `via` names where; never values. */
+/** A resource in the graph view (/api/topology). id: "Kind/namespace/name". */
+export interface TopologyNode {
+  id: string
+  kind: string
+  namespace: string
+  name: string
+  /** The app it belongs to (one card per app). */
+  app: string
+  /** ok, warn, bad or idle; null for pods (taken from the pod list). */
+  health: string | null
+  status: string | null
+  detail: string | null
+  /** A Service outside the selected namespaces that an app here is configured to reach. */
+  outside: boolean
+}
+
+/** owns, selects, routes, uses, mounts, connects. label: where it was found (never a value). */
+export interface TopologyEdge {
+  from: string
+  to: string
+  type: string
+  label: string | null
+}
+
+export interface Topology {
+  nodes: TopologyNode[]
+  edges: TopologyEdge[]
+}
+
 export interface Connection {
   fromNamespace: string
   fromApp: string
@@ -98,6 +127,10 @@ export interface Connection {
   services: string[]
   /** Where the reference was found: "env DB_HOST", "configmap/app-config:servers.yml". */
   via: string[]
+  /** Native sidecar containers of fromApp whose config holds the reference. */
+  sidecars: string[]
+  /** The app's own containers hold it too (false: only a sidecar does). */
+  direct: boolean
 }
 
 export interface ContainerDetail {
@@ -353,6 +386,7 @@ export const api = {
   namespaces: () => get<NamespaceInfo[]>('/api/namespaces'),
   pods: (ns: string) => get<PodSummary[]>(ns ? `/api/pods?namespace=${e(ns)}` : '/api/pods'),
   connections: () => get<Connection[]>('/api/connections'),
+  topology: (namespaces: string[]) => get<Topology>(`/api/topology?namespaces=${e(namespaces.join(','))}`),
   scaledDown: () => get<ScaledDown[]>('/api/scaled-down'),
   pauseStates: () => get<PauseState[]>('/api/pause-states'),
   /* Write actions: ADMIN-only, audited on the server. */

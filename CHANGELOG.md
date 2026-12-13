@@ -4,6 +4,27 @@ All notable changes to Red Skull. Versions follow [Semantic Versioning](https://
 
 ## [Unreleased]
 
+### Changed
+- **RBAC:** `get, list` on PVCs and Ingresses, and on the apps workloads in the read rules (`patch` stays an
+  action), for the graph view. Re-apply the ClusterRole.
+- **Graph: apps are circles that open into their resources.** Each app is a circle with its kind, name, version
+  and health (Healthy / Degraded / Failing / Scaled to 0 / No pods, pods ready), the circle in the health colour and
+  an outer ring with one segment per pod. Clicking a circle opens it in place into its resource card (below) and
+  shows its details; the card's title bar closes it. ⊞ / ⊟ open or close every app. Connections run circle to
+  circle while apps are closed. An open card is a tree: each owner straight above its pods, each pod above the config
+  only it uses, links straight down with square bends. Apps are layered by their connections (caller above what
+  it calls) and linked by square lines. A link from an open app leaves over its card's top edge and runs beside it, never
+  through its resources.
+- **Graph: a map of Kubernetes resources.** The graph view now shows, per app card inside each namespace box, its
+  Ingresses, Services, Deployment / StatefulSet / DaemonSet, current ReplicaSets, pods, ConfigMaps, Secrets and PVCs,
+  linked the way Kubernetes links them (owner, Service selector, Ingress rules, volumes / env / envFrom), plus the
+  configured connections between apps as dashed lines from a workload to the Service it reaches. Clicking a resource
+  lights up its links and ownership chain and shows its details (the app panel with Restart / Scale for pods and
+  workloads). New endpoint `GET /api/topology?namespaces=a,b`. Secrets are known only by the names pod specs give;
+  they are never listed or read.
+- **Connections say when a sidecar holds them:** `/api/connections` adds `sidecars` (the sidecar containers whose
+  config names the Service) and `direct` (the app's own containers do too); `via` notes `(sidecar <name>)`.
+
 ### Fixed
 - **Pods with a native sidecar showed as `Init` forever.** An init container with `restartPolicy: Always` (a
   Kubernetes sidecar, like pgaas-agent inside Falcon's pod) never finishes, so Red Skull treated the pod as still

@@ -14,6 +14,17 @@ rules:
   - apiGroups: [""]
     resources: ["namespaces", "pods", "pods/log", "events", "configmaps", "nodes", "services"]
     verbs: ["get", "list", "watch"]
+  # Graph view (topology): workloads, PVCs and Ingresses, read only. Secrets are never listed: the graph takes their
+  # names from pod specs.
+  - apiGroups: ["apps"]
+    resources: ["deployments", "statefulsets", "daemonsets", "replicasets"]
+    verbs: ["get", "list"]
+  - apiGroups: [""]
+    resources: ["persistentvolumeclaims"]
+    verbs: ["get", "list"]
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["ingresses"]
+    verbs: ["get", "list"]
   - apiGroups: [""]
     resources: ["secrets"]
     verbs: ["get"]
@@ -23,7 +34,7 @@ rules:
   # Actions (restart, scale, delete pod). Drop these two rules (and set REDSKULL_ALLOW_ACTIONS=false) for read-only.
   - apiGroups: ["apps"]
     resources: ["deployments", "statefulsets", "daemonsets", "replicasets"]
-    verbs: ["get", "list", "patch"]
+    verbs: ["patch"]
   - apiGroups: [""]
     resources: ["pods"]
     verbs: ["delete"]

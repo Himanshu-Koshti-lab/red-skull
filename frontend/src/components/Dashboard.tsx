@@ -32,6 +32,9 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
   const pauseStates = usePoll(api.pauseStates, [], autoRefresh ? 10000 : 0)
   // Connections change only when apps are redeployed: fetched for the graph view only, and polled slowly.
   const connections = usePoll(() => (view === 'graph' ? api.connections() : Promise.resolve(null)), [view], autoRefresh ? 30000 : 0)
+  // The graph's resources and their links, for the selected namespaces.
+  const nsKey = nsFilter.join(',')
+  const topology = usePoll(() => (view === 'graph' ? api.topology(nsKey ? nsKey.split(',') : []) : Promise.resolve(null)), [view, nsKey], autoRefresh ? 15000 : 0)
 
   useEffect(() => {
     writeQuery({ ns: nsFilter.join(','), q: search, pod: selected ? `${selected.ns}/${selected.name}` : '', view: view === 'graph' ? 'graph' : '' })
@@ -185,7 +188,7 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
             <button className={view === 'list' ? 'active' : ''} onClick={() => setView('list')} title="Pods grouped by namespace and app">
               ☰ List
             </button>
-            <button className={view === 'graph' ? 'active' : ''} onClick={() => setView('graph')} title="Apps as a star per namespace, with their connections">
+            <button className={view === 'graph' ? 'active' : ''} onClick={() => setView('graph')} title="Resources per app: Ingress, Service, workload, ReplicaSet, pods, ConfigMaps, Secrets, PVCs, and how they link">
               ✦ Graph
             </button>
           </div>
@@ -197,7 +200,10 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
           <button
             onClick={() => {
               pods.refresh()
-              if (view === 'graph') connections.refresh()
+              if (view === 'graph') {
+                connections.refresh()
+                topology.refresh()
+              }
             }}
             title="Refresh now"
           >
@@ -221,8 +227,9 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
               scaledDown={idle}
               allPods={pods.data ?? []}
               connections={connections.data}
+              topology={topology.data}
               loading={pods.loading && !pods.data}
-              error={pods.error ?? connections.error}
+              error={pods.error ?? topology.error ?? connections.error}
               namespaces={nsFilter}
               selected={selected}
               onSelect={(p) => setSelected({ ns: p.namespace, name: p.name })}

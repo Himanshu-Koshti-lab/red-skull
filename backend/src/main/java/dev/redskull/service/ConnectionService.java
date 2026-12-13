@@ -57,6 +57,9 @@ public class ConnectionService {
 		for (Pod pod : pods) {
 			String ns = pod.getMetadata().getNamespace();
 			String app = PodService.appOf(pod, PodService.workloadOf(pod)[1]);
+			Set<String> sidecars = PodService.sidecarNames(pod);
+			// The sidecar container being scanned, or null for the app's own containers and the pod's volumes.
+			String[] inSidecar = {null};
 			BiConsumer<String, String> scan = (key, value) -> {
 				// key: what is shown as "found in"; the env var / ConfigMap key name decides how bare names are read
 				String keyName = key.contains(" ") ? key.substring(key.lastIndexOf(' ') + 1) : key;
@@ -65,11 +68,12 @@ public class ConnectionService {
 					Target t = targets.get(ref);
 					if (t == null || (t.namespace().equals(ns) && t.app().equals(app))) continue;
 					edges.computeIfAbsent(ns + "/" + app + ">" + t.namespace() + "/" + t.app(),
-							k -> new Builder(ns, app, t.namespace(), t.app())).add(ref, key);
+							k -> new Builder(ns, app, t.namespace(), t.app())).add(ref, key, inSidecar[0]);
 				}
 			};
 
 			PodService.allContainers(pod).forEach(c -> {
+				inSidecar[0] = sidecars.contains(c.getName()) ? c.getName() : null;
 				for (var e : PodService.safe(c.getEnv())) {
 					if (e.getValueFrom() == null) {
 						scan.accept("env " + e.getName(), e.getValue());
@@ -85,6 +89,7 @@ public class ConnectionService {
 					configMap(configMaps, ns, cm).forEach((k, v) -> scan.accept("env " + prefix + k, v));
 				}
 			});
+			inSidecar[0] = null;
 			for (var vol : PodService.safe(pod.getSpec().getVolumes())) {
 				if (vol.getConfigMap() == null) continue;
 				String cm = vol.getConfigMap().getName();
@@ -162,6 +167,8 @@ public class ConnectionService {
 		private final String fromNs, fromApp, toNs, toApp;
 		private final Set<String> services = new TreeSet<>();
 		private final Set<String> via = new LinkedHashSet<>();
+		private final Set<String> sidecars = new TreeSet<>();
+		private boolean direct;
 
 		Builder(String fromNs, String fromApp, String toNs, String toApp) {
 			this.fromNs = fromNs;
@@ -170,13 +177,16 @@ public class ConnectionService {
 			this.toApp = toApp;
 		}
 
-		void add(ServiceRef ref, String where) {
+		void add(ServiceRef ref, String where, String sidecar) {
 			services.add(ref.service() + "." + ref.namespace());
-			if (via.size() < MAX_VIA) via.add(where);
+			if (sidecar == null) direct = true;
+			else sidecars.add(sidecar);
+			if (via.size() < MAX_VIA) via.add(sidecar == null ? where : where + " (sidecar " + sidecar + ")");
 		}
 
 		Connection build() {
-			return new Connection(fromNs, fromApp, toNs, toApp, List.copyOf(services), List.copyOf(via));
+			return new Connection(fromNs, fromApp, toNs, toApp, List.copyOf(services), List.copyOf(via),
+					List.copyOf(sidecars), direct);
 		}
 	}
 }

@@ -34,8 +34,33 @@ public final class Dtos {
 	 * {@code fromApp} is configured to reach {@code toApp}: {@code services} it names ("svc.ns"), and {@code via},
 	 * where the reference was found (env var name or ConfigMap key; never the value).
 	 */
+	/**
+	 * {@code sidecars}: native sidecar containers of {@code fromApp}'s pods whose config holds the reference.
+	 * {@code direct}: the app's own containers (or its pod's ConfigMap volumes) hold it too; false when only a sidecar does.
+	 */
 	public record Connection(String fromNamespace, String fromApp, String toNamespace, String toApp,
-			List<String> services, List<String> via) {
+			List<String> services, List<String> via, List<String> sidecars, boolean direct) {
+	}
+
+	/**
+	 * The graph view's resources: Ingresses, Services, workloads, ReplicaSets, Pods, ConfigMaps, Secrets, PVCs.
+	 * {@code id} is "Kind/namespace/name". {@code app}: the app it belongs to (one card per app in the view).
+	 * {@code health}: ok, warn, bad or idle; null for pods (the view takes theirs from the pod list).
+	 * {@code outside}: a Service outside the selected namespaces that an app here is configured to reach.
+	 */
+	public record TopologyNode(String id, String kind, String namespace, String name, String app, String health,
+			String status, String detail, boolean outside) {
+	}
+
+	/**
+	 * {@code type}: owns (workload → ReplicaSet → Pod), selects (Service → Pod), routes (Ingress → Service),
+	 * uses / mounts (Pod → ConfigMap, Secret / PVC), connects (an app's workload → a Service it is configured to
+	 * reach). {@code label}: where it was found (volume, env var or ConfigMap key name; never a value).
+	 */
+	public record TopologyEdge(String from, String to, String type, String label) {
+	}
+
+	public record Topology(List<TopologyNode> nodes, List<TopologyEdge> edges) {
 	}
 
 	public record PortInfo(String name, Integer containerPort, String protocol) {
