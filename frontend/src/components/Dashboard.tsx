@@ -268,13 +268,43 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
   )
 }
 
-/** One number in the cluster header. */
-function Kpi({ label, children, sub, tone }: { label: string; children: ReactNode; sub?: ReactNode; tone?: string }) {
+/** Small line icons (16 px grid, stroke = currentColor) for the cluster strip. */
+const ICONS: Record<string, ReactNode> = {
+  // Helm wheel: the cluster.
+  cluster: (
+    <>
+      <circle cx="8" cy="8" r="4.2" />
+      <circle cx="8" cy="8" r="1.3" />
+      <path d="M8 1.5v2.3M8 12.2v2.3M1.5 8h2.3M12.2 8h2.3M3.4 3.4l1.6 1.6M11 11l1.6 1.6M3.4 12.6L5 11M11 5l1.6-1.6" />
+    </>
+  ),
+  pods: <path d="M8 1.8l5.6 3.1v6.2L8 14.2l-5.6-3.1V4.9zM2.4 4.9L8 8l5.6-3.1M8 8v6.2" />,
+  apps: <path d="M8 2l6 3-6 3-6-3zM2 8l6 3 6-3M2 11l6 3 6-3" />,
+  containers: (
+    <>
+      <rect x="2" y="3" width="12" height="10" rx="1.5" />
+      <path d="M5.5 3v10M10.5 3v10" />
+    </>
+  ),
+  restarts: <path d="M13.5 8A5.5 5.5 0 1 1 11.9 4.1M13.5 2.2v3.2h-3.2" />,
+}
+
+function Icon({ name }: { name: keyof typeof ICONS }) {
   return (
-    <div className={`kpi ${tone ?? ''}`}>
-      <div className="kpi-label">{label}</div>
-      <div className="kpi-value">{children}</div>
-      {sub && <div className="kpi-sub">{sub}</div>}
+    <svg className="cl-icon" viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      {ICONS[name]}
+    </svg>
+  )
+}
+
+/** One item of the cluster strip: icon, number, what it counts, and a short note. */
+function Item({ icon, value, label, note, tone, title }: { icon: string; value: ReactNode; label: string; note?: ReactNode; tone?: string; title?: string }) {
+  return (
+    <div className={`cl-item ${tone ?? ''}`} title={title}>
+      <Icon name={icon} />
+      <b className="cl-num">{value}</b>
+      <span className="cl-label">{label}</span>
+      {note && <span className="cl-note">{note}</span>}
     </div>
   )
 }
@@ -293,21 +323,23 @@ interface Stats {
 }
 
 /**
- * The cluster, said once: where it is (context, Kubernetes version, nodes) and how the selected namespaces are doing.
- * The namespaces are named in the top bar and listed in the sidebar; refresh state is in the status bar.
+ * The cluster, said once, in one compact strip: where it is (context, Kubernetes version, nodes) and how the selected
+ * namespaces are doing. The namespaces are named in the top bar; refresh state is in the status bar.
  */
 function ClusterHeader({ c, error, stats }: { c: ClusterInfo | null; error: string | null; stats: Stats }) {
   const share = (n: number) => (stats.total ? `${(n / stats.total) * 100}%` : '0')
+  const healthTitle = `${stats.ok} healthy · ${stats.warn} pending · ${stats.bad} failing`
   return (
-    <section className="card cl-head">
-      <div className="cl-head-top">
-        <span className={`dot ${error ? 'bad' : c ? 'ok' : 'idle'}`} />
+    <section className={`card cl-strip ${error ? 'down' : ''}`}>
+      <div className="cl-item cl-where" title={c?.server}>
+        <span className={`dot small ${error ? 'bad' : c ? 'ok' : 'idle'}`} />
+        <Icon name="cluster" />
         {error ? (
-          <span className="bad-text">cluster unreachable: {error}</span>
+          <span className="bad-text cl-err">cluster unreachable: {error}</span>
         ) : c ? (
           <span className="cl-meta">
-            <span title={c.server}>{c.inCluster ? 'in-cluster' : c.context}</span>
-            <span>Kubernetes {c.version}</span>
+            <b>{c.inCluster ? 'in-cluster' : c.context}</b>
+            <span>k8s {c.version}</span>
             {c.nodes >= 0 && (
               <span>
                 {c.nodes} node{c.nodes === 1 ? '' : 's'}
@@ -318,35 +350,40 @@ function ClusterHeader({ c, error, stats }: { c: ClusterInfo | null; error: stri
           <span className="muted">connecting…</span>
         )}
       </div>
-      <div className="kpis">
-        <Kpi
-          label="Pods"
-          tone={stats.bad ? 'bad' : stats.warn ? 'warn' : ''}
-          sub={
-            <span className="kpi-health">
-              <span className="health-bar" title={`${stats.ok} healthy · ${stats.warn} pending · ${stats.bad} failing`}>
-                <i className="ok" style={{ width: share(stats.ok) }} />
-                <i className="warn" style={{ width: share(stats.warn) }} />
-                <i className="bad" style={{ width: share(stats.bad) }} />
-              </span>
-              <span className="ok-text">{stats.ok} healthy</span>
-              {stats.warn > 0 && <span className="warn-text"> · {stats.warn} pending</span>}
-              {stats.bad > 0 && <span className="bad-text"> · {stats.bad} failing</span>}
+      <Item
+        icon="pods"
+        value={stats.total}
+        label="pods"
+        tone={stats.bad ? 'bad' : stats.warn ? 'warn' : ''}
+        title={healthTitle}
+        note={
+          <>
+            <span className="health-bar">
+              <i className="ok" style={{ width: share(stats.ok) }} />
+              <i className="warn" style={{ width: share(stats.warn) }} />
+              <i className="bad" style={{ width: share(stats.bad) }} />
             </span>
-          }
-        >
-          {stats.total}
-        </Kpi>
-        <Kpi label="Apps" sub={stats.scaled ? `${stats.scaled} scaled to 0` : 'none scaled to 0'}>
-          {stats.apps}
-        </Kpi>
-        <Kpi label="Containers" sub={stats.ready === stats.containers ? 'all ready' : `${stats.containers - stats.ready} not ready`} tone={stats.ready < stats.containers ? 'warn' : ''}>
-          {stats.containers}
-        </Kpi>
-        <Kpi label="Restarts" tone={stats.restarts ? 'warn' : ''} sub={stats.most ? <span title={stats.most.name}>most: {stats.most.app || stats.most.name} ({stats.most.restarts})</span> : 'none'}>
-          {stats.restarts}
-        </Kpi>
-      </div>
+            {stats.bad ? <span className="bad-text">{stats.bad} failing</span> : stats.warn ? <span className="warn-text">{stats.warn} pending</span> : <span className="ok-text">all healthy</span>}
+          </>
+        }
+      />
+      <Item icon="apps" value={stats.apps} label="apps" note={stats.scaled ? `${stats.scaled} scaled to 0` : undefined} />
+      <Item
+        icon="containers"
+        value={stats.containers}
+        label="containers"
+        tone={stats.ready < stats.containers ? 'warn' : ''}
+        note={stats.ready < stats.containers ? `${stats.containers - stats.ready} not ready` : undefined}
+        title={stats.ready === stats.containers ? 'all ready' : undefined}
+      />
+      <Item
+        icon="restarts"
+        value={stats.restarts}
+        label="restarts"
+        tone={stats.restarts ? 'warn' : ''}
+        note={stats.most ? `most ${stats.most.app || stats.most.name} (${stats.most.restarts})` : undefined}
+        title={stats.most?.name}
+      />
     </section>
   )
 }

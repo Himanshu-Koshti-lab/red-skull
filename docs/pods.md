@@ -36,10 +36,10 @@ Clicking a pod opens its [details](pod-details.md).
 
 - **Top bar:** the selected namespace (or *All namespaces*, or *N namespaces* with their names), *Pause* /
   *Resume* for ADMINs, and the **List / Graph** switch.
-- **Cluster header:** one line saying where (in-cluster or the kubeconfig context, Kubernetes version, nodes),
-  then four numbers for the selected namespaces: **Pods** (with a health bar: healthy, pending, failing),
-  **Apps** (and how many are scaled to 0), **Containers** (all ready, or how many are not) and **Restarts** (and the
-  app with the most).
+- **Cluster strip:** one compact row with an icon per item: where (in-cluster or the kubeconfig context,
+  Kubernetes version, nodes; hover for the API server), then for the selected namespaces **pods** (with a health
+  bar: all healthy, or how many pending / failing), **apps** (and how many are scaled to 0), **containers** (how
+  many are not ready, if any) and **restarts** (and the app with the most).
 - **Status bar** (bottom): *live · every 5 s* (click to pause), when the list was last updated, *refresh*, and
   whether you can act (*actions on*) or not (*read-only*).
 - **No repeats in the list:** with one namespace in view it gets no group row (the top bar names it); an app with

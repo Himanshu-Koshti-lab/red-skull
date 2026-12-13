@@ -5,9 +5,9 @@ All notable changes to Red Skull. Versions follow [Semantic Versioning](https://
 ## [Unreleased]
 
 ### Changed
-- **UI revamp, each fact said once (as in PGaas).** The six stat tiles and the cluster pills become one **cluster
-  header**: where (in-cluster or context, Kubernetes version, nodes) and four numbers (Pods with a health bar, Apps
-  with how many are scaled to 0, Containers, Restarts with the app that has the most). *Live* and *Refresh* move to a
+- **UI revamp, each fact said once (as in PGaas).** The six stat tiles and the cluster pills become one compact
+  **cluster strip** with an icon per item: where (in-cluster or context, Kubernetes version, nodes), then pods with
+  a health bar, apps with how many are scaled to 0, containers, and restarts with the app that has the most. *Live* and *Refresh* move to a
   **status bar** with the last update time and *actions on* / *read-only*; the top bar keeps the selected namespaces
   and the List / Graph switch.
 - **Removed duplicates:** the context crumb and the `mode in-cluster` pill, the namespace / app / pod counts above
