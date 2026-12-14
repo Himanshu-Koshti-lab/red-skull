@@ -13,6 +13,8 @@ behind a login with ADMIN and VIEWER roles.
 |---|---|
 | ![Login page](docs/screenshots/01-login.png) | ![Live logs in the light theme](docs/screenshots/18-theme-light-logs.png) |
 
+See all 41 screenshots on one page: [docs/screenshots.md](docs/screenshots.md).
+
 ## Run it
 
 Needs Docker, kind and kubectl. On a new machine, [Getting started](docs/getting-started.md) installs everything step by step.
