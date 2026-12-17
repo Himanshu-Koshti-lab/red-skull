@@ -33,6 +33,12 @@ patches:
               - name: red-skull
                 env:
                   - {name: REDSKULL_SECURITY_DEV_QUICK_LOGIN, value: "true"}
+                  # Sign in with Heimdall: the issuer browsers use (its port-forward) and its in-cluster address.
+                  - {name: HEIMDALL_ISSUER, value: "http://localhost:8196"}
+                  - {name: HEIMDALL_URL, value: "http://heimdall.infra-dev.svc.cluster.local:8096"}
+                  # Roles by Heimdall account id (sub); other Heimdall accounts are refused.
+                  - {name: REDSKULL_HEIMDALL_ADMINS, value: "d2e88d69-8c14-4b96-957a-c94d840352c0"}   # rhea.winter@admin.com
+                  - {name: REDSKULL_HEIMDALL_VIEWERS, value: "a0b7e4d5-2335-4c35-b15c-18c3fea6a62c"}  # nova.blake@viewer.com
                   # List Port column: the main apps and the LOCAL_PORT each repo's `make port-forward` uses (namespace/service=port).
                   - name: REDSKULL_LOCAL_PORTS
                     value: >-

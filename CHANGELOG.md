@@ -4,6 +4,12 @@ All notable changes to Red Skull. Versions follow [Semantic Versioning](https://
 
 ## [Unreleased]
 
+### Added
+- **Sign in with Heimdall** next to the password login (OpenID Connect, Spring Security oauth2Login, PKCE). On when
+  `REDSKULL_HEIMDALL_CLIENT_SECRET` is set. Roles by Heimdall account id (`REDSKULL_HEIMDALL_ADMINS` /
+  `_VIEWERS`); other accounts are refused with their id shown. Heimdall users have no password to change here.
+  `GET /api/auth/options`, `provider` in `/api/auth/me`, optional Secret `red-skull-heimdall`, `make heimdall-secret`.
+
 ## [1.9.0] - 2026-12-13
 
 ### Added

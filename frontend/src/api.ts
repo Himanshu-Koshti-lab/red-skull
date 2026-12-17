@@ -220,6 +220,8 @@ export interface Me {
   sessionTimeoutSeconds: number
   sessionLastAccessed: string
   passwordChangedAt: string | null
+  /** How this session signed in: a Red Skull password, or "Sign in with Heimdall" (no password to change here). */
+  provider: 'password' | 'heimdall'
   policy: {
     maxFailedAttempts: number
     lockMinutes: number
@@ -352,7 +354,15 @@ export interface DevAccount {
   password: string
 }
 
+/** Starts "Sign in with Heimdall" (a full-page redirect, handled by the server). */
+export const HEIMDALL_SIGN_IN_URL = '/oauth2/authorization/heimdall'
+
 export const auth = {
+  /** What the login page offers besides passwords. */
+  options: async (): Promise<{ heimdall: boolean }> => {
+    const res = await fetch('/api/auth/options', { credentials: 'same-origin' }).catch(() => null)
+    return res?.ok ? res.json() : { heimdall: false }
+  },
   /** Quick-login accounts, only offered when the server runs with the `dev` profile (404 otherwise). */
   devAccounts: async (): Promise<DevAccount[]> => {
     const res = await fetch('/api/auth/dev-accounts', { credentials: 'same-origin' }).catch(() => null)

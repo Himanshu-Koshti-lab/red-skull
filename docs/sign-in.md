@@ -15,6 +15,24 @@ protected is covered in [security.md](security.md).
 
 ![Locked account](screenshots/15-login-locked.png)
 
+## Sign in with Heimdall
+
+When Red Skull has a client secret at [Heimdall](https://github.com/Himanshu-Koshti-lab/heimdall), the login page
+also shows **Sign in with Heimdall** under the password form. Both work side by side.
+
+- The button sends you to Heimdall (OpenID Connect, authorization code with PKCE); you come back signed in.
+- Your role comes from your Heimdall account id (`sub`): `REDSKULL_HEIMDALL_ADMINS` → `ADMIN`,
+  `REDSKULL_HEIMDALL_VIEWERS` → `VIEWER`. Any other Heimdall account is refused, and the login page shows its id so
+  an admin can add it.
+- You are shown (and audited) under your Heimdall email. There is no Red Skull password, so **Change password** is
+  hidden; change it at Heimdall.
+- **Sign out** ends only the Red Skull session; you stay signed in to Heimdall, which asks "Continue as …?" next
+  time.
+
+Setup: register a confidential app `red-skull` at Heimdall (My apps) with the redirect URIs
+`http://localhost:8091/login/oauth2/code/heimdall` (kind), `http://localhost:8090/...` and
+`http://localhost:5173/...` (local), then `make heimdall-secret`. Settings in [configuration.md](configuration.md).
+
 ## Your session in the sidebar
 
 The bottom of the sidebar shows who you are: your name, your role (`ADMIN` can reveal Secrets and read runtime

@@ -1,4 +1,4 @@
-.PHONY: cluster metrics-server backend frontend build run image kind-load pgaas-token check-token deploy port-forward undeploy clean
+.PHONY: cluster metrics-server backend frontend build run image kind-load pgaas-token check-token heimdall-secret deploy port-forward undeploy clean
 
 # The version in backend/pom.xml (bumped at each release) tags the image, so Red Skull's list and graph show it.
 VERSION := $(shell awk '/<artifactId>red-skull<\/artifactId>/{f=1} f && /<version>/{gsub(/.*<version>|<\/version>.*/, ""); print; exit}' backend/pom.xml)
@@ -28,8 +28,14 @@ metrics-server:
 
 ## Local development: run `make backend` and `make frontend` in two terminals, open http://localhost:5173
 ## The backend uses Red Skull's PGaas database from kind (scripts/pgaas-db.sh), so `make deploy` must have run once.
+## "Sign in with Heimdall" works locally too when kind has the client secret (make heimdall-secret) and Heimdall's
+## port-forward (8196) runs; the same dev admin and viewer as in kind, by their Heimdall id.
+HEIMDALL_SECRET = $$(kubectl -n $(NS) get secret red-skull-heimdall -o jsonpath='{.data.REDSKULL_HEIMDALL_CLIENT_SECRET}' 2>/dev/null | base64 -d 2>/dev/null)
+HEIMDALL_ENV    = REDSKULL_HEIMDALL_CLIENT_SECRET="$(HEIMDALL_SECRET)" \
+                  REDSKULL_HEIMDALL_ADMINS=d2e88d69-8c14-4b96-957a-c94d840352c0 REDSKULL_HEIMDALL_VIEWERS=a0b7e4d5-2335-4c35-b15c-18c3fea6a62c
+
 backend:
-	source scripts/pgaas-db.sh && cd backend && ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
+	source scripts/pgaas-db.sh && cd backend && $(HEIMDALL_ENV) ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
 
 frontend:
 	cd frontend && npm install && npm run dev
@@ -57,6 +63,15 @@ pgaas-token:
 	  kubectl -n $(NS) create secret generic red-skull-pgaas-token --from-literal=PGAAS_TOKEN="$$token" \
 	    --dry-run=client -o yaml | kubectl apply -f - >/dev/null && echo "secret/red-skull-pgaas-token saved"
 	@kubectl -n $(NS) rollout restart deploy/red-skull-pgaas-agent >/dev/null 2>&1 || true
+
+## The client secret Heimdall showed once when the app "red-skull" was registered (Heimdall → My apps).
+heimdall-secret:
+	@kubectl apply -f $(OVERLAY)/namespace.yaml >/dev/null
+	@printf "Heimdall client secret for red-skull: "; stty -echo 2>/dev/null; read secret; stty echo 2>/dev/null; echo; \
+	  test -n "$$secret" || { echo "no secret given"; exit 1; }; \
+	  kubectl -n $(NS) create secret generic red-skull-heimdall --from-literal=REDSKULL_HEIMDALL_CLIENT_SECRET="$$secret" \
+	    --dry-run=client -o yaml | kubectl apply -f - >/dev/null && echo "secret/red-skull-heimdall saved"
+	@kubectl -n $(NS) rollout restart deploy/red-skull >/dev/null 2>&1 || true
 
 check-token:
 	@kubectl -n $(NS) get secret red-skull-pgaas-token >/dev/null 2>&1 || \

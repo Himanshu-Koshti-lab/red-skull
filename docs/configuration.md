@@ -29,6 +29,12 @@ passed as an argument (`--redskull.allow-exec=false`).
 | `redskull.security.rate-limit-window-seconds` | `REDSKULL_RATE_LIMIT_WINDOW_SECONDS` | `300` | The window |
 | `redskull.security.min-password-length` | | `12` | Shortest new password allowed |
 | `redskull.security.dev-quick-login` | `REDSKULL_SECURITY_DEV_QUICK_LOGIN` | `false` | Show seed accounts and passwords on the login page. **Development only** |
+| `redskull.heimdall.client-secret` | `REDSKULL_HEIMDALL_CLIENT_SECRET` | empty | Red Skull's client secret at Heimdall. Set = "Sign in with Heimdall" on (see [sign-in.md](sign-in.md#sign-in-with-heimdall)); empty = password logins only. In kind from the optional Secret `red-skull-heimdall` (`make heimdall-secret`) |
+| `redskull.heimdall.client-id` | `REDSKULL_HEIMDALL_CLIENT_ID` | `red-skull` | Red Skull's client id at Heimdall |
+| `redskull.heimdall.issuer` | `HEIMDALL_ISSUER` | `http://localhost:8196` | Heimdall's address as browsers see it, and the `iss` of its tokens |
+| `redskull.heimdall.url` | `HEIMDALL_URL` | the issuer | Where Red Skull itself reaches Heimdall for tokens and keys (kind: `http://heimdall.infra-dev.svc.cluster.local:8096`) |
+| `redskull.heimdall.admins` | `REDSKULL_HEIMDALL_ADMINS` | empty | Heimdall account ids (`sub`), comma-separated, that sign in as `ADMIN` |
+| `redskull.heimdall.viewers` | `REDSKULL_HEIMDALL_VIEWERS` | empty | Heimdall account ids that sign in as `VIEWER`. Accounts on neither list are refused |
 | `server.servlet.session.timeout` | `SERVER_SERVLET_SESSION_TIMEOUT` | `30m` | Idle session timeout |
 | `spring.mvc.async.request-timeout` | | `-1` | Keeps SSE log streams open indefinitely |
 | `management.endpoints.web.exposure.include` | | `health,info` | Actuator endpoints (`/actuator/health` is public) |
