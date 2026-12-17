@@ -54,7 +54,11 @@ export default function SignInDetails({ me }: { me: Me }) {
           v={me.failedAttemptsSincePrevious ? `${me.failedAttemptsSincePrevious}, latest ${age(me.lastFailedAt)} ago` : 'None'}
           tone={me.failedAttemptsSincePrevious ? 'warn' : undefined}
         />
-        <Item k="Password set" v={when(me.passwordChangedAt)} />
+        {me.provider === 'heimdall' ? (
+          <Item k="Signed in with" v="Heimdall: your password and account live there" />
+        ) : (
+          <Item k="Password set" v={when(me.passwordChangedAt)} />
+        )}
         <Item k="Idle limit" v={`${Math.round(me.sessionTimeoutSeconds / 60)} min without activity signs you out`} />
         <Item k="Storage" v="bcrypt (cost 12), sent RSA-OAEP encrypted" />
         <Item k="Lockout" v={`${p.maxFailedAttempts} wrong passwords → locked ${p.lockMinutes} min`} />

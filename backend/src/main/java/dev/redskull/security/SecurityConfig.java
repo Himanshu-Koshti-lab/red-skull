@@ -31,7 +31,8 @@ public class SecurityConfig {
 
 	@Bean
 	SecurityFilterChain securityFilterChain(HttpSecurity http, LoginAuditService audit, LoginEncryption encryption,
-			LoginRateLimiter rateLimiter, UserStore users, AuthProperties props) throws Exception {
+			LoginRateLimiter rateLimiter, UserStore users, AuthProperties props, HeimdallProperties heimdall)
+			throws Exception {
 		http
 				// Passwords arrive RSA-encrypted; this decrypts them right before form login reads them.
 				.addFilterBefore(new EncryptedLoginFilter(encryption, audit, rateLimiter),
@@ -43,7 +44,8 @@ public class SecurityConfig {
 						.requestMatchers("/actuator/health/**").permitAll()
 						// Metrics for the monitoring stack's Prometheus: no data, no secrets.
 						.requestMatchers("/actuator/prometheus").permitAll()
-						.requestMatchers("/api/auth/csrf", "/api/auth/challenge", "/api/auth/login", "/api/auth/dev-accounts")
+						.requestMatchers("/api/auth/csrf", "/api/auth/challenge", "/api/auth/login", "/api/auth/dev-accounts",
+								"/api/auth/options")
 						.permitAll()
 						.anyRequest().authenticated())
 				.formLogin(f -> f
@@ -90,6 +92,24 @@ public class SecurityConfig {
 				// APIs answer 401 instead of redirecting to a login page.
 				.exceptionHandling(e -> e.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
 				.sessionManagement(s -> s.sessionFixation(f -> f.changeSessionId()));
+		if (heimdall.enabled()) {
+			// "Sign in with Heimdall": GET /oauth2/authorization/heimdall starts it, Heimdall comes back to
+			// /login/oauth2/code/heimdall; the user lands on / signed in, or on /?signin=... when it did not work.
+			http.oauth2Login(o -> o
+					.loginPage("/")
+					.clientRegistrationRepository(HeimdallSignIn.registrations(heimdall))
+					.userInfoEndpoint(u -> u.oidcUserService(HeimdallSignIn.users(heimdall)))
+					.successHandler((req, res, auth) -> {
+						String ip = clientIp(req);
+						String ua = req.getHeader("User-Agent");
+						req.getSession().setAttribute(LOGIN_INFO,
+								LoginInfo.from(audit.history(auth.getName(), 50), ip, ua));
+						audit.record(auth.getName(), ip, ua, Outcome.SUCCESS);
+						log.info("'{}' signed in with Heimdall", auth.getName());
+						res.sendRedirect(req.getContextPath() + "/");
+					})
+					.failureHandler(HeimdallSignIn.failure()));
+		}
 		return http.build();
 	}
 

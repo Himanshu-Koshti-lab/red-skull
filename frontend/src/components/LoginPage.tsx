@@ -1,6 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { auth, type DevAccount } from '../api'
+import { auth, HEIMDALL_SIGN_IN_URL, type DevAccount } from '../api'
 import { ThemeSwitch } from '../theme'
+
+/** Why the last Heimdall sign-in came back without a session (?signin=… from the server). */
+const HEIMDALL_ERRORS: Record<string, string> = {
+  cancelled: 'Sign-in was cancelled at Heimdall.',
+  failed: 'Heimdall sign-in did not complete: please try again, or sign in with your password.',
+}
 
 export default function LoginPage({ notice, onSignedIn }: { notice: string | null; onSignedIn: () => void }) {
   const [username, setUsername] = useState('')
@@ -11,9 +17,17 @@ export default function LoginPage({ notice, onSignedIn }: { notice: string | nul
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [devAccounts, setDevAccounts] = useState<DevAccount[]>([])
+  const [heimdall, setHeimdall] = useState(false)
+  const [signin] = useState(() => {
+    const q = new URLSearchParams(window.location.search)
+    return { reason: q.get('signin'), sub: q.get('sub') }
+  })
 
   useEffect(() => {
     auth.devAccounts().then(setDevAccounts)
+    auth.options().then((o) => setHeimdall(o.heimdall))
+    // Keep the reason on screen, but not in the address bar (a reload should not show it again).
+    if (window.location.search) window.history.replaceState(null, '', window.location.pathname)
   }, [])
 
   /** Development quick login: one tap signs in through the same encrypted flow. */
@@ -63,6 +77,17 @@ export default function LoginPage({ notice, onSignedIn }: { notice: string | nul
         </div>
         {notice && <div className="banner warn">{notice}</div>}
         {error && <div className="banner bad">{error}</div>}
+        {!error && signin.reason === 'not-allowed' && (
+          <div className="banner bad" role="alert">
+            Your Heimdall account has no access to Red Skull yet. Ask an admin to add this id:
+            <code className="sub-id">{signin.sub}</code>
+          </div>
+        )}
+        {!error && signin.reason && signin.reason !== 'not-allowed' && (
+          <div className="banner bad" role="alert">
+            {HEIMDALL_ERRORS[signin.reason] ?? HEIMDALL_ERRORS.failed}
+          </div>
+        )}
         <label className="field">
           <span>Username</span>
           <input autoFocus autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} required />
@@ -80,6 +105,19 @@ export default function LoginPage({ notice, onSignedIn }: { notice: string | nul
         <button className="primary" type="submit" disabled={busy || !username || !hasPassword}>
           {busy ? 'Signing in…' : 'Sign in'}
         </button>
+        {heimdall && (
+          <>
+            <div className="login-or" aria-hidden="true">
+              <span>or</span>
+            </div>
+            <a className="button sso" href={HEIMDALL_SIGN_IN_URL}>
+              <span className="sso-mark" aria-hidden="true">
+                ᚺ
+              </span>
+              Sign in with Heimdall
+            </a>
+          </>
+        )}
         {devAccounts.length > 0 && (
           <div className="dev-login">
             <div className="dev-login-head">

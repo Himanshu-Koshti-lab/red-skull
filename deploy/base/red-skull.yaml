@@ -82,6 +82,9 @@ spec:
           # (pgaas-agent.yaml). The pod waits in CreateContainerConfigError until the Secret exists.
           envFrom:
             - secretRef: { name: red-skull-db }
+            # REDSKULL_HEIMDALL_CLIENT_SECRET: Red Skull's client secret at Heimdall (`make heimdall-secret`). Optional:
+            # without it the "Sign in with Heimdall" button is hidden and only password logins work.
+            - secretRef: { name: red-skull-heimdall, optional: true }
           env:
             - name: REDSKULL_ALLOW_SECRET_REVEAL
               value: "true"

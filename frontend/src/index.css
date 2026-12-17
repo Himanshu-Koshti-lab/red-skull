@@ -578,6 +578,14 @@ mark { background: var(--mark-bg); color: var(--mark-text); border-radius: 2px; 
 .dev-cred .tag { margin-left: 4px; }
 .dev-go { color: var(--muted); font-size: 16px; }
 .dev-account:hover .dev-go { color: var(--accent); }
+/* Sign in with Heimdall */
+.login-or { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12px; }
+.login-or::before, .login-or::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
+a.button.sso { display: inline-flex; align-items: center; justify-content: center; gap: 9px; text-decoration: none; border: 1px solid var(--line); border-radius: 7px; padding: 9px 13px; font-weight: 600; color: var(--text); background: var(--card2); }
+a.button.sso:hover { border-color: var(--accent-line); }
+a.button.sso:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 1px; }
+.sso-mark { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 5px; background: var(--accent-soft); color: var(--accent-text); font-size: 13px; line-height: 1; }
+.sub-id { display: block; margin-top: 8px; padding: 6px 8px; border-radius: 6px; background: var(--card2); font-size: 12px; user-select: all; word-break: break-all; }
 
 /* ============================================================
    Responsive

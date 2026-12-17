@@ -36,7 +36,11 @@ public class AuthController {
 	public record Me(String username, List<String> roles, boolean admin, Instant loginAt, String ip,
 			String userAgent, Instant previousLoginAt, String previousLoginIp, int failedAttemptsSincePrevious,
 			Instant lastFailedAt, int sessionTimeoutSeconds, Instant sessionLastAccessed, Instant passwordChangedAt,
-			Policy policy) {
+			Policy policy, String provider) {
+	}
+
+	/** What the login page offers besides the password form. */
+	public record Options(boolean heimdall) {
 	}
 
 	public record HistoryEntry(Instant at, String outcome, String ip, String userAgent) {
@@ -50,10 +54,11 @@ public class AuthController {
 	private final PasswordPolicy passwordPolicy;
 	private final PasswordEncoder encoder;
 	private final AuthProperties props;
+	private final HeimdallProperties heimdall;
 
 	public AuthController(LoginEncryption encryption, DevAccounts devAccounts, UserStore users,
 			LoginAuditService audit, LoginRateLimiter rateLimiter, PasswordPolicy passwordPolicy,
-			PasswordEncoder encoder, AuthProperties props) {
+			PasswordEncoder encoder, AuthProperties props, HeimdallProperties heimdall) {
 		this.encryption = encryption;
 		this.devAccounts = devAccounts;
 		this.users = users;
@@ -62,6 +67,12 @@ public class AuthController {
 		this.passwordPolicy = passwordPolicy;
 		this.encoder = encoder;
 		this.props = props;
+		this.heimdall = heimdall;
+	}
+
+	@GetMapping("/options")
+	public Options options() {
+		return new Options(heimdall.enabled());
 	}
 
 	/** The SPA calls this before POSTing (login/logout) and sends the token back in the given header. */
@@ -98,13 +109,16 @@ public class AuthController {
 		if (info == null) {
 			info = new LoginInfo(Instant.ofEpochMilli(session.getCreationTime()), null, null, null, null, 0, null);
 		}
-		Instant changed = users.find(auth.getName()).map(UserStore.StoredUser::passwordChangedAt).orElse(null);
+		boolean viaHeimdall = HeimdallSignIn.isHeimdall(auth);
+		Instant changed = viaHeimdall ? null
+				: users.find(auth.getName()).map(UserStore.StoredUser::passwordChangedAt).orElse(null);
 		return new Me(auth.getName(), roles, roles.contains(Roles.ADMIN), info.loginAt(), info.ip(),
 				info.userAgent(), info.previousLoginAt(), info.previousLoginIp(), info.failedAttemptsSincePrevious(),
 				info.lastFailedAt(), session.getMaxInactiveInterval(),
 				Instant.ofEpochMilli(session.getLastAccessedTime()), changed,
 				new Policy(props.maxFailedAttempts(), props.lockMinutes(), passwordPolicy.minLength(),
-						props.rateLimitAttempts(), props.rateLimitWindowSeconds()));
+						props.rateLimitAttempts(), props.rateLimitWindowSeconds()),
+				viaHeimdall ? "heimdall" : "password");
 	}
 
 	/** The signed-in user's own sign-in history, newest first. */
@@ -123,6 +137,10 @@ public class AuthController {
 	public void changePassword(@RequestParam(required = false) String current,
 			@RequestParam(required = false) String next, Authentication auth, HttpServletRequest req,
 			HttpServletResponse res) throws IOException {
+		if (HeimdallSignIn.isHeimdall(auth)) {
+			AuthErrors.write(res, 400, "heimdall_account", "Your password is managed by Heimdall: change it there.");
+			return;
+		}
 		String username = auth.getName();
 		String ip = SecurityConfig.clientIp(req);
 		String ua = req.getHeader("User-Agent");

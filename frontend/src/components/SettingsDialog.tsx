@@ -29,9 +29,11 @@ export default function SettingsDialog({ me, onClose, onPasswordChanged }: { me:
           <button role="tab" aria-selected={tab === 'signin'} className={tab === 'signin' ? 'active' : ''} onClick={() => setTab('signin')} disabled={busy}>
             Sign-in details
           </button>
-          <button role="tab" aria-selected={tab === 'password'} className={tab === 'password' ? 'active' : ''} onClick={() => setTab('password')}>
-            Change password
-          </button>
+          {me.provider !== 'heimdall' && (
+            <button role="tab" aria-selected={tab === 'password'} className={tab === 'password' ? 'active' : ''} onClick={() => setTab('password')}>
+              Change password
+            </button>
+          )}
         </div>
         {tab === 'signin' ? (
           <SignInDetails me={me} />
