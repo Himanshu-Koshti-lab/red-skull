@@ -21,6 +21,8 @@ interface Props {
   loading: boolean
   error: string | null
   onSelect: (p: PodSummary) => void
+  /** Closes the pod panel: an app clicked while a pod is open takes the right side back. */
+  onClosePod: () => void
   compact: boolean
 }
 
@@ -60,7 +62,7 @@ const ROW_GAP = 18
 const PAD = 36
 const HEAD = 34
 
-export default function DepMap({ allPods, scaledDown, connections, namespaces, search, loading, error, onSelect, compact }: Props) {
+export default function DepMap({ allPods, scaledDown, connections, namespaces, search, loading, error, onSelect, onClosePod, compact }: Props) {
   const [picked, setFocus] = useState<string | null>(null)
   const [hover, setHover] = useState<string | null>(null)
   const side = useSideWidth()
@@ -162,7 +164,11 @@ export default function DepMap({ allPods, scaledDown, connections, namespaces, s
                     onClick={(ev) => {
                       ev.stopPropagation()
                       if (zoom.dragged()) return
-                      setFocus(focus === a.key ? null : a.key)
+                      // With a pod open, the click shows this app's details in place of the pod.
+                      if (compact) {
+                        onClosePod()
+                        setFocus(a.key)
+                      } else setFocus(focus === a.key ? null : a.key)
                     }}
                     onDoubleClick={() => a.pods[0] && onSelect(a.pods[0])}
                   >

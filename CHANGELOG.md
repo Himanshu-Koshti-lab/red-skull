@@ -20,6 +20,10 @@ All notable changes to Red Skull. Versions follow [Semantic Versioning](https://
   − / + / fit buttons at the bottom right, or the keys + - 0. The map fits the canvas until you pan or zoom, and rows
   spread out to use the canvas' height, so links overlap less. Namespace names on the nodes read in the plain text
   colour (the stripe keeps the namespace colour).
+  Clicking an app on the map while a pod is open closes the pod panel and shows that app in the map's side panel (it
+  no longer stays on the previous pod).
+- **Pod panel width is draggable** (every view): drag its left edge; the list, graph or map beside it takes the rest.
+  Kept per browser; double-click the edge to go back to the default split.
 
 ## [1.11.0] - 2026-12-18
 

@@ -235,6 +235,7 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
               loading={pods.loading && !pods.data}
               error={pods.error ?? connections.error}
               onSelect={(p) => setSelected({ ns: p.namespace, name: p.name })}
+              onClosePod={() => setSelected(null)}
               compact={!!selected}
             />
           ) : view === 'graph' ? (

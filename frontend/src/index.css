@@ -461,6 +461,13 @@ td.empty { text-align: center; color: var(--muted); padding: 32px; }
    Detail panel
    ============================================================ */
 .panel { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+/* Drag the pod panel's left edge to size it; the view beside it then takes the rest. */
+.panel { position: relative; }
+.panel.sized { flex: 0 0 auto; max-width: calc(100% - 320px); }
+.main.split:has(> .panel.sized) > :first-child { flex: 1 1 0; min-width: 0; }
+.panel-resize { position: absolute; left: 0; top: 0; bottom: 0; width: 8px; cursor: col-resize; z-index: 5; touch-action: none; }
+.panel-resize::after { content: ''; position: absolute; left: 0; top: 10px; bottom: 10px; width: 2px; border-radius: 2px; background: transparent; transition: background .15s; }
+.panel-resize:hover::after, .panel-resize.active::after { background: var(--accent-line); }
 .panel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 12px 12px 8px 16px; }
 .panel-title { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 .panel-name { display: flex; align-items: center; gap: 9px; min-width: 0; }
@@ -583,6 +590,8 @@ a.button.sso:focus-visible { outline: 2px solid var(--accent-line); outline-offs
   .sidebar { flex-basis: 210px; }
   .main.split { flex-direction: column; }
   .main.split .pod-list { flex: 0 0 35%; }
+  .panel.sized { width: auto !important; max-width: none; flex: 1; }
+  .panel-resize { display: none; }
 }
 @media (max-width: 820px) {
   .sidebar { display: none; }
@@ -1096,3 +1105,4 @@ button
 
 :root[data-theme='light'] .dep-map .space-controls { background: rgba(244, 247, 251, .88); }
 :root[data-theme='light'] .dep-map .space-controls button:hover:not(:disabled) { background: rgba(51, 75, 110, .08); color: var(--sp-text); }
+.dep-map.compact .dm-legend .muted { display: none; }
