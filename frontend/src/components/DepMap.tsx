@@ -1,0 +1,809 @@
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { podHealth, type Connection, type Health, type PodSummary, type ScaledDown } from '../api'
+
+/*
+ * Map view: how the apps depend on each other, as a left-to-right flow. Every app is one node (companion workloads,
+ * <app>-…-agent, fold into their app). Apps nobody calls sit on the left, the foundations everything leans on
+ * (databases, brokers, identity) on the right; an app's column is how far it is from the bottom of its dependency
+ * chain. Selecting an app shows its blast radius: what it needs (cyan) and what breaks if it goes down (rose).
+ * An app is "at risk" when something it depends on, directly or not, is failing or degraded.
+ */
+
+interface Props {
+  /** Every pod: health of apps on both ends of a connection. */
+  allPods: PodSummary[]
+  /** Every workload at 0 replicas: drawn as empty, dashed apps. */
+  scaledDown: ScaledDown[]
+  connections: Connection[] | null
+  /** Selected namespaces; empty = all. Apps outside them show up faded when an app inside talks to them. */
+  namespaces: string[]
+  search: string
+  loading: boolean
+  error: string | null
+  onSelect: (p: PodSummary) => void
+  /** Closes the pod panel: an app clicked while a pod is open takes the right side back. */
+  onClosePod: () => void
+  compact: boolean
+}
+
+interface MApp {
+  key: string
+  ns: string
+  name: string
+  pods: PodSummary[]
+  /** Companion workloads folded in (pgaas-agent, …). */
+  helpers: string[]
+  health: Health
+  scaled: boolean
+  /** Outside the selected namespaces: shown because an app inside connects to it, or it to one. */
+  outside: boolean
+}
+
+interface MEdge {
+  from: string
+  to: string
+  /** Only a sidecar or companion workload holds the reference. */
+  helper: boolean
+  via: string[]
+}
+
+const SEVERITY: Record<Health, number> = { bad: 3, warn: 2, ok: 1, idle: 0 }
+const HEALTH_LABEL: Record<Health, string> = { ok: 'Healthy', warn: 'Degraded', bad: 'Failing', idle: 'No pods' }
+/** Namespace colours come from CSS (.nsc-0 … .nsc-7, one set per theme); this is how many there are. */
+const NS_COLORS = 8
+const keyOf = (ns: string, app: string) => `${ns}/${app}`
+const badgeW = (n: number) => 12 + String(n).length * 8
+const short = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s)
+
+const NW = 232
+const NH = 50
+const COL_GAP = 92
+const ROW_GAP = 18
+const PAD = 36
+const HEAD = 34
+
+export default function DepMap({ allPods, scaledDown, connections, namespaces, search, loading, error, onSelect, onClosePod, compact }: Props) {
+  const [picked, setFocus] = useState<string | null>(null)
+  const [hover, setHover] = useState<string | null>(null)
+  const side = useSideWidth()
+
+  const model = useMemo(() => buildModel(allPods, scaledDown, connections ?? [], namespaces), [allPods, scaledDown, connections, namespaces])
+  // A callback ref: the canvas mounts only after the data is in, and the observers must attach then.
+  const [canvas, setCanvas] = useState<HTMLDivElement | null>(null)
+  const size = useSize(canvas)
+  // Rows spread out to fill the canvas' shape, so links have room and the map uses the height it is given.
+  const aspect = size.w > 0 && size.h > 0 ? size.h / size.w : 0.5
+  const layout = useMemo(() => layoutMap(model.apps, model.edges, aspect), [model, aspect])
+  const zoom = usePanZoom(canvas, size, layout.width, layout.height)
+  const reach = useMemo(() => reachability(model.apps, model.edges), [model])
+
+  // A focus whose app went away (namespace switched, app deleted) counts as none.
+  const focus = picked && model.apps.has(picked) ? picked : null
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setFocus(null)
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  const active = hover && model.apps.has(hover) ? hover : focus
+  const needs = active ? reach.down.get(active)! : null
+  const impacted = active ? reach.up.get(active)! : null
+
+  const q = search.trim().toLowerCase()
+  const matches = (a: MApp) => !q || [a.name, a.ns, ...a.helpers, a.health, ...(a.pods.map((p) => p.status))].some((s) => s.toLowerCase().includes(q))
+
+  if (error && !connections) return <div className="dep-map space"><div className="space-empty">Could not load connections: {error}</div></div>
+  if (loading || !connections) return <div className="dep-map space"><div className="space-empty">Mapping dependencies…</div></div>
+
+  const sel = focus ? model.apps.get(focus) : null
+  const roleOf = (k: string) => (!active ? '' : k === active ? 'sel' : needs!.has(k) ? 'needs' : impacted!.has(k) ? 'impacted' : 'dim')
+  const edgeRole = (e: MEdge) => {
+    if (!active) return ''
+    if ((e.from === active || needs!.has(e.from)) && needs!.has(e.to)) return 'needs'
+    if ((e.to === active || impacted!.has(e.to)) && impacted!.has(e.from)) return 'impacted'
+    return 'dim'
+  }
+
+  const { pos, cols } = layout
+  const total = model.apps.size
+  const lonely = [...model.lonely.values()].sort((a, b) => a.key.localeCompare(b.key))
+
+  return (
+    <div className={`dep-map space ${compact ? 'compact' : ''}`}>
+      <div ref={setCanvas} className={`dm-canvas ${zoom.panning ? 'panning' : ''}`} onClick={() => !zoom.dragged() && setFocus(null)} {...zoom.handlers}>
+        {model.apps.size === 0 ? (
+          <div className="space-empty">No app here talks to another app.</div>
+        ) : (
+          <svg className="dm-svg" width={size.w} height={size.h}>
+            <defs>
+              {['base', 'needs', 'impacted'].map((m) => (
+                <marker key={m} id={`dm-arrow-${m}`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M0 1L10 5L0 9z" className={`dm-arrow ${m}`} />
+                </marker>
+              ))}
+            </defs>
+            <g transform={`translate(${zoom.x},${zoom.y}) scale(${zoom.k})`}>
+            {cols.map((_, i) => (
+              <text key={i} className="dm-col-label" x={PAD + i * (NW + COL_GAP) + NW / 2} y={PAD - 6} textAnchor="middle">
+                {i === 0 ? 'ENTRY POINTS' : i === cols.length - 1 ? 'FOUNDATIONS' : `TIER ${i}`}
+              </text>
+            ))}
+            <g className={active ? 'dm-focus' : ''}>
+              {layout.paths.map(({ e, d }) => {
+                const r = edgeRole(e)
+                const marker = r === 'needs' || r === 'impacted' ? r : 'base'
+                return (
+                  <path key={`${e.from}>${e.to}`} d={d} className={`dm-edge ${e.helper ? 'helper' : ''} ${r}`} markerEnd={`url(#dm-arrow-${marker})`}>
+                    <title>{`${model.apps.get(e.from)!.name} → ${model.apps.get(e.to)!.name}${e.helper ? ' (through a sidecar or agent)' : ''}\n${e.via.join('\n')}`}</title>
+                  </path>
+                )
+              })}
+              {[...model.apps.values()].map((a) => {
+                const p = pos.get(a.key)!
+                const deps = reach.up.get(a.key)!.size
+                const risk = reach.risk.get(a.key)
+                const restarts = a.pods.reduce((n, x) => n + x.restarts, 0)
+                const cls = [
+                  'dm-node',
+                  model.nsColor.get(a.ns),
+                  a.health,
+                  a.outside && 'outside',
+                  a.scaled && 'scaled',
+                  risk && 'risk',
+                  focus === a.key && 'focused',
+                  roleOf(a.key),
+                  q && !matches(a) && 'nomatch',
+                ].filter(Boolean).join(' ')
+                return (
+                  <g
+                    key={a.key}
+                    className={cls}
+                    transform={`translate(${p.x},${p.y})`}
+                    onMouseEnter={() => setHover(a.key)}
+                    onMouseLeave={() => setHover(null)}
+                    onClick={(ev) => {
+                      ev.stopPropagation()
+                      if (zoom.dragged()) return
+                      // With a pod open, the click shows this app's details in place of the pod.
+                      if (compact) {
+                        onClosePod()
+                        setFocus(a.key)
+                      } else setFocus(focus === a.key ? null : a.key)
+                    }}
+                    onDoubleClick={() => a.pods[0] && onSelect(a.pods[0])}
+                  >
+                    <title>{`${a.ns}/${a.name} — ${HEALTH_LABEL[a.health]}${risk ? `\nAt risk: depends on ${risk.map((k) => model.apps.get(k)!.name).join(', ')}` : ''}\n${deps} app${deps === 1 ? ' depends' : 's depend'} on it\nDouble-click: open its pod`}</title>
+                    <rect className="dm-box" width={NW} height={NH} rx={11} />
+                    <rect className="dm-ns-stripe" x={0} y={9} width={4} height={NH - 18} rx={2} fill="var(--nsc)" />
+                    <circle className="dm-dot" cx={17} cy={18} r={4.5} />
+                    <text className="dm-name" x={28} y={22}>{short(a.name, deps ? 19 : 23)}</text>
+                    <text className="dm-sub" x={14} y={39}>
+                      <tspan className="dm-ns-text">{short(a.ns, 14)}</tspan>
+                      <tspan>{a.scaled ? ' · scaled to 0' : ` · ${a.pods.length} pod${a.pods.length === 1 ? '' : 's'}`}</tspan>
+                      {restarts > 0 && <tspan className="dm-restarts">{` · ${restarts} restart${restarts === 1 ? '' : 's'}`}</tspan>}
+                    </text>
+                    {deps > 0 && (
+                      <g className="dm-badge" transform={`translate(${NW - 10 - badgeW(deps)},8)`}>
+                        <rect width={badgeW(deps)} height={18} rx={9} />
+                        <text x={badgeW(deps) / 2} y={13} textAnchor="middle">{deps}</text>
+                      </g>
+                    )}
+                    {deps > 0 && <rect className="dm-blast" x={8} y={NH - 3.5} width={Math.max(6, (NW - 16) * (deps / Math.max(1, total - 1)))} height={2.5} rx={1.25} />}
+                    {risk && <circle className="dm-risk" cx={NW - 2} cy={2} r={6} />}
+                  </g>
+                )
+              })}
+            </g>
+            </g>
+          </svg>
+        )}
+        {model.apps.size > 0 && (
+          <div className="space-controls dm-controls" onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
+            <button onClick={() => zoom.zoomBy(1 / 1.25)} title="Zoom out (scroll down)">−</button>
+            <span className="space-zoom">{Math.round(zoom.k * 100)}%</span>
+            <button onClick={() => zoom.zoomBy(1.25)} title="Zoom in (scroll up)">+</button>
+            <button onClick={zoom.fit} title="Fit the whole map (0)">⤢</button>
+          </div>
+        )}
+        <div className="dm-legend">
+          <span><i className="lg-line needs" /> needs</span>
+          <span><i className="lg-line impacted" /> breaks if it fails</span>
+          <span><i className="lg-line helper" /> via sidecar / agent</span>
+          <span><i className="lg-badge">n</i> apps that rely on it</span>
+          <span><i className="lg-risk" /> at risk</span>
+          <span className="muted">click: blast radius · double-click: pod · drag: pan · scroll: zoom · Esc: clear</span>
+        </div>
+      </div>
+
+      {!compact && (
+        <aside className="dm-side" style={{ width: side.width }} onClick={(e) => e.stopPropagation()}>
+          <div
+            className={`dm-side-resize ${side.dragging ? 'active' : ''}`}
+            title="Drag to resize (double-click to reset)"
+            onPointerDown={side.start}
+            onPointerMove={side.move}
+            onPointerUp={side.end}
+            onPointerCancel={side.end}
+            onDoubleClick={side.reset}
+          />
+          <div className="dm-side-scroll">
+          {sel ? (
+            <AppDetail app={sel} model={model} reach={reach} onPick={setFocus} onSelect={onSelect} total={total} />
+          ) : (
+            <Hotspots model={model} reach={reach} onPick={setFocus} />
+          )}
+          {lonely.length > 0 && (
+            <div className="dm-section">
+              <h4>Standalone <span className="muted">{lonely.length}</span></h4>
+              <p className="muted dm-note">No connection to or from another app found in their config.</p>
+              <div className="dm-chips">
+                {lonely.map((a) => (
+                  <button key={a.key} className={`dm-chip ${a.health}`} title={`${a.ns}/${a.name} — ${HEALTH_LABEL[a.health]}`} onClick={() => a.pods[0] && onSelect(a.pods[0])}>
+                    <span className={`dot small ${a.health}`} /> {a.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          </div>
+        </aside>
+      )}
+    </div>
+  )
+}
+
+/** The element's size, kept up to date. */
+function useSize(el: HTMLElement | null) {
+  const [size, setSize] = useState({ w: 0, h: 0 })
+  useLayoutEffect(() => {
+    if (!el) return
+    const ro = new ResizeObserver(() => setSize({ w: el.clientWidth, h: el.clientHeight }))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [el])
+  return size
+}
+
+const ZOOM_MIN = 0.25
+const ZOOM_MAX = 3
+
+/**
+ * Pan (drag the background) and zoom (wheel, around the pointer; + / − / fit buttons; keys + - 0). The map fits the
+ * canvas until the user pans or zooms; Fit goes back to that.
+ */
+function usePanZoom(el: HTMLElement | null, size: { w: number; h: number }, cw: number, ch: number) {
+  const [view, setView] = useState<{ k: number; x: number; y: number } | null>(null)
+  const drag = useRef<{ x: number; y: number; vx: number; vy: number; moved: boolean } | null>(null)
+  const moved = useRef(false)
+  const [panning, setPanning] = useState(false)
+
+  const fitView = useMemo(() => {
+    if (!size.w || !size.h) return { k: 1, x: 0, y: 0 }
+    // The legend sits at the bottom: keep the map above it.
+    const k = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.min(size.w / cw, (size.h - 44) / ch)))
+    return { k, x: (size.w - cw * k) / 2, y: (size.h - 44 - ch * k) / 2 }
+  }, [size.w, size.h, cw, ch])
+  const v = view ?? fitView
+
+  const zoomAt = useCallback(
+    (factor: number, px: number, py: number) => {
+      setView((cur) => {
+        const c = cur ?? fitView
+        const k = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, c.k * factor))
+        return { k, x: px - ((px - c.x) * k) / c.k, y: py - ((py - c.y) * k) / c.k }
+      })
+    },
+    [fitView],
+  )
+
+  // Wheel zoom needs a non-passive listener to stop the page from scrolling.
+  useEffect(() => {
+    if (!el) return
+    const onWheel = (e: WheelEvent) => {
+      if ((e.target as Element).closest('.dm-legend, .dm-controls')) return
+      e.preventDefault()
+      const r = el.getBoundingClientRect()
+      zoomAt(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)), e.clientX - r.left, e.clientY - r.top)
+    }
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => el.removeEventListener('wheel', onWheel)
+  }, [el, zoomAt])
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.target as Element)?.closest?.('input, textarea')) return
+      if (e.key === '+' || e.key === '=') zoomAt(1.25, size.w / 2, size.h / 2)
+      else if (e.key === '-') zoomAt(1 / 1.25, size.w / 2, size.h / 2)
+      else if (e.key === '0') setView(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [zoomAt, size.w, size.h])
+
+  const handlers = {
+    onPointerDown: (e: ReactPointerEvent<HTMLDivElement>) => {
+      // Panning may start anywhere, nodes included; the pointer is captured only once it really moves, so a
+      // plain click still reaches the node.
+      if (e.button !== 0 || (e.target as Element).closest('.dm-legend, .dm-controls')) return
+      moved.current = false
+      drag.current = { x: e.clientX, y: e.clientY, vx: v.x, vy: v.y, moved: false }
+    },
+    onPointerMove: (e: ReactPointerEvent<HTMLDivElement>) => {
+      const d = drag.current
+      if (!d) return
+      const dx = e.clientX - d.x
+      const dy = e.clientY - d.y
+      if (!d.moved && Math.hypot(dx, dy) < 4) return
+      if (!d.moved) {
+        setPanning(true)
+        e.currentTarget.setPointerCapture(e.pointerId)
+      }
+      d.moved = true
+      moved.current = true
+      setView({ k: v.k, x: d.vx + dx, y: d.vy + dy })
+    },
+    onPointerUp: () => {
+      drag.current = null
+      setPanning(false)
+    },
+    onPointerCancel: () => {
+      drag.current = null
+      setPanning(false)
+    },
+  }
+
+  return {
+    ...v,
+    panning,
+    handlers,
+    /** True right after a pan: the click that ends it must not clear the selection. */
+    dragged: () => {
+      const m = moved.current
+      moved.current = false
+      return m
+    },
+    zoomBy: (f: number) => zoomAt(f, size.w / 2, size.h / 2),
+    fit: () => setView(null),
+  }
+}
+
+const SIDE_KEY = 'redskull.map.side'
+const SIDE_W = 290
+const SIDE_MIN = 240
+
+/** The side panel's width: dragged by its left edge, kept in localStorage, double-click resets it. */
+function useSideWidth() {
+  const [width, setWidth] = useState(() => {
+    const w = Number(localStorage.getItem(SIDE_KEY))
+    return Number.isFinite(w) && w >= SIDE_MIN ? w : SIDE_W
+  })
+  const drag = useRef<{ x: number; w: number; max: number } | null>(null)
+  const [dragging, setDragging] = useState(false)
+  useEffect(() => {
+    localStorage.setItem(SIDE_KEY, String(width))
+  }, [width])
+  const start = (e: ReactPointerEvent<HTMLDivElement>) => {
+    e.preventDefault()
+    e.stopPropagation()
+    const aside = e.currentTarget.parentElement!
+    const max = Math.max(SIDE_MIN, (aside.parentElement?.clientWidth ?? 1200) * 0.7)
+    e.currentTarget.setPointerCapture(e.pointerId)
+    drag.current = { x: e.clientX, w: aside.offsetWidth, max }
+    setDragging(true)
+  }
+  const move = (e: ReactPointerEvent) => {
+    const d = drag.current
+    if (d) setWidth(Math.round(Math.min(d.max, Math.max(SIDE_MIN, d.w - (e.clientX - d.x)))))
+  }
+  const end = () => {
+    drag.current = null
+    setDragging(false)
+  }
+  return { width, dragging, start, move, end, reset: () => setWidth(SIDE_W) }
+}
+
+type Model = ReturnType<typeof buildModel>
+type Reach = ReturnType<typeof reachability>
+
+function Hotspots({ model, reach, onPick }: { model: Model; reach: Reach; onPick: (k: string) => void }) {
+  const ranked = [...model.apps.values()]
+    .map((a) => ({ a, n: reach.up.get(a.key)!.size }))
+    .filter((x) => x.n > 0)
+    .sort((x, y) => y.n - x.n || x.a.name.localeCompare(y.a.name))
+    .slice(0, 6)
+  const max = ranked[0]?.n ?? 1
+  const atRisk = [...model.apps.values()].filter((a) => reach.risk.has(a.key))
+  const failing = [...model.apps.values()].filter((a) => a.health === 'bad' || a.health === 'warn')
+  return (
+    <>
+      <div className="dm-section">
+        <h4>Blast radius</h4>
+        <p className="muted dm-note">Apps that would lose a dependency, directly or down the chain, if this one went down.</p>
+        {ranked.length === 0 && <p className="muted">No dependencies found.</p>}
+        {ranked.map(({ a, n }) => (
+          <button key={a.key} className="dm-rank" onClick={() => onPick(a.key)}>
+            <span className={`dot small ${a.health}`} />
+            <span className="dm-rank-name">{a.name}</span>
+            <span className="dm-rank-bar"><i style={{ width: `${(n / max) * 100}%` }} /></span>
+            <b>{n}</b>
+          </button>
+        ))}
+      </div>
+      <div className="dm-section">
+        <h4>Health ripple</h4>
+        {failing.length === 0 ? (
+          <p className="ok-text dm-note">Every app with a dependency is healthy: nothing at risk.</p>
+        ) : (
+          <>
+            <p className="muted dm-note">
+              {failing.length} unhealthy app{failing.length === 1 ? '' : 's'} put {atRisk.length} other{atRisk.length === 1 ? '' : 's'} at risk.
+            </p>
+            {failing.map((a) => (
+              <button key={a.key} className="dm-rank" onClick={() => onPick(a.key)}>
+                <span className={`dot small ${a.health}`} />
+                <span className="dm-rank-name">{a.name}</span>
+                <span className="muted">{HEALTH_LABEL[a.health]}</span>
+                <b>{reach.up.get(a.key)!.size}</b>
+              </button>
+            ))}
+          </>
+        )}
+      </div>
+    </>
+  )
+}
+
+function AppDetail({ app, model, reach, onPick, onSelect, total }: {
+  app: MApp
+  model: Model
+  reach: Reach
+  onPick: (k: string | null) => void
+  onSelect: (p: PodSummary) => void
+  total: number
+}) {
+  const direct = (dir: 'out' | 'in') =>
+    model.edges.filter((e) => (dir === 'out' ? e.from === app.key : e.to === app.key)).map((e) => ({ e, other: model.apps.get(dir === 'out' ? e.to : e.from)! }))
+  const needs = reach.down.get(app.key)!
+  const impacted = reach.up.get(app.key)!
+  const risk = reach.risk.get(app.key)
+  const list = (keys: Set<string>) => [...keys].map((k) => model.apps.get(k)!).sort((a, b) => a.name.localeCompare(b.name))
+  const restarts = app.pods.reduce((n, p) => n + p.restarts, 0)
+  return (
+    <>
+      <div className="dm-section">
+        <div className="dm-head">
+          <span className={`dot ${app.health}`} />
+          <div>
+            <div className="dm-title">{app.name}</div>
+            <div className="muted">
+              <span className={model.nsColor.get(app.ns)} style={{ color: 'var(--nsc)' }}>{app.ns}</span> · {HEALTH_LABEL[app.health]}
+            </div>
+          </div>
+          <button className="icon" onClick={() => onPick(null)} title="Clear (Esc)">✕</button>
+        </div>
+        <div className="dm-facts">
+          <div><b>{app.pods.length}</b><span>pods</span></div>
+          <div><b>{restarts}</b><span>restarts</span></div>
+          <div><b>{needs.size}</b><span>needs</span></div>
+          <div className="impact"><b>{impacted.size}</b><span>relying</span></div>
+        </div>
+        {impacted.size > 0 && (
+          <p className="dm-note">
+            If <b>{app.name}</b> goes down, <b className="bad-text">{impacted.size}</b> of {total - 1} other apps lose something they need.
+          </p>
+        )}
+        {risk && (
+          <p className="dm-note warn-text">At risk: depends on {risk.map((k) => model.apps.get(k)!.name).join(', ')}, which {risk.length === 1 ? 'is' : 'are'} not healthy.</p>
+        )}
+        {app.helpers.length > 0 && <p className="muted dm-note">Includes {app.helpers.map((h) => `${app.name}-${h}`).join(', ')}.</p>}
+        {app.pods[0] && (
+          <button className="dm-open" onClick={() => onSelect(app.pods[0])}>
+            Open pod {short(app.pods[0].name, 30)}
+          </button>
+        )}
+      </div>
+      <Links title="Calls directly" items={direct('out')} onPick={onPick} />
+      <Links title="Called by" items={direct('in')} onPick={onPick} />
+      {needs.size > direct('out').length && <Group title="Needs, down the chain" apps={list(needs)} tone="needs" onPick={onPick} />}
+      {impacted.size > direct('in').length && <Group title="Breaks if it fails" apps={list(impacted)} tone="impacted" onPick={onPick} />}
+    </>
+  )
+}
+
+function Links({ title, items, onPick }: { title: string; items: { e: MEdge; other: MApp }[]; onPick: (k: string) => void }) {
+  if (!items.length) return null
+  return (
+    <div className="dm-section">
+      <h4>{title} <span className="muted">{items.length}</span></h4>
+      {items.map(({ e, other }) => (
+        <button key={other.key} className="dm-link" onClick={() => onPick(other.key)} title={e.via.join('\n')}>
+          <span className={`dot small ${other.health}`} />
+          <span className="dm-rank-name">{other.name}</span>
+          <span className="muted dm-via">{e.helper ? 'via agent' : short(e.via[0] ?? '', 22)}</span>
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function Group({ title, apps, tone, onPick }: { title: string; apps: MApp[]; tone: string; onPick: (k: string) => void }) {
+  return (
+    <div className="dm-section">
+      <h4>{title} <span className="muted">{apps.length}</span></h4>
+      <div className="dm-chips">
+        {apps.map((a) => (
+          <button key={a.key} className={`dm-chip ${tone}`} onClick={() => onPick(a.key)}>
+            <span className={`dot small ${a.health}`} /> {a.name}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/* ---------------------------------------------------------------- model */
+
+function buildModel(allPods: PodSummary[], scaledDown: ScaledDown[], connections: Connection[], namespaces: string[]) {
+  const scope = new Set(namespaces)
+  const inScope = (ns: string) => scope.size === 0 || scope.has(ns)
+  const fold = companions([...allPods.map((p) => (p.app ? keyOf(p.namespace, p.app) : '')), ...scaledDown.map((w) => keyOf(w.namespace, w.app))])
+  const base = (k: string) => fold.get(k)?.base ?? k
+
+  const every = new Map<string, MApp>()
+  const touch = (k: string) => {
+    let a = every.get(k)
+    if (!a) {
+      const ns = k.slice(0, k.indexOf('/'))
+      a = { key: k, ns, name: k.slice(ns.length + 1), pods: [], helpers: [], health: 'idle', scaled: false, outside: !inScope(ns) }
+      every.set(k, a)
+    }
+    return a
+  }
+  for (const p of allPods) {
+    if (!p.app) continue
+    const raw = keyOf(p.namespace, p.app)
+    const a = touch(base(raw))
+    a.pods.push(p)
+    const c = fold.get(raw)
+    if (c && !a.helpers.includes(c.name)) a.helpers.push(c.name)
+  }
+  for (const w of scaledDown) {
+    const a = touch(base(keyOf(w.namespace, w.app)))
+    if (!a.pods.length) a.scaled = true
+  }
+  for (const a of every.values()) {
+    // Main pods first, so "open pod" opens the app and not its agent.
+    a.pods.sort((x, y) => Number(fold.has(keyOf(x.namespace, x.app))) - Number(fold.has(keyOf(y.namespace, y.app))) || x.name.localeCompare(y.name))
+    a.health = a.pods.map(podHealth).reduce<Health>((h, x) => (SEVERITY[x] > SEVERITY[h] ? x : h), 'idle')
+    if (a.scaled) a.health = 'idle'
+  }
+
+  const merged = new Map<string, MEdge>()
+  for (const c of connections) {
+    const rawFrom = keyOf(c.fromNamespace, c.fromApp)
+    const from = base(rawFrom)
+    const to = base(keyOf(c.toNamespace, c.toApp))
+    if (from === to) continue
+    const helper = fold.has(rawFrom) || !c.direct
+    const k = `${from}>${to}`
+    const e = merged.get(k)
+    if (e) {
+      e.helper &&= helper
+      e.via.push(...c.via.filter((v) => !e.via.includes(v)))
+    } else merged.set(k, { from, to, helper, via: [...c.via] })
+  }
+  // Keep the links that touch the selected namespaces; their far ends come along as "outside" apps.
+  const edges = [...merged.values()].filter((e) => inScope(every.get(e.from)?.ns ?? '') || inScope(every.get(e.to)?.ns ?? ''))
+  const apps = new Map<string, MApp>()
+  for (const e of edges) for (const k of [e.from, e.to]) apps.set(k, every.get(k) ?? touch(k))
+  const lonely = new Map([...every].filter(([k, a]) => !apps.has(k) && !a.outside))
+
+  const nsColor = new Map<string, string>()
+  ;[...new Set([...every.values()].map((a) => a.ns))].sort().forEach((ns, i) => nsColor.set(ns, `nsc-${i % NS_COLORS}`))
+  return { apps, edges, lonely, nsColor }
+}
+
+/** <base>-…-agent workloads that belong to another app in the same namespace (the longest base wins). */
+function companions(keys: string[]): Map<string, { base: string; name: string }> {
+  const all = new Set(keys.filter(Boolean))
+  const out = new Map<string, { base: string; name: string }>()
+  for (const k of all) {
+    const ns = k.slice(0, k.indexOf('/'))
+    const app = k.slice(ns.length + 1)
+    if (!app.endsWith('-agent')) continue
+    let best = ''
+    for (const other of all) {
+      if (other === k || !other.startsWith(`${ns}/`)) continue
+      const b = other.slice(ns.length + 1)
+      if (app.startsWith(`${b}-`) && b.length > best.length && !b.endsWith('-agent')) best = b
+    }
+    if (best) out.set(k, { base: keyOf(ns, best), name: app.slice(best.length + 1) })
+  }
+  return out
+}
+
+/** Per app: what it needs (down), what relies on it (up), both transitive; and the unhealthy apps it leans on. */
+function reachability(apps: Map<string, MApp>, edges: MEdge[]) {
+  const out = new Map<string, string[]>()
+  const inc = new Map<string, string[]>()
+  for (const k of apps.keys()) {
+    out.set(k, [])
+    inc.set(k, [])
+  }
+  for (const e of edges) {
+    out.get(e.from)!.push(e.to)
+    inc.get(e.to)!.push(e.from)
+  }
+  const closure = (start: string, adj: Map<string, string[]>) => {
+    const seen = new Set<string>()
+    const stack = [...adj.get(start)!]
+    while (stack.length) {
+      const k = stack.pop()!
+      if (k === start || seen.has(k)) continue
+      seen.add(k)
+      stack.push(...adj.get(k)!)
+    }
+    return seen
+  }
+  const down = new Map<string, Set<string>>()
+  const up = new Map<string, Set<string>>()
+  const risk = new Map<string, string[]>()
+  for (const k of apps.keys()) {
+    down.set(k, closure(k, out))
+    up.set(k, closure(k, inc))
+  }
+  for (const [k, needs] of down) {
+    const sick = [...needs].filter((n) => apps.get(n)!.health === 'bad' || apps.get(n)!.health === 'warn' || apps.get(n)!.scaled)
+    if (sick.length) risk.set(k, sick)
+  }
+  return { down, up, risk }
+}
+
+/* ---------------------------------------------------------------- layout */
+
+/**
+ * Columns: cycles (A ↔ B) are collapsed first (Tarjan), then each group's column is the longest chain from it to
+ * a foundation, flipped, so foundations line up on the right. Rows: grouped by namespace, then a few barycenter
+ * sweeps to cut crossings.
+ */
+function layoutMap(apps: Map<string, MApp>, edges: MEdge[], aspect: number) {
+  const keys = [...apps.keys()].sort()
+  const out = new Map<string, string[]>(keys.map((k) => [k, []]))
+  const inc = new Map<string, string[]>(keys.map((k) => [k, []]))
+  for (const e of edges) {
+    out.get(e.from)!.push(e.to)
+    inc.get(e.to)!.push(e.from)
+  }
+
+  // Tarjan's strongly connected components.
+  const comp = new Map<string, number>()
+  const index = new Map<string, number>()
+  const low = new Map<string, number>()
+  const stack: string[] = []
+  const on = new Set<string>()
+  let i = 0
+  let c = 0
+  const visit = (v: string) => {
+    index.set(v, i)
+    low.set(v, i++)
+    stack.push(v)
+    on.add(v)
+    for (const w of out.get(v)!) {
+      if (!index.has(w)) {
+        visit(w)
+        low.set(v, Math.min(low.get(v)!, low.get(w)!))
+      } else if (on.has(w)) low.set(v, Math.min(low.get(v)!, index.get(w)!))
+    }
+    if (low.get(v) === index.get(v)) {
+      let w: string
+      do {
+        w = stack.pop()!
+        on.delete(w)
+        comp.set(w, c)
+      } while (w !== v)
+      c++
+    }
+  }
+  for (const k of keys) if (!index.has(k)) visit(k)
+
+  // Height of each component: longest path to a component with no way out.
+  const height = new Map<number, number>()
+  const h = (cc: number): number => {
+    if (height.has(cc)) return height.get(cc)!
+    height.set(cc, 0)
+    let best = 0
+    for (const k of keys) {
+      if (comp.get(k) !== cc) continue
+      for (const w of out.get(k)!) if (comp.get(w) !== cc) best = Math.max(best, h(comp.get(w)!) + 1)
+    }
+    height.set(cc, best)
+    return best
+  }
+  const maxH = Math.max(0, ...keys.map((k) => h(comp.get(k)!)))
+  // Apps only called (never calling) go to the far right; callers nobody calls start at column 0.
+  const colOf = new Map(keys.map((k) => [k, maxH - h(comp.get(k)!)]))
+  for (const k of keys) {
+    // An entry point with a short chain moves left to column 0 rather than floating mid-map.
+    if (inc.get(k)!.length === 0) colOf.set(k, 0)
+  }
+
+  const cols: string[][] = Array.from({ length: maxH + 1 }, () => [])
+  for (const k of keys) cols[colOf.get(k)!].push(k)
+  for (const col of cols) col.sort((a, b) => apps.get(a)!.ns.localeCompare(apps.get(b)!.ns) || a.localeCompare(b))
+
+  const rank = new Map<string, number>()
+  const setRanks = () => cols.forEach((col) => col.forEach((k, r) => rank.set(k, r)))
+  setRanks()
+  const bary = (k: string, nb: string[]) => (nb.length ? nb.reduce((s, x) => s + rank.get(x)!, 0) / nb.length : rank.get(k)!)
+  for (let pass = 0; pass < 6; pass++) {
+    const order = pass % 2 === 0 ? cols : [...cols].reverse()
+    for (const col of order) {
+      const score = new Map(col.map((k) => [k, bary(k, pass % 2 === 0 ? inc.get(k)! : out.get(k)!)]))
+      col.sort((a, b) => score.get(a)! - score.get(b)! || apps.get(a)!.ns.localeCompare(apps.get(b)!.ns))
+      col.forEach((k, r) => rank.set(k, r))
+    }
+  }
+
+  const tallest = Math.max(1, ...cols.map((col) => col.length))
+  const width = PAD * 2 + cols.length * NW + (cols.length - 1) * COL_GAP + 40
+  // As much room between rows as the canvas' shape allows (at least ROW_GAP, at most a node and a half).
+  const want = width * aspect - PAD * 2 - HEAD - tallest * NH
+  const gap = tallest > 1 ? Math.min(NH * 1.5, Math.max(ROW_GAP, want / (tallest - 1))) : ROW_GAP
+  const span = tallest * (NH + gap) - gap
+  const pos = new Map<string, { x: number; y: number }>()
+  cols.forEach((col, ci) => {
+    // A shorter column spreads over the same height, so its links run flatter.
+    const g = col.length > 1 ? Math.min((span - col.length * NH) / (col.length - 1), gap * 1.6) : gap
+    const colSpan = col.length * (NH + g) - g
+    const top = PAD + HEAD - 10 + (span - colSpan) / 2
+    col.forEach((k, r) => pos.set(k, { x: PAD + ci * (NW + COL_GAP), y: top + r * (NH + g) }))
+  })
+
+  // Spread the ends of a node's links along its side so they don't all meet in one point.
+  const portY = (k: string, side: 'out' | 'in', other: string) => {
+    const list = (side === 'out' ? out : inc).get(k)!.filter((x) => colOf.get(x) !== colOf.get(k))
+    list.sort((a, b) => pos.get(a)!.y - pos.get(b)!.y)
+    const n = list.length
+    const idx = list.indexOf(other)
+    const step = Math.min(7, (NH - 16) / Math.max(1, n - 1))
+    return pos.get(k)!.y + NH / 2 + (idx - (n - 1) / 2) * step
+  }
+
+  const paths = edges.map((e) => {
+    const a = pos.get(e.from)!
+    const b = pos.get(e.to)!
+    let d: string
+    if (colOf.get(e.from)! < colOf.get(e.to)!) {
+      const x1 = a.x + NW
+      const y1 = portY(e.from, 'out', e.to)
+      const x2 = b.x - 2
+      const y2 = portY(e.to, 'in', e.from)
+      const dx = Math.max(40, (x2 - x1) * 0.5)
+      d = `M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}`
+    } else if (colOf.get(e.from) === colOf.get(e.to)) {
+      // Same column (a cycle, or an entry point calling another): a bow on the right going down, on the left going up.
+      const down = b.y > a.y
+      const x = down ? a.x + NW : a.x
+      const bow = (down ? 1 : -1) * (30 + Math.abs(b.y - a.y) * 0.12)
+      const y1 = a.y + NH / 2 + (down ? 6 : -6)
+      const y2 = b.y + NH / 2 + (down ? -6 : 6)
+      const x2 = down ? x + 2 : x - 2
+      d = `M${x},${y1} C${x + bow},${y1} ${x + bow},${y2} ${x2},${y2}`
+    } else {
+      // Backwards (only inside a cycle collapsed across columns): loop over the top.
+      const x1 = a.x + NW / 2
+      const x2 = b.x + NW / 2
+      const top = Math.min(a.y, b.y) - 26
+      d = `M${x1},${a.y} C${x1},${top} ${x2},${top} ${x2},${b.y - 2}`
+    }
+    return { e, d }
+  })
+
+  return {
+    pos,
+    cols,
+    paths,
+    width,
+    height: PAD * 2 + HEAD + span,
+  }
+}

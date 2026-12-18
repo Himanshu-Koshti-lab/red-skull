@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { age, api, podHealth, type ClusterInfo } from '../api'
 import { readQuery, usePoll, writeQuery } from '../hooks'
 import Overview from './Overview'
@@ -55,11 +55,22 @@ export default function PodPanel({ namespace, name, cluster, onClose, canAct, no
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
 
+  const width = usePanelWidth()
+
   const s = detail.data?.summary
   const current = containers.find((c) => c.name === container)
 
   return (
-    <section className="panel card">
+    <section className={`panel card ${width.value ? 'sized' : ''}`} style={width.value ? { width: width.value } : undefined}>
+      <div
+        className={`panel-resize ${width.dragging ? 'active' : ''}`}
+        title="Drag to resize (double-click to reset)"
+        onPointerDown={width.start}
+        onPointerMove={width.move}
+        onPointerUp={width.end}
+        onPointerCancel={width.end}
+        onDoubleClick={width.reset}
+      />
       <div className="panel-head">
         <div className="panel-title">
           <div className="panel-name">
@@ -157,4 +168,47 @@ export default function PodPanel({ namespace, name, cluster, onClose, canAct, no
       </div>
     </section>
   )
+}
+
+const WIDTH_KEY = 'redskull.pod.width'
+const MIN_W = 380
+/** Room the view beside the panel keeps (list, graph or map). */
+const KEEP_W = 320
+
+/**
+ * The panel's width, dragged by its left edge and kept in localStorage. null: the default layout (the view beside
+ * it takes its usual share, the panel the rest). Double-click the edge to go back to that.
+ */
+function usePanelWidth() {
+  const [value, setValue] = useState<number | null>(() => {
+    const w = Number(localStorage.getItem(WIDTH_KEY))
+    return Number.isFinite(w) && w >= MIN_W ? w : null
+  })
+  const [dragging, setDragging] = useState(false)
+  const drag = useRef<{ x: number; w: number; max: number } | null>(null)
+  useEffect(() => {
+    if (value) localStorage.setItem(WIDTH_KEY, String(value))
+    else localStorage.removeItem(WIDTH_KEY)
+  }, [value])
+  return {
+    value,
+    dragging,
+    start: (e: ReactPointerEvent<HTMLDivElement>) => {
+      e.preventDefault()
+      const panel = e.currentTarget.parentElement!
+      const main = panel.parentElement!
+      e.currentTarget.setPointerCapture(e.pointerId)
+      drag.current = { x: e.clientX, w: panel.offsetWidth, max: Math.max(MIN_W, main.clientWidth - KEEP_W) }
+      setDragging(true)
+    },
+    move: (e: ReactPointerEvent) => {
+      const d = drag.current
+      if (d) setValue(Math.round(Math.min(d.max, Math.max(MIN_W, d.w - (e.clientX - d.x)))))
+    },
+    end: () => {
+      drag.current = null
+      setDragging(false)
+    },
+    reset: () => setValue(null),
+  }
 }

@@ -4,6 +4,27 @@ All notable changes to Red Skull. Versions follow [Semantic Versioning](https://
 
 ## [Unreleased]
 
+### Added
+- **Map view** (⇶ Map, next to List and Graph; `?view=map`): which app depends on which, as a left-to-right flow.
+  One node per app (`<app>-…-agent` workloads fold into their app), entry points on the left, the foundations
+  everything leans on (databases, Kafka, identity) on the right; cycles such as pgaas ↔ heimdall share a column.
+  Each node shows health, namespace, pods, restarts and a badge with how many apps rely on it. Clicking an app shows
+  its **blast radius**: what it needs, down the chain, in cyan, and what breaks if it fails in rose, with animated
+  links; the side panel lists direct calls (and where they were found), callers and both chains. With nothing
+  selected the panel ranks the apps by blast radius and shows the **health ripple**: apps whose dependencies are
+  failing or degraded are marked at risk. The filter highlights instead of hiding; apps outside the selected
+  namespaces show faded; apps without any connection are listed as Standalone. Double-click opens the app's pod.
+  The side panel's width is draggable by its left edge (kept per browser; double-click the edge to reset). In the light
+  theme the map is smoke blue, with darker namespace colours, instead of the dark space background.
+  Pan by dragging (from anywhere, nodes too: a click still selects) and zoom with the wheel around the pointer, the
+  − / + / fit buttons at the bottom right, or the keys + - 0. The map fits the canvas until you pan or zoom, and rows
+  spread out to use the canvas' height, so links overlap less. Namespace names on the nodes read in the plain text
+  colour (the stripe keeps the namespace colour).
+  Clicking an app on the map while a pod is open closes the pod panel and shows that app in the map's side panel (it
+  no longer stays on the previous pod).
+- **Pod panel width is draggable** (every view): drag its left edge; the list, graph or map beside it takes the rest.
+  Kept per browser; double-click the edge to go back to the default split.
+
 ### Changed
 - **kind dev runs the Spring profile `dev`** (`SPRING_PROFILES_ACTIVE=dev` in `deploy/overlays/dev/`), and **quick login
   is off**: the login page no longer lists accounts with their passwords, in kind or locally. The `dev` profile only
