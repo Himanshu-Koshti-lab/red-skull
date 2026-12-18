@@ -16,6 +16,10 @@ All notable changes to Red Skull. Versions follow [Semantic Versioning](https://
   namespaces show faded; apps without any connection are listed as Standalone. Double-click opens the app's pod.
   The side panel's width is draggable by its left edge (kept per browser; double-click the edge to reset). In the light
   theme the map is smoke blue, with darker namespace colours, instead of the dark space background.
+  Pan by dragging (from anywhere, nodes too: a click still selects) and zoom with the wheel around the pointer, the
+  − / + / fit buttons at the bottom right, or the keys + - 0. The map fits the canvas until you pan or zoom, and rows
+  spread out to use the canvas' height, so links overlap less. Namespace names on the nodes read in the plain text
+  colour (the stripe keeps the namespace colour).
 
 ## [1.11.0] - 2026-12-18
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { podHealth, type Connection, type Health, type PodSummary, type ScaledDown } from '../api'
 
 /*
@@ -53,7 +53,7 @@ const keyOf = (ns: string, app: string) => `${ns}/${app}`
 const badgeW = (n: number) => 12 + String(n).length * 8
 const short = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s)
 
-const NW = 214
+const NW = 232
 const NH = 50
 const COL_GAP = 92
 const ROW_GAP = 18
@@ -66,7 +66,13 @@ export default function DepMap({ allPods, scaledDown, connections, namespaces, s
   const side = useSideWidth()
 
   const model = useMemo(() => buildModel(allPods, scaledDown, connections ?? [], namespaces), [allPods, scaledDown, connections, namespaces])
-  const layout = useMemo(() => layoutMap(model.apps, model.edges), [model])
+  // A callback ref: the canvas mounts only after the data is in, and the observers must attach then.
+  const [canvas, setCanvas] = useState<HTMLDivElement | null>(null)
+  const size = useSize(canvas)
+  // Rows spread out to fill the canvas' shape, so links have room and the map uses the height it is given.
+  const aspect = size.w > 0 && size.h > 0 ? size.h / size.w : 0.5
+  const layout = useMemo(() => layoutMap(model.apps, model.edges, aspect), [model, aspect])
+  const zoom = usePanZoom(canvas, size, layout.width, layout.height)
   const reach = useMemo(() => reachability(model.apps, model.edges), [model])
 
   // A focus whose app went away (namespace switched, app deleted) counts as none.
@@ -96,17 +102,17 @@ export default function DepMap({ allPods, scaledDown, connections, namespaces, s
     return 'dim'
   }
 
-  const { pos, cols, width, height } = layout
+  const { pos, cols } = layout
   const total = model.apps.size
   const lonely = [...model.lonely.values()].sort((a, b) => a.key.localeCompare(b.key))
 
   return (
     <div className={`dep-map space ${compact ? 'compact' : ''}`}>
-      <div className="dm-canvas" onClick={() => setFocus(null)}>
+      <div ref={setCanvas} className={`dm-canvas ${zoom.panning ? 'panning' : ''}`} onClick={() => !zoom.dragged() && setFocus(null)} {...zoom.handlers}>
         {model.apps.size === 0 ? (
           <div className="space-empty">No app here talks to another app.</div>
         ) : (
-          <svg className="dm-svg" viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="xMidYMid meet">
+          <svg className="dm-svg" width={size.w} height={size.h}>
             <defs>
               {['base', 'needs', 'impacted'].map((m) => (
                 <marker key={m} id={`dm-arrow-${m}`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
@@ -114,6 +120,7 @@ export default function DepMap({ allPods, scaledDown, connections, namespaces, s
                 </marker>
               ))}
             </defs>
+            <g transform={`translate(${zoom.x},${zoom.y}) scale(${zoom.k})`}>
             {cols.map((_, i) => (
               <text key={i} className="dm-col-label" x={PAD + i * (NW + COL_GAP) + NW / 2} y={PAD - 6} textAnchor="middle">
                 {i === 0 ? 'ENTRY POINTS' : i === cols.length - 1 ? 'FOUNDATIONS' : `TIER ${i}`}
@@ -154,17 +161,18 @@ export default function DepMap({ allPods, scaledDown, connections, namespaces, s
                     onMouseLeave={() => setHover(null)}
                     onClick={(ev) => {
                       ev.stopPropagation()
+                      if (zoom.dragged()) return
                       setFocus(focus === a.key ? null : a.key)
                     }}
                     onDoubleClick={() => a.pods[0] && onSelect(a.pods[0])}
                   >
                     <title>{`${a.ns}/${a.name} — ${HEALTH_LABEL[a.health]}${risk ? `\nAt risk: depends on ${risk.map((k) => model.apps.get(k)!.name).join(', ')}` : ''}\n${deps} app${deps === 1 ? ' depends' : 's depend'} on it\nDouble-click: open its pod`}</title>
                     <rect className="dm-box" width={NW} height={NH} rx={11} />
-                    <rect className="dm-ns-stripe" x={0} y={9} width={3.5} height={NH - 18} rx={1.75} fill="var(--nsc)" />
+                    <rect className="dm-ns-stripe" x={0} y={9} width={4} height={NH - 18} rx={2} fill="var(--nsc)" />
                     <circle className="dm-dot" cx={17} cy={18} r={4.5} />
                     <text className="dm-name" x={28} y={22}>{short(a.name, deps ? 19 : 23)}</text>
                     <text className="dm-sub" x={14} y={39}>
-                      <tspan fill="var(--nsc)">{short(a.ns, 14)}</tspan>
+                      <tspan className="dm-ns-text">{short(a.ns, 14)}</tspan>
                       <tspan>{a.scaled ? ' · scaled to 0' : ` · ${a.pods.length} pod${a.pods.length === 1 ? '' : 's'}`}</tspan>
                       {restarts > 0 && <tspan className="dm-restarts">{` · ${restarts} restart${restarts === 1 ? '' : 's'}`}</tspan>}
                     </text>
@@ -180,7 +188,16 @@ export default function DepMap({ allPods, scaledDown, connections, namespaces, s
                 )
               })}
             </g>
+            </g>
           </svg>
+        )}
+        {model.apps.size > 0 && (
+          <div className="space-controls dm-controls" onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
+            <button onClick={() => zoom.zoomBy(1 / 1.25)} title="Zoom out (scroll down)">−</button>
+            <span className="space-zoom">{Math.round(zoom.k * 100)}%</span>
+            <button onClick={() => zoom.zoomBy(1.25)} title="Zoom in (scroll up)">+</button>
+            <button onClick={zoom.fit} title="Fit the whole map (0)">⤢</button>
+          </div>
         )}
         <div className="dm-legend">
           <span><i className="lg-line needs" /> needs</span>
@@ -188,7 +205,7 @@ export default function DepMap({ allPods, scaledDown, connections, namespaces, s
           <span><i className="lg-line helper" /> via sidecar / agent</span>
           <span><i className="lg-badge">n</i> apps that rely on it</span>
           <span><i className="lg-risk" /> at risk</span>
-          <span className="muted">click: blast radius · double-click: pod · Esc: clear</span>
+          <span className="muted">click: blast radius · double-click: pod · drag: pan · scroll: zoom · Esc: clear</span>
         </div>
       </div>
 
@@ -227,6 +244,121 @@ export default function DepMap({ allPods, scaledDown, connections, namespaces, s
       )}
     </div>
   )
+}
+
+/** The element's size, kept up to date. */
+function useSize(el: HTMLElement | null) {
+  const [size, setSize] = useState({ w: 0, h: 0 })
+  useLayoutEffect(() => {
+    if (!el) return
+    const ro = new ResizeObserver(() => setSize({ w: el.clientWidth, h: el.clientHeight }))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [el])
+  return size
+}
+
+const ZOOM_MIN = 0.25
+const ZOOM_MAX = 3
+
+/**
+ * Pan (drag the background) and zoom (wheel, around the pointer; + / − / fit buttons; keys + - 0). The map fits the
+ * canvas until the user pans or zooms; Fit goes back to that.
+ */
+function usePanZoom(el: HTMLElement | null, size: { w: number; h: number }, cw: number, ch: number) {
+  const [view, setView] = useState<{ k: number; x: number; y: number } | null>(null)
+  const drag = useRef<{ x: number; y: number; vx: number; vy: number; moved: boolean } | null>(null)
+  const moved = useRef(false)
+  const [panning, setPanning] = useState(false)
+
+  const fitView = useMemo(() => {
+    if (!size.w || !size.h) return { k: 1, x: 0, y: 0 }
+    // The legend sits at the bottom: keep the map above it.
+    const k = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.min(size.w / cw, (size.h - 44) / ch)))
+    return { k, x: (size.w - cw * k) / 2, y: (size.h - 44 - ch * k) / 2 }
+  }, [size.w, size.h, cw, ch])
+  const v = view ?? fitView
+
+  const zoomAt = useCallback(
+    (factor: number, px: number, py: number) => {
+      setView((cur) => {
+        const c = cur ?? fitView
+        const k = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, c.k * factor))
+        return { k, x: px - ((px - c.x) * k) / c.k, y: py - ((py - c.y) * k) / c.k }
+      })
+    },
+    [fitView],
+  )
+
+  // Wheel zoom needs a non-passive listener to stop the page from scrolling.
+  useEffect(() => {
+    if (!el) return
+    const onWheel = (e: WheelEvent) => {
+      if ((e.target as Element).closest('.dm-legend, .dm-controls')) return
+      e.preventDefault()
+      const r = el.getBoundingClientRect()
+      zoomAt(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)), e.clientX - r.left, e.clientY - r.top)
+    }
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => el.removeEventListener('wheel', onWheel)
+  }, [el, zoomAt])
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.target as Element)?.closest?.('input, textarea')) return
+      if (e.key === '+' || e.key === '=') zoomAt(1.25, size.w / 2, size.h / 2)
+      else if (e.key === '-') zoomAt(1 / 1.25, size.w / 2, size.h / 2)
+      else if (e.key === '0') setView(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [zoomAt, size.w, size.h])
+
+  const handlers = {
+    onPointerDown: (e: ReactPointerEvent<HTMLDivElement>) => {
+      // Panning may start anywhere, nodes included; the pointer is captured only once it really moves, so a
+      // plain click still reaches the node.
+      if (e.button !== 0 || (e.target as Element).closest('.dm-legend, .dm-controls')) return
+      moved.current = false
+      drag.current = { x: e.clientX, y: e.clientY, vx: v.x, vy: v.y, moved: false }
+    },
+    onPointerMove: (e: ReactPointerEvent<HTMLDivElement>) => {
+      const d = drag.current
+      if (!d) return
+      const dx = e.clientX - d.x
+      const dy = e.clientY - d.y
+      if (!d.moved && Math.hypot(dx, dy) < 4) return
+      if (!d.moved) {
+        setPanning(true)
+        e.currentTarget.setPointerCapture(e.pointerId)
+      }
+      d.moved = true
+      moved.current = true
+      setView({ k: v.k, x: d.vx + dx, y: d.vy + dy })
+    },
+    onPointerUp: () => {
+      drag.current = null
+      setPanning(false)
+    },
+    onPointerCancel: () => {
+      drag.current = null
+      setPanning(false)
+    },
+  }
+
+  return {
+    ...v,
+    panning,
+    handlers,
+    /** True right after a pan: the click that ends it must not clear the selection. */
+    dragged: () => {
+      const m = moved.current
+      moved.current = false
+      return m
+    },
+    zoomBy: (f: number) => zoomAt(f, size.w / 2, size.h / 2),
+    fit: () => setView(null),
+  }
 }
 
 const SIDE_KEY = 'redskull.map.side'
@@ -528,7 +660,7 @@ function reachability(apps: Map<string, MApp>, edges: MEdge[]) {
  * a foundation, flipped, so foundations line up on the right. Rows: grouped by namespace, then a few barycenter
  * sweeps to cut crossings.
  */
-function layoutMap(apps: Map<string, MApp>, edges: MEdge[]) {
+function layoutMap(apps: Map<string, MApp>, edges: MEdge[], aspect: number) {
   const keys = [...apps.keys()].sort()
   const out = new Map<string, string[]>(keys.map((k) => [k, []]))
   const inc = new Map<string, string[]>(keys.map((k) => [k, []]))
@@ -607,12 +739,18 @@ function layoutMap(apps: Map<string, MApp>, edges: MEdge[]) {
   }
 
   const tallest = Math.max(1, ...cols.map((col) => col.length))
-  const span = tallest * (NH + ROW_GAP) - ROW_GAP
+  const width = PAD * 2 + cols.length * NW + (cols.length - 1) * COL_GAP + 40
+  // As much room between rows as the canvas' shape allows (at least ROW_GAP, at most a node and a half).
+  const want = width * aspect - PAD * 2 - HEAD - tallest * NH
+  const gap = tallest > 1 ? Math.min(NH * 1.5, Math.max(ROW_GAP, want / (tallest - 1))) : ROW_GAP
+  const span = tallest * (NH + gap) - gap
   const pos = new Map<string, { x: number; y: number }>()
   cols.forEach((col, ci) => {
-    const colSpan = col.length * (NH + ROW_GAP) - ROW_GAP
+    // A shorter column spreads over the same height, so its links run flatter.
+    const g = col.length > 1 ? Math.min((span - col.length * NH) / (col.length - 1), gap * 1.6) : gap
+    const colSpan = col.length * (NH + g) - g
     const top = PAD + HEAD - 10 + (span - colSpan) / 2
-    col.forEach((k, r) => pos.set(k, { x: PAD + ci * (NW + COL_GAP), y: top + r * (NH + ROW_GAP) }))
+    col.forEach((k, r) => pos.set(k, { x: PAD + ci * (NW + COL_GAP), y: top + r * (NH + g) }))
   })
 
   // Spread the ends of a node's links along its side so they don't all meet in one point.
@@ -659,7 +797,7 @@ function layoutMap(apps: Map<string, MApp>, edges: MEdge[]) {
     pos,
     cols,
     paths,
-    width: PAD * 2 + cols.length * NW + (cols.length - 1) * COL_GAP + 40,
+    width,
     height: PAD * 2 + HEAD + span,
   }
 }

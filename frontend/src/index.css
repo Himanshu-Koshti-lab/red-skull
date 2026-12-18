@@ -936,7 +936,11 @@ button
 .dep-map { flex: 1; min-width: 0; display: flex; position: relative; overflow: hidden; --dm-needs: #22d3ee; --dm-impacted: #fb7185; }
 .main.split .dep-map { flex: 0 0 min(55%, 900px); }
 .dm-canvas { flex: 1; min-width: 0; position: relative; display: flex; flex-direction: column; }
-.dm-svg { flex: 1; min-height: 0; width: 100%; height: 100%; display: block; padding: 8px 8px 40px; user-select: none; }
+.dm-canvas { cursor: grab; touch-action: none; overflow: hidden; }
+.dm-canvas.panning { cursor: grabbing; }
+.dm-svg { position: absolute; inset: 0; display: block; user-select: none; }
+.dm-controls { left: auto; right: 12px; bottom: 12px; }
+.dm-legend, .dm-controls { cursor: default; }
 .dm-col-label { fill: var(--sp-dim); font-size: 10px; font-weight: 700; letter-spacing: 1.6px; opacity: .7; }
 
 .dm-node { cursor: pointer; transition: opacity .18s; }
@@ -950,7 +954,9 @@ button
 .dm-node.ok .dm-dot { fill: var(--sp-ok); } .dm-node.warn .dm-dot { fill: var(--sp-warn); } .dm-node.bad .dm-dot { fill: var(--sp-bad); }
 .dm-node.bad .dm-dot { animation: dm-pulse 1.4s ease-in-out infinite; }
 .dm-name { fill: var(--sp-text); font-size: 13px; font-weight: 700; pointer-events: none; }
-.dm-sub { fill: var(--sp-dim); font-size: 10px; pointer-events: none; }
+.dm-sub { fill: var(--sp-dim); font-size: 10.5px; pointer-events: none; }
+/* The namespace reads in plain text colour; the stripe on the left carries its colour. */
+.dm-ns-text { fill: var(--sp-text); font-weight: 600; opacity: .85; }
 .dm-restarts { fill: var(--sp-warn); }
 .dm-badge rect { fill: rgba(251, 113, 133, .16); stroke: rgba(251, 113, 133, .5); stroke-width: 1; }
 .dm-badge text { fill: #fecdd3; font-size: 11px; font-weight: 800; pointer-events: none; }
@@ -980,6 +986,7 @@ button
 @media (prefers-reduced-motion: reduce) { .dm-edge.needs, .dm-edge.impacted, .dm-node.bad .dm-dot { animation: none; } }
 
 .dm-legend {
+  max-width: calc(100% - 200px);
   position: absolute; left: 12px; bottom: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 6px 12px;
   font-size: 11px; color: var(--sp-dim); background: rgba(14, 14, 28, .78); border: 1px solid var(--sp-line); border-radius: 9px;
   backdrop-filter: blur(6px);
@@ -1086,3 +1093,6 @@ button
 :root[data-theme='light'] .dep-map .nsc-2 { --nsc: #be185d; } :root[data-theme='light'] .dep-map .nsc-3 { --nsc: #b45309; }
 :root[data-theme='light'] .dep-map .nsc-4 { --nsc: #047857; } :root[data-theme='light'] .dep-map .nsc-5 { --nsc: #1d4ed8; }
 :root[data-theme='light'] .dep-map .nsc-6 { --nsc: #c2410c; } :root[data-theme='light'] .dep-map .nsc-7 { --nsc: #a21caf; }
+
+:root[data-theme='light'] .dep-map .space-controls { background: rgba(244, 247, 251, .88); }
+:root[data-theme='light'] .dep-map .space-controls button:hover:not(:disabled) { background: rgba(51, 75, 110, .08); color: var(--sp-text); }
