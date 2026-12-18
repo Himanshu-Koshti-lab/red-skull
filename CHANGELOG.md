@@ -14,6 +14,8 @@ All notable changes to Red Skull. Versions follow [Semantic Versioning](https://
   selected the panel ranks the apps by blast radius and shows the **health ripple**: apps whose dependencies are
   failing or degraded are marked at risk. The filter highlights instead of hiding; apps outside the selected
   namespaces show faded; apps without any connection are listed as Standalone. Double-click opens the app's pod.
+  The side panel's width is draggable by its left edge (kept per browser; double-click the edge to reset). In the light
+  theme the map is smoke blue, with darker namespace colours, instead of the dark space background.
 
 ## [1.11.0] - 2026-12-18
 

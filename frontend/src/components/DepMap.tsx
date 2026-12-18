@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { podHealth, type Connection, type Health, type PodSummary, type ScaledDown } from '../api'
 
 /*
@@ -47,7 +47,8 @@ interface MEdge {
 
 const SEVERITY: Record<Health, number> = { bad: 3, warn: 2, ok: 1, idle: 0 }
 const HEALTH_LABEL: Record<Health, string> = { ok: 'Healthy', warn: 'Degraded', bad: 'Failing', idle: 'No pods' }
-const NS_COLORS = ['#a78bfa', '#22d3ee', '#f472b6', '#fbbf24', '#34d399', '#60a5fa', '#fb923c', '#e879f9']
+/** Namespace colours come from CSS (.nsc-0 … .nsc-7, one set per theme); this is how many there are. */
+const NS_COLORS = 8
 const keyOf = (ns: string, app: string) => `${ns}/${app}`
 const badgeW = (n: number) => 12 + String(n).length * 8
 const short = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s)
@@ -62,6 +63,7 @@ const HEAD = 34
 export default function DepMap({ allPods, scaledDown, connections, namespaces, search, loading, error, onSelect, compact }: Props) {
   const [picked, setFocus] = useState<string | null>(null)
   const [hover, setHover] = useState<string | null>(null)
+  const side = useSideWidth()
 
   const model = useMemo(() => buildModel(allPods, scaledDown, connections ?? [], namespaces), [allPods, scaledDown, connections, namespaces])
   const layout = useMemo(() => layoutMap(model.apps, model.edges), [model])
@@ -134,6 +136,7 @@ export default function DepMap({ allPods, scaledDown, connections, namespaces, s
                 const restarts = a.pods.reduce((n, x) => n + x.restarts, 0)
                 const cls = [
                   'dm-node',
+                  model.nsColor.get(a.ns),
                   a.health,
                   a.outside && 'outside',
                   a.scaled && 'scaled',
@@ -155,13 +158,13 @@ export default function DepMap({ allPods, scaledDown, connections, namespaces, s
                     }}
                     onDoubleClick={() => a.pods[0] && onSelect(a.pods[0])}
                   >
-                    <title>{`${a.ns}/${a.name} — ${HEALTH_LABEL[a.health]}${risk ? `\nAt risk: depends on ${risk.map((k) => model.apps.get(k)!.name).join(', ')}` : ''}\n${deps} app${deps === 1 ? '' : 's'} depend on it\nDouble-click: open its pod`}</title>
+                    <title>{`${a.ns}/${a.name} — ${HEALTH_LABEL[a.health]}${risk ? `\nAt risk: depends on ${risk.map((k) => model.apps.get(k)!.name).join(', ')}` : ''}\n${deps} app${deps === 1 ? ' depends' : 's depend'} on it\nDouble-click: open its pod`}</title>
                     <rect className="dm-box" width={NW} height={NH} rx={11} />
-                    <rect className="dm-ns-stripe" x={0} y={9} width={3.5} height={NH - 18} rx={1.75} fill={model.nsColor.get(a.ns)} />
+                    <rect className="dm-ns-stripe" x={0} y={9} width={3.5} height={NH - 18} rx={1.75} fill="var(--nsc)" />
                     <circle className="dm-dot" cx={17} cy={18} r={4.5} />
                     <text className="dm-name" x={28} y={22}>{short(a.name, deps ? 19 : 23)}</text>
                     <text className="dm-sub" x={14} y={39}>
-                      <tspan fill={model.nsColor.get(a.ns)}>{short(a.ns, 14)}</tspan>
+                      <tspan fill="var(--nsc)">{short(a.ns, 14)}</tspan>
                       <tspan>{a.scaled ? ' · scaled to 0' : ` · ${a.pods.length} pod${a.pods.length === 1 ? '' : 's'}`}</tspan>
                       {restarts > 0 && <tspan className="dm-restarts">{` · ${restarts} restart${restarts === 1 ? '' : 's'}`}</tspan>}
                     </text>
@@ -190,7 +193,17 @@ export default function DepMap({ allPods, scaledDown, connections, namespaces, s
       </div>
 
       {!compact && (
-        <aside className="dm-side" onClick={(e) => e.stopPropagation()}>
+        <aside className="dm-side" style={{ width: side.width }} onClick={(e) => e.stopPropagation()}>
+          <div
+            className={`dm-side-resize ${side.dragging ? 'active' : ''}`}
+            title="Drag to resize (double-click to reset)"
+            onPointerDown={side.start}
+            onPointerMove={side.move}
+            onPointerUp={side.end}
+            onPointerCancel={side.end}
+            onDoubleClick={side.reset}
+          />
+          <div className="dm-side-scroll">
           {sel ? (
             <AppDetail app={sel} model={model} reach={reach} onPick={setFocus} onSelect={onSelect} total={total} />
           ) : (
@@ -209,10 +222,46 @@ export default function DepMap({ allPods, scaledDown, connections, namespaces, s
               </div>
             </div>
           )}
+          </div>
         </aside>
       )}
     </div>
   )
+}
+
+const SIDE_KEY = 'redskull.map.side'
+const SIDE_W = 290
+const SIDE_MIN = 240
+
+/** The side panel's width: dragged by its left edge, kept in localStorage, double-click resets it. */
+function useSideWidth() {
+  const [width, setWidth] = useState(() => {
+    const w = Number(localStorage.getItem(SIDE_KEY))
+    return Number.isFinite(w) && w >= SIDE_MIN ? w : SIDE_W
+  })
+  const drag = useRef<{ x: number; w: number; max: number } | null>(null)
+  const [dragging, setDragging] = useState(false)
+  useEffect(() => {
+    localStorage.setItem(SIDE_KEY, String(width))
+  }, [width])
+  const start = (e: ReactPointerEvent<HTMLDivElement>) => {
+    e.preventDefault()
+    e.stopPropagation()
+    const aside = e.currentTarget.parentElement!
+    const max = Math.max(SIDE_MIN, (aside.parentElement?.clientWidth ?? 1200) * 0.7)
+    e.currentTarget.setPointerCapture(e.pointerId)
+    drag.current = { x: e.clientX, w: aside.offsetWidth, max }
+    setDragging(true)
+  }
+  const move = (e: ReactPointerEvent) => {
+    const d = drag.current
+    if (d) setWidth(Math.round(Math.min(d.max, Math.max(SIDE_MIN, d.w - (e.clientX - d.x)))))
+  }
+  const end = () => {
+    drag.current = null
+    setDragging(false)
+  }
+  return { width, dragging, start, move, end, reset: () => setWidth(SIDE_W) }
 }
 
 type Model = ReturnType<typeof buildModel>
@@ -289,7 +338,7 @@ function AppDetail({ app, model, reach, onPick, onSelect, total }: {
           <div>
             <div className="dm-title">{app.name}</div>
             <div className="muted">
-              <span style={{ color: model.nsColor.get(app.ns) }}>{app.ns}</span> · {HEALTH_LABEL[app.health]}
+              <span className={model.nsColor.get(app.ns)} style={{ color: 'var(--nsc)' }}>{app.ns}</span> · {HEALTH_LABEL[app.health]}
             </div>
           </div>
           <button className="icon" onClick={() => onPick(null)} title="Clear (Esc)">✕</button>
@@ -412,7 +461,7 @@ function buildModel(allPods: PodSummary[], scaledDown: ScaledDown[], connections
   const lonely = new Map([...every].filter(([k, a]) => !apps.has(k) && !a.outside))
 
   const nsColor = new Map<string, string>()
-  ;[...new Set([...every.values()].map((a) => a.ns))].sort().forEach((ns, i) => nsColor.set(ns, NS_COLORS[i % NS_COLORS.length]))
+  ;[...new Set([...every.values()].map((a) => a.ns))].sort().forEach((ns, i) => nsColor.set(ns, `nsc-${i % NS_COLORS}`))
   return { apps, edges, lonely, nsColor }
 }
 

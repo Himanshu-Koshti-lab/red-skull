@@ -46,6 +46,7 @@ All screenshots from the `screenshots/` folder, in file order.
 - [Profile menu](#profile-menu)
 - [Map view](#map-view)
 - [Map blast radius](#map-blast-radius)
+- [Map light](#map-light)
 
 ## Login
 
@@ -222,3 +223,7 @@ All screenshots from the `screenshots/` folder, in file order.
 ## Map blast radius
 
 ![Map blast radius](screenshots/44-map-blast-radius.png)
+
+## Map light
+
+![Map light](screenshots/45-map-light.png)
