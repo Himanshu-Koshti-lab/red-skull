@@ -4,6 +4,8 @@ All notable changes to Red Skull. Versions follow [Semantic Versioning](https://
 
 ## [Unreleased]
 
+## [1.12.0] - 2026-12-18
+
 ### Added
 - **Map view** (⇶ Map, next to List and Graph; `?view=map`): which app depends on which, as a left-to-right flow.
   One node per app (`<app>-…-agent` workloads fold into their app), entry points on the left, the foundations
@@ -293,7 +295,8 @@ First release.
 - Dev-profile quick login.
 - Dockerfile, in-cluster manifest with RBAC, Makefile.
 
-[Unreleased]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.11.0...HEAD
+[Unreleased]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.12.0...HEAD
+[1.12.0]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.11.0...v1.12.0
 [1.11.0]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.10.0...v1.11.0
 [1.10.0]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.9.0...v1.10.0
 [1.9.0]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.8.0...v1.9.0
