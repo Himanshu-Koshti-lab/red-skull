@@ -24,7 +24,7 @@ the database is the source of truth and the env vars are ignored for that user. 
 
 ## Password change
 
-Sidebar → **Settings** → **Change password**. Like sign-in, nothing readable leaves the browser:
+Profile menu (your avatar, top right) → **Settings** → **Change password**. Like sign-in, nothing readable leaves the browser:
 
 ```
 Browser                                              Red Skull

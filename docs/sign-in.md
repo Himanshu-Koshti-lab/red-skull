@@ -1,6 +1,6 @@
 # Sign-in and session
 
-Signing in, what the sidebar shows about your session, changing your password, and the theme. How login is
+Signing in, what the profile menu shows about your session, changing your password, and the theme. How login is
 protected is covered in [security.md](security.md).
 
 ## Signing in
@@ -33,17 +33,20 @@ Setup: register a confidential app `red-skull` at Heimdall (My apps) with the re
 `http://localhost:8091/login/oauth2/code/heimdall` (kind), `http://localhost:8090/...` and
 `http://localhost:5173/...` (local), then `make heimdall-secret`. Settings in [configuration.md](configuration.md).
 
-## Your session in the sidebar
+## Your session in the profile menu
 
-The bottom of the sidebar shows who you are: your name, your role (`ADMIN` can reveal Secrets and read runtime
+Your avatar at the top right of the toolbar opens the profile menu. It shows who you are: your name, your role (`ADMIN` can reveal Secrets and read runtime
 env; `VIEWER` is read-only with Secrets masked) and, when there were any, a ⚠ warning with the wrong passwords on
-*your* account since your previous sign-in (click it for the details). When and where you signed in, your previous
+*your* account since your previous sign-in (click it for the details; the avatar has an amber dot meanwhile). The
+menu also has the theme switch, **Settings** and **Sign out**, and closes on Escape or a click elsewhere. When and where you signed in, your previous
 sign-in, when your password was set and the idle limit (30 minutes by default) are in **Settings → Sign-in
 details**, so they are said once.
 
+![Profile menu: name, role, theme, Settings, Sign out](screenshots/42-profile-menu.png)
+
 ## Settings
 
-Sidebar → **Settings** opens a dialog with two tabs: **Sign-in details** and **Change password**.
+Profile menu → **Settings** opens a dialog with two tabs: **Sign-in details** and **Change password**.
 
 ### Change password
 
@@ -71,7 +74,7 @@ The sidebar shows the short version.
 
 ## Theme
 
-The **Dark / Light** switch is in the sidebar, above *Settings*, and at the top right of the login page.
+The **Dark / Light** switch is in the profile menu (your avatar, top right) and at the top right of the login page.
 Your browser remembers the choice. Until you pick one, Red Skull follows your OS setting.
 
 | Login | Landing page |

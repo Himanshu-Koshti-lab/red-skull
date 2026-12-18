@@ -1,7 +1,5 @@
 import { useEffect, useState } from 'react'
-import { age, type Health, type Me, type NamespaceInfo } from '../api'
-import SettingsDialog from './SettingsDialog'
-import { ThemeSwitch } from '../theme'
+import { type Health, type NamespaceInfo } from '../api'
 
 export interface NsStat {
   pods: number
@@ -9,7 +7,6 @@ export interface NsStat {
 }
 
 interface Props {
-  me: Me
   namespaces: NamespaceInfo[]
   stats: Map<string, NsStat>
   total: NsStat
@@ -20,7 +17,6 @@ interface Props {
   onPickSet: (names: string[]) => void
   /** Namespaces whose workloads were all paused (scaled to 0 by Pause). */
   paused: Set<string>
-  onSignOut: () => void
 }
 
 const SEVERITY: Record<Health, number> = { bad: 3, warn: 2, ok: 1, idle: 0 }
@@ -97,7 +93,8 @@ function useCollapsed() {
 }
 
 /**
- * Left rail: brand, namespace navigation and the signed-in session. Collapses to a narrow rail of icons (names in
+ * Left rail: brand and namespace navigation. The signed-in user, theme and sign-out are in the profile menu at the
+ * top right (UserMenu). Collapses to a narrow rail of icons (names in
  * tooltips) with the « button or Ctrl+B.
  */
 export default function Sidebar(props: Props) {
@@ -105,7 +102,7 @@ export default function Sidebar(props: Props) {
   return collapsed ? <CollapsedSidebar {...props} onExpand={toggle} /> : <ExpandedSidebar {...props} onCollapse={toggle} />
 }
 
-function ExpandedSidebar({ me, namespaces, stats, total, current, onPick, onPickSet, paused, onSignOut, onCollapse }: Props & { onCollapse: () => void }) {
+function ExpandedSidebar({ namespaces, stats, total, current, onPick, onPickSet, paused, onCollapse }: Props & { onCollapse: () => void }) {
   const [filter, setFilter] = useState('')
   const q = filter.trim().toLowerCase()
   const list = namespaces.filter((n) => !q || [n.name, n.group ?? '', n.env ?? ''].some((s) => s.toLowerCase().includes(q)))
@@ -191,20 +188,17 @@ function ExpandedSidebar({ me, namespaces, stats, total, current, onPick, onPick
         {list.length === 0 && q && <div className="sb-empty">No namespace matches.</div>}
       </nav>
 
-      <Session me={me} onSignOut={onSignOut} />
     </aside>
   )
 }
 
 /**
- * The collapsed rail: All, one item per group (or per namespace when none has a group), the environments, and the
- * session as icons. The same picks as the full sidebar; names, pod counts and health are in the tooltips.
+ * The collapsed rail: All, one item per group (or per namespace when none has a group) and the environments, as
+ * icons. The same picks as the full sidebar; names, pod counts and health are in the tooltips.
  */
-function CollapsedSidebar({ me, namespaces, stats, total, current, onPick, onPickSet, paused, onSignOut, onExpand }: Props & { onExpand: () => void }) {
-  const [settingsOpen, setSettingsOpen] = useState(false)
+function CollapsedSidebar({ namespaces, stats, total, current, onPick, onPickSet, paused, onExpand }: Props & { onExpand: () => void }) {
   const grouped = namespaces.some((n) => n.group)
   const envs = environments(namespaces)
-  const failed = me.failedAttemptsSincePrevious
   return (
     <aside className="sidebar collapsed" aria-label="Sidebar (collapsed)">
       <div className="sb-brand">
@@ -273,26 +267,6 @@ function CollapsedSidebar({ me, namespaces, stats, total, current, onPick, onPic
         )}
       </nav>
 
-      <div className="sb-session">
-        {failed > 0 && (
-          <span className="rail-alert" title={`${failed} failed sign-in attempt${failed > 1 ? 's' : ''} before this login`} role="img" aria-label="Failed sign-in attempts">
-            ⚠
-          </span>
-        )}
-        <button
-          className="avatar avatar-btn"
-          onClick={() => setSettingsOpen(true)}
-          title={`${me.username} (${me.roles.join(', ')}) · signed in ${age(me.loginAt)} ago: Settings`}
-          aria-label="Settings"
-        >
-          {me.username.slice(0, 1).toUpperCase()}
-        </button>
-        <ThemeSwitch compact />
-        <button className="icon-btn rail-signout" onClick={onSignOut} title="Sign out" aria-label="Sign out">
-          ⏻
-        </button>
-      </div>
-      {settingsOpen && <SettingsDialog me={me} onClose={() => setSettingsOpen(false)} onPasswordChanged={() => setSettingsOpen(false)} />}
     </aside>
   )
 }
@@ -339,42 +313,5 @@ function NsItem({
       {paused && <span className="tag paused" title="Paused: its apps are scaled to 0. Select it and click Resume.">paused</span>}
       <span className="ns-num">{stat.pods}</span>
     </button>
-  )
-}
-
-/** The signed-in user. Sign-in times, history and the idle limit are in Settings, said once there. */
-function Session({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
-  const [settingsOpen, setSettingsOpen] = useState(false)
-  return (
-    <div className="sb-session">
-      {me.failedAttemptsSincePrevious > 0 && (
-        <button className="sb-alert" onClick={() => setSettingsOpen(true)} title="See the sign-in details">
-          ⚠ {me.failedAttemptsSincePrevious} failed sign-in attempt{me.failedAttemptsSincePrevious > 1 ? 's' : ''} before this login
-          {me.lastFailedAt ? ` (latest ${age(me.lastFailedAt)} ago)` : ''}
-        </button>
-      )}
-      <div className="sb-user">
-        <span className="avatar">{me.username.slice(0, 1).toUpperCase()}</span>
-        <div className="sb-user-main">
-          <div className="sb-user-name">
-            {me.username}
-            {me.roles.map((r) => (
-              <span key={r} className={`tag ${r === 'ADMIN' ? 'admin' : ''}`}>
-                {r}
-              </span>
-            ))}
-          </div>
-          <div className="sb-user-cap">{me.admin ? 'Reveal secrets, restart, scale & delete pods' : 'Read-only · secrets masked'}</div>
-        </div>
-      </div>
-      <ThemeSwitch />
-      <div className="sb-actions">
-        <button onClick={() => setSettingsOpen(true)}>Settings</button>
-        <button className="sb-signout" onClick={onSignOut}>
-          Sign out
-        </button>
-      </div>
-      {settingsOpen && <SettingsDialog me={me} onClose={() => setSettingsOpen(false)} onPasswordChanged={() => setSettingsOpen(false)} />}
-    </div>
   )
 }

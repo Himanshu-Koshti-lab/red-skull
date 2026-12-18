@@ -43,6 +43,7 @@ All screenshots from the `screenshots/` folder, in file order.
 - [Graph secret](#graph-secret)
 - [Graph open all](#graph-open-all)
 - [List port column](#list-port-column)
+- [Profile menu](#profile-menu)
 
 ## Login
 
@@ -207,3 +208,7 @@ All screenshots from the `screenshots/` folder, in file order.
 ## List port column
 
 ![List port column](screenshots/41-list-port-column.png)
+
+## Profile menu
+
+![Profile menu](screenshots/42-profile-menu.png)

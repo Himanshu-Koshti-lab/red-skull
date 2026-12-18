@@ -6,6 +6,7 @@ import AppGraph from './AppGraph'
 import PodList from './PodList'
 import PodPanel from './PodPanel'
 import Sidebar, { type NsStat } from './Sidebar'
+import UserMenu from './UserMenu'
 
 const SEVERITY: Record<Health, number> = { bad: 3, warn: 2, ok: 1, idle: 0 }
 
@@ -169,7 +170,6 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
   return (
     <div className="shell">
       <Sidebar
-        me={me}
         namespaces={namespaces.data ?? []}
         stats={nsStats.m}
         total={nsStats.total}
@@ -177,7 +177,6 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
         onPick={pickNs}
         onPickSet={pickSet}
         paused={pausedNs}
-        onSignOut={onSignOut}
       />
 
       <div className="workspace">
@@ -213,6 +212,7 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
               ✦ Graph
             </button>
           </div>
+          <UserMenu me={me} onSignOut={onSignOut} />
         </header>
 
         <main className={selected ? 'main split' : 'main'}>
