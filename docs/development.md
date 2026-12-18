@@ -10,7 +10,7 @@ the local backend uses the same PGaas database, through `scripts/pgaas-db.sh` (k
 ## Dev loop
 
 ```bash
-make backend      # terminal 1: Spring Boot on :8090, dev profile (quick-login on), PGaas database
+make backend      # terminal 1: Spring Boot on :8090, dev profile, PGaas database
 make frontend     # terminal 2: Vite on :5173 with hot reload, proxies /api → :8090
 ```
 
@@ -70,7 +70,7 @@ frontend/                        React 19 + TypeScript + Vite
 deploy/
   base/red-skull.yaml            in-cluster install + RBAC (Kustomize base, no namespace)
   base/pgaas-agent.yaml          pgaas-agent: gets the database from PGaas, writes Secret red-skull-db
-  overlays/dev/                  namespace infra-dev, the agent's PGaas address, dev quick login
+  overlays/dev/                  namespace infra-dev, the agent's PGaas address, Spring profile dev
   kind-cluster.yaml              1 control plane + 2 workers
 scripts/pgaas-db.sh              local runs: reads red-skull-db, port-forwards PGaas's PostgreSQL
 docs/                            this documentation + screenshots

@@ -114,8 +114,7 @@ sudo pacman -S --needed jdk-openjdk nodejs npm
 make run              # build the UI and the jar, connect to the PGaas database, start on http://localhost:8090
 ```
 
-Sign in with the same accounts as in the cluster. The dev quick-login lists a seed account only while its dev
-password (`admin@dev` or `viewer@dev`) still works. For hot reload, see [development.md](development.md).
+Sign in with the same accounts as in the cluster (the login page lists no accounts: quick-login is off). For hot reload, see [development.md](development.md).
 
 ## 7. Check that it works
 

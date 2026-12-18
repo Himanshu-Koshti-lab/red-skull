@@ -20,7 +20,7 @@ patches:
                 env:
                   - {name: PGAAS_ENV, value: dev}
                   - {name: PGAAS_URL, value: "http://pgaas.infra-dev.svc.cluster.local:8090"}
-  # Development only: the login page lists the seeded users with their passwords (docs/security.md).
+  # Spring profile dev (application-dev.properties); quick login stays off (docs/security.md).
   - target: {kind: Deployment, name: red-skull}
     patch: |-
       apiVersion: apps/v1
@@ -32,7 +32,7 @@ patches:
             containers:
               - name: red-skull
                 env:
-                  - {name: REDSKULL_SECURITY_DEV_QUICK_LOGIN, value: "true"}
+                  - {name: SPRING_PROFILES_ACTIVE, value: dev}
                   # Sign in with Heimdall: the issuer browsers use (its port-forward) and its in-cluster address.
                   - {name: HEIMDALL_ISSUER, value: "http://localhost:8196"}
                   - {name: HEIMDALL_URL, value: "http://heimdall.infra-dev.svc.cluster.local:8096"}

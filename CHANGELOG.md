@@ -25,6 +25,12 @@ All notable changes to Red Skull. Versions follow [Semantic Versioning](https://
 - **Pod panel width is draggable** (every view): drag its left edge; the list, graph or map beside it takes the rest.
   Kept per browser; double-click the edge to go back to the default split.
 
+### Changed
+- **kind dev runs the Spring profile `dev`** (`SPRING_PROFILES_ACTIVE=dev` in `deploy/overlays/dev/`), and **quick login
+  is off**: the login page no longer lists accounts with their passwords, in kind or locally. The `dev` profile only
+  sets known seed passwords for users not yet in the database. `REDSKULL_SECURITY_DEV_QUICK_LOGIN=true` still turns
+  quick login on for a local run.
+
 ## [1.11.0] - 2026-12-18
 
 ### Changed
