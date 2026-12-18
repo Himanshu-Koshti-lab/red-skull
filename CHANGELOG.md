@@ -4,6 +4,16 @@ All notable changes to Red Skull. Versions follow [Semantic Versioning](https://
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-18
+
+### Changed
+- **Profile menu at the top right.** Your avatar at the right end of the toolbar opens a menu with who you are (name,
+  role, what the role may do), the **Dark / Light** switch, **Settings** and **Sign out**. It closes on Escape or a
+  click elsewhere. Failed sign-in attempts since your last login show as an amber dot on the avatar and a line in the
+  menu. The sidebar no longer has the session block at its foot (nor the collapsed rail's avatar, theme and sign-out
+  icons): it is namespace navigation only. Below 1600 px the cluster strip hides its grey notes (still in the
+  tooltips) so the toolbar stays on one row.
+
 ## [1.10.0] - 2026-12-18
 
 ### Added
@@ -256,7 +266,9 @@ First release.
 - Dev-profile quick login.
 - Dockerfile, in-cluster manifest with RBAC, Makefile.
 
-[Unreleased]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.9.0...HEAD
+[Unreleased]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.11.0...HEAD
+[1.11.0]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.10.0...v1.11.0
+[1.10.0]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.9.0...v1.10.0
 [1.9.0]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.6.1...v1.7.0

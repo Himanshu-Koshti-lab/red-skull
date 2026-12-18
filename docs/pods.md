@@ -29,9 +29,8 @@ A URL that names no namespace opens on the **default namespaces**, *infra-dev* a
 - **Collapse:** **«** next to the brand, or **Ctrl+B** (⌘B), folds the sidebar into a 60 px rail; **»** or Ctrl+B
   expands it again. The rail has the same picks as the full list. *◎* is all namespaces. Each group gets its first
   three letters (*INF*, *PRO*, *OTH*) with its health dot; without groups, each namespace gets its first two letters.
-  The environments (*dev*, *qa*, ...) follow. Names, namespaces and pod counts are in the tooltips. At the bottom are
-  the failed sign-in warning (⚠, when there is one), the avatar (opens *Settings*), a one-button theme switch and
-  sign out. The choice is kept in this browser (`red-skull.sidebar-collapsed`).
+  The environments (*dev*, *qa*, ...) follow. Names, namespaces and pod counts are in the tooltips. Your session,
+  the theme and sign out are in the profile menu at the top right, not in the sidebar. The choice is kept in this browser (`red-skull.sidebar-collapsed`).
 
 ![Sidebar collapsed to a rail](screenshots/36-sidebar-collapsed.png)
 

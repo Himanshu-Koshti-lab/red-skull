@@ -355,23 +355,10 @@ input::placeholder { color: var(--faint); }
 .rail-item .dot { position: absolute; right: 4px; top: 4px; }
 .rail-envs { display: flex; flex-direction: column; align-items: center; gap: 4px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line-soft); }
 .rail-envs .rail-abbr { font-weight: 600; font-size: 10.5px; text-transform: none; }
-.sidebar.collapsed .sb-session { width: 100%; align-items: center; padding: 12px 0 14px; gap: 8px; }
-.rail-alert { color: var(--warn-fg); cursor: help; }
-.avatar-btn { border: 0; cursor: pointer; padding: 0; }
-.avatar-btn:hover { outline: 2px solid var(--accent-line); outline-offset: 2px; }
-.rail-signout:hover:not(:disabled) { color: var(--accent-text); border-color: var(--accent-line); background: var(--accent-soft); }
 
-.sb-session { border-top: 1px solid var(--line-soft); padding: 12px 12px 14px; display: flex; flex-direction: column; gap: 10px; }
-.sb-alert { font-size: 11.5px; color: var(--warn-fg); background: rgba(251, 191, 36, .08); border: 1px solid rgba(251, 191, 36, .25); border-radius: 7px; padding: 6px 8px; }
-.sb-user { display: flex; align-items: center; gap: 10px; padding: 0 4px; }
-.sb-user-main { min-width: 0; }
-.sb-user-name { display: flex; align-items: center; gap: 6px; font-weight: 600; }
-.sb-user-cap { font-size: 11px; color: var(--muted); margin-top: 1px; }
 .sb-meta { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; margin: 0; padding: 0 4px; font-size: 11.5px; }
 .sb-meta dt { color: var(--faint); }
 .sb-meta dd { margin: 0; color: var(--text2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sb-signout { width: 100%; color: var(--text2); }
-.sb-signout:hover:not(:disabled) { color: var(--accent-text); border-color: var(--accent-line); background: var(--accent-soft); }
 
 .workspace { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 
@@ -604,8 +591,6 @@ a.button.sso:focus-visible { outline: 2px solid var(--accent-line); outline-offs
 /* ============================================================
    Session actions, password dialog
    ============================================================ */
-.sb-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.sb-actions button { padding: 6px 8px; font-size: 12px; color: var(--text2); }
 .banner.ok { color: var(--ok-fg); border-color: rgba(52, 211, 153, .35); background: rgba(52, 211, 153, .08); }
 
 .modal-backdrop {
@@ -878,7 +863,7 @@ button.danger-solid:disabled { opacity: 1; background: transparent; color: var(-
   padding: 10px 20px; margin-bottom: 12px; border-bottom: 1px solid var(--line-soft);
 }
 .toolbar .crumbs { flex: none; max-width: 260px; }
-.toolbar .search-box { flex: 1 1 140px; min-width: 120px; max-width: 300px; }
+.toolbar .search-box { flex: 1 1 96px; min-width: 96px; max-width: 300px; }
 .toolbar .view-switch { margin-left: auto; }
 .cl-strip { display: flex; align-items: center; flex-wrap: wrap; font-size: 12px; border: 1px solid var(--line-soft); border-radius: 8px; background: var(--card); }
 .cl-item { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; min-width: 0; white-space: nowrap; color: var(--muted); cursor: default; }
@@ -906,8 +891,7 @@ button.danger-solid:disabled { opacity: 1; background: transparent; color: var(-
 .seg-btn { background: none; border: 0; border-right: 1px solid var(--line-soft); border-radius: 0; color: var(--muted); font-size: 11.5px; cursor: pointer; }
 .seg-btn:hover:not(:disabled) { background: var(--hover-tint-strong); color: var(--text); border-color: var(--line-soft); }
 .seg-btn.live { color: var(--ok-fg); }
-button.sb-alert { text-align: left; cursor: pointer; }
-
+button
 /* Pod rows: version chip and node stay on one line. */
 .pod-row .tag.version, .pod-row td.nowrap { white-space: nowrap; }
 
@@ -919,3 +903,29 @@ button.sb-alert { text-align: left; cursor: pointer; }
 .fwd.off:hover:not(:disabled) { color: var(--text); background: var(--card2); border-color: transparent; }
 .fwd-copy { font-size: 10.5px; color: var(--faint); }
 .fwd.off:hover .fwd-copy { color: var(--accent-text); }
+
+/* Profile menu, top right: who is signed in, theme, settings, sign out. */
+.user-menu { position: relative; flex: none; }
+/* The avatar sits in a bare button, so the app's button hover colours never repaint it. */
+.user-menu > .avatar-btn, .user-menu > .avatar-btn:hover:not(:disabled) { position: relative; display: block; border: 0; padding: 0; background: none; border-radius: 9px; cursor: pointer; }
+.user-menu > .avatar-btn:hover > .avatar, .user-menu > .avatar-btn[aria-expanded='true'] > .avatar { outline: 2px solid var(--accent-line); outline-offset: 2px; }
+/* A failed sign-in attempt since the previous login: an amber dot on the avatar. */
+.avatar-alert { position: absolute; top: -3px; right: -3px; width: 10px; height: 10px; border-radius: 50%; background: var(--warn); box-shadow: 0 0 0 2px var(--bg); }
+.user-menu-panel {
+  position: absolute; top: calc(100% + 8px); right: 0; z-index: 60; width: 300px;
+  display: flex; flex-direction: column; gap: 12px; padding: 14px; text-align: left;
+  background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 32px rgba(0, 0, 0, .35);
+}
+.user-menu-section { display: flex; flex-direction: column; gap: 6px; }
+.user-menu-label { font-size: 10.5px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.user-menu-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; border-top: 1px solid var(--line); padding-top: 12px; }
+.user-menu-actions.single { grid-template-columns: 1fr; }
+.user-menu-actions button, .user-menu-actions a { padding: 7px 8px; font-size: 12px; text-align: center; }
+.user-menu-panel .um-user { display: flex; align-items: center; gap: 10px; }
+.user-menu-panel .um-user-main { min-width: 0; }
+.user-menu-panel .um-name { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-weight: 600; }
+.user-menu-panel .um-cap { font-size: 11px; color: var(--muted); margin-top: 1px; }
+.user-menu-panel .um-alert { font-size: 11.5px; color: var(--warn); background: rgba(251, 191, 36, .08); border: 1px solid rgba(251, 191, 36, .25); border-radius: 7px; padding: 6px 8px; text-align: left; cursor: pointer; }
+/* The profile menu takes the toolbar's last slot: below 1600 px the strip drops its grey notes (still in the
+   tooltips) so the toolbar stays on one row. */
+@media (max-width: 1600px) { .toolbar .cl-note { display: none; } }
