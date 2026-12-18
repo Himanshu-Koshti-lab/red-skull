@@ -4,6 +4,17 @@ All notable changes to Red Skull. Versions follow [Semantic Versioning](https://
 
 ## [Unreleased]
 
+### Added
+- **Map view** (⇶ Map, next to List and Graph; `?view=map`): which app depends on which, as a left-to-right flow.
+  One node per app (`<app>-…-agent` workloads fold into their app), entry points on the left, the foundations
+  everything leans on (databases, Kafka, identity) on the right; cycles such as pgaas ↔ heimdall share a column.
+  Each node shows health, namespace, pods, restarts and a badge with how many apps rely on it. Clicking an app shows
+  its **blast radius**: what it needs, down the chain, in cyan, and what breaks if it fails in rose, with animated
+  links; the side panel lists direct calls (and where they were found), callers and both chains. With nothing
+  selected the panel ranks the apps by blast radius and shows the **health ripple**: apps whose dependencies are
+  failing or degraded are marked at risk. The filter highlights instead of hiding; apps outside the selected
+  namespaces show faded; apps without any connection are listed as Standalone. Double-click opens the app's pod.
+
 ## [1.11.0] - 2026-12-18
 
 ### Changed

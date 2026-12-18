@@ -44,6 +44,8 @@ All screenshots from the `screenshots/` folder, in file order.
 - [Graph open all](#graph-open-all)
 - [List port column](#list-port-column)
 - [Profile menu](#profile-menu)
+- [Map view](#map-view)
+- [Map blast radius](#map-blast-radius)
 
 ## Login
 
@@ -212,3 +214,11 @@ All screenshots from the `screenshots/` folder, in file order.
 ## Profile menu
 
 ![Profile menu](screenshots/42-profile-menu.png)
+
+## Map view
+
+![Map view](screenshots/43-map-view.png)
+
+## Map blast radius
+
+![Map blast radius](screenshots/44-map-blast-radius.png)

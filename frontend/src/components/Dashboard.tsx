@@ -3,10 +3,13 @@ import { api, podHealth, type ClusterInfo, type Health, type Me, type PodSummary
 import { readQuery, useListening, usePoll, writeQuery } from '../hooks'
 import { PauseButton, Toast, type Notify } from './Actions'
 import AppGraph from './AppGraph'
+import DepMap from './DepMap'
 import PodList from './PodList'
 import PodPanel from './PodPanel'
 import Sidebar, { type NsStat } from './Sidebar'
 import UserMenu from './UserMenu'
+
+type View = 'list' | 'graph' | 'map'
 
 const SEVERITY: Record<Health, number> = { bad: 3, warn: 2, ok: 1, idle: 0 }
 
@@ -21,7 +24,10 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
     return { ns, name }
   })
   const [autoRefresh, setAutoRefresh] = useState(true)
-  const [view, setView] = useState<'list' | 'graph'>(() => (readQuery('view') === 'graph' ? 'graph' : 'list'))
+  const [view, setView] = useState<View>(() => {
+    const v = readQuery('view')
+    return v === 'graph' || v === 'map' ? v : 'list'
+  })
   // A URL without ?ns= (and without a pod deep link) starts on the server's default namespaces, once.
   const needsDefault = useRef(!readQuery('ns') && !readQuery('pod'))
 
@@ -34,7 +40,7 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
   // Per namespace: running / paused workloads, for the Pause and Resume buttons and the sidebar's "paused" tag.
   const pauseStates = usePoll(api.pauseStates, [], autoRefresh ? 10000 : 0)
   // Connections change only when apps are redeployed: fetched for the graph view only, and polled slowly.
-  const connections = usePoll(() => (view === 'graph' ? api.connections() : Promise.resolve(null)), [view], autoRefresh ? 30000 : 0)
+  const connections = usePoll(() => (view !== 'list' ? api.connections() : Promise.resolve(null)), [view], autoRefresh ? 30000 : 0)
   // The graph's resources and their links, for the selected namespaces.
   const nsKey = nsFilter.join(',')
   const topology = usePoll(() => (view === 'graph' ? api.topology(nsKey ? nsKey.split(',') : []) : Promise.resolve(null)), [view, nsKey], autoRefresh ? 15000 : 0)
@@ -56,7 +62,7 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
   }, [cluster.data, namespaces.data])
 
   useEffect(() => {
-    writeQuery({ ns: nsFilter.join(','), q: search, pod: selected ? `${selected.ns}/${selected.name}` : '', view: view === 'graph' ? 'graph' : '' })
+    writeQuery({ ns: nsFilter.join(','), q: search, pod: selected ? `${selected.ns}/${selected.name}` : '', view: view === 'list' ? '' : view })
   }, [nsFilter, search, selected, view])
 
   const inNs = useMemo(() => {
@@ -191,7 +197,7 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
           <div className="search-box">
             <span className="search-icon">⌕</span>
             <input
-              placeholder={view === 'graph' ? 'Filter by name, app, kind or status…' : 'Filter by pod, status, node or image…'}
+              placeholder={view === 'map' ? 'Highlight apps by name, namespace or status…' : view === 'graph' ? 'Filter by name, app, kind or status…' : 'Filter by pod, status, node or image…'}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
@@ -211,12 +217,27 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
             <button className={view === 'graph' ? 'active' : ''} onClick={() => setView('graph')} title="Resources per app: Ingress, Service, workload, ReplicaSet, pods, ConfigMaps, Secrets, PVCs, and how they link">
               ✦ Graph
             </button>
+            <button className={view === 'map' ? 'active' : ''} onClick={() => setView('map')} title="Which app depends on which, left to right, and the blast radius if one goes down">
+              ⇶ Map
+            </button>
           </div>
           <UserMenu me={me} onSignOut={onSignOut} />
         </header>
 
         <main className={selected ? 'main split' : 'main'}>
-          {view === 'graph' ? (
+          {view === 'map' ? (
+            <DepMap
+              allPods={pods.data ?? []}
+              scaledDown={scaledDown.data ?? []}
+              connections={connections.data}
+              namespaces={nsFilter}
+              search={search}
+              loading={pods.loading && !pods.data}
+              error={pods.error ?? connections.error}
+              onSelect={(p) => setSelected({ ns: p.namespace, name: p.name })}
+              compact={!!selected}
+            />
+          ) : view === 'graph' ? (
             <AppGraph
               pods={filtered}
               scaledDown={idle}
@@ -278,10 +299,8 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
             onClick={() => {
               pods.refresh()
               scaledDown.refresh()
-              if (view === 'graph') {
-                connections.refresh()
-                topology.refresh()
-              }
+              if (view !== 'list') connections.refresh()
+              if (view === 'graph') topology.refresh()
             }}
             title="Refresh now"
           >
