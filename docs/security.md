@@ -104,10 +104,11 @@ the short version; Settings → **Sign-in details** shows everything plus recent
 
 ## Dev quick-login
 
-The `dev` profile sets `redskull.security.dev-quick-login=true`. The login page then lists every account **with its
-password**, so you can sign in with one tap. A tap still goes through the encrypted login.
+With `redskull.security.dev-quick-login=true` (`REDSKULL_SECURITY_DEV_QUICK_LOGIN=true`) the login page lists every
+account **with its password**, so you can sign in with one tap. A tap still goes through the encrypted login.
 
-- **Off by default.** The jar, the Docker image and `deploy/base/` don't enable it; the kind dev overlay (`deploy/overlays/dev/`) does, and `/api/auth/dev-accounts` returns `404` there.
+- **Off everywhere.** Nothing turns it on: not the jar, the image, `deploy/base/`, the `dev` profile or the kind dev
+  overlay (which runs the `dev` profile). `/api/auth/dev-accounts` returns `404` unless you set it yourself.
 - A startup warning is logged when it's on.
 - Only seed passwords from configuration that **still match** the stored hash are listed. Pre-hashed `{bcrypt}` seeds
   can't be, and a user disappears from the list once they change their password.
