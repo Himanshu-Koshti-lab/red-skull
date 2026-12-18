@@ -16,7 +16,7 @@ Common problems, by symptom.
 | Pod stuck in **CreateContainerConfigError** | The Secret `red-skull-db` doesn't exist yet: `kubectl -n infra-dev logs deploy/red-skull-pgaas-agent`. `401/403` → token wrong or not issued (`make pgaas-token`); `403 not in registry` → `red-skull/dev` missing from PGaas `registry/databases.json` |
 | `make backend` says **no Secret red-skull-db** | Deploy once to kind (`make deploy`); local runs share that database |
 | Startup fails with **Connection refused** to PostgreSQL | Locally: the port-forward to PGaas died; rerun `make backend`. In-cluster: check `kubectl -n pgaas get pods` |
-| No dev accounts on the login page | Quick-login only works with the `dev` profile (`make run`, `make backend`, or `--spring.profiles.active=dev`) |
+| No dev accounts on the login page | Quick-login is off everywhere, the `dev` profile included. Set `REDSKULL_SECURITY_DEV_QUICK_LOGIN=true` for a local run only |
 | **Runtime env**: *Could not exec `env`* | The image has no `env` binary (distroless/scratch), or the container isn't running. Use *Declared* |
 | **Runtime env** greyed out | You're a VIEWER, the container isn't running, or `REDSKULL_ALLOW_EXEC=false` |
 | Secret values show **Cannot read Secret** | Red Skull's identity has no `get secrets` permission (read-only RBAC) |
