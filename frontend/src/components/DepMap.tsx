@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { podHealth, type Connection, type Health, type PodSummary, type ScaledDown } from '../api'
+import { companions } from '../apps'
 
 /*
  * Map view: how the apps depend on each other, as a left-to-right flow. Every app is one node (companion workloads,
@@ -609,25 +610,6 @@ function buildModel(allPods: PodSummary[], scaledDown: ScaledDown[], connections
   const nsColor = new Map<string, string>()
   ;[...new Set([...every.values()].map((a) => a.ns))].sort().forEach((ns, i) => nsColor.set(ns, `nsc-${i % NS_COLORS}`))
   return { apps, edges, lonely, nsColor }
-}
-
-/** <base>-…-agent workloads that belong to another app in the same namespace (the longest base wins). */
-function companions(keys: string[]): Map<string, { base: string; name: string }> {
-  const all = new Set(keys.filter(Boolean))
-  const out = new Map<string, { base: string; name: string }>()
-  for (const k of all) {
-    const ns = k.slice(0, k.indexOf('/'))
-    const app = k.slice(ns.length + 1)
-    if (!app.endsWith('-agent')) continue
-    let best = ''
-    for (const other of all) {
-      if (other === k || !other.startsWith(`${ns}/`)) continue
-      const b = other.slice(ns.length + 1)
-      if (app.startsWith(`${b}-`) && b.length > best.length && !b.endsWith('-agent')) best = b
-    }
-    if (best) out.set(k, { base: keyOf(ns, best), name: app.slice(best.length + 1) })
-  }
-  return out
 }
 
 /** Per app: what it needs (down), what relies on it (up), both transitive; and the unhealthy apps it leans on. */

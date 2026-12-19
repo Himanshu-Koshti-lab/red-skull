@@ -7,7 +7,7 @@ behind a login with ADMIN and VIEWER roles.
 - **Live logs** with search, earlier container instances and download; **env vars** with their source, and Secrets masked.
 - **Secure sign-in.** Passwords are encrypted in the browser, users are stored in PostgreSQL (from [PGaas](https://github.com/Himanshu-Koshti-lab/PGaas)), and repeated failures lock the account.
 
-![Red Skull: namespaces in the sidebar, pods grouped by application](docs/screenshots/02-dashboard.png)
+![Red Skull: pods grouped by application](docs/screenshots/02-dashboard.png)
 
 | Sign-in | Live logs, light theme |
 |---|---|
@@ -35,7 +35,7 @@ make port-forward                  # → http://localhost:8091
 ```
 
 Open **http://localhost:8091** and sign in as `admin` or `viewer` with those passwords. They are used only to
-create the two users on the first start. After that, users change their own password in the sidebar.
+create the two users on the first start. After that, users change their own password in the profile menu (Settings).
 
 **Development mode** (Java 25 and Node 22+; deploy once first): run `make backend` and `make frontend`, then open
 http://localhost:5173. See [development.md](docs/development.md).

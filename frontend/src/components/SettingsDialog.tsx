@@ -5,7 +5,7 @@ import SignInDetails from './SignInDetails'
 
 type Tab = 'signin' | 'password'
 
-/** The sidebar's Settings button: your sign-in details and history, and changing your password. */
+/** The profile menu's Settings item: your sign-in details and history, and changing your password. */
 export default function SettingsDialog({ me, onClose, onPasswordChanged }: { me: Me; onClose: () => void; onPasswordChanged: () => void }) {
   const [tab, setTab] = useState<Tab>('signin')
   const [busy, setBusy] = useState(false)

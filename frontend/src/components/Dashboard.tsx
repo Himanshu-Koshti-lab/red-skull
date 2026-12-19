@@ -5,7 +5,7 @@ import { PauseButton, Toast, type Notify } from './Actions'
 import DepMap from './DepMap'
 import PodList from './PodList'
 import PodPanel from './PodPanel'
-import Sidebar, { type NsStat } from './Sidebar'
+import NamespaceMenu, { type NsStat } from './NamespaceMenu'
 import UserMenu from './UserMenu'
 
 type View = 'list' | 'map'
@@ -32,11 +32,11 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
 
   const cluster = usePoll(api.cluster, [], 30000)
   const namespaces = usePoll(api.namespaces, [], 30000)
-  // All pods are fetched once and filtered here, so the sidebar can show per-namespace health.
+  // All pods are fetched once and filtered here, so the namespace menu can show per-namespace health.
   const pods = usePoll(() => api.pods(''), [], autoRefresh ? 5000 : 0)
   // Deployments / StatefulSets at 0 replicas: they have no pods, so they come from here to stay visible.
   const scaledDown = usePoll(api.scaledDown, [], autoRefresh ? 10000 : 0)
-  // Per namespace: running / paused workloads, for the Pause and Resume buttons and the sidebar's "paused" tag.
+  // Per namespace: running / paused workloads, for the Pause and Resume buttons and the namespace menu's "paused" tag.
   const pauseStates = usePoll(api.pauseStates, [], autoRefresh ? 10000 : 0)
   // Connections change only when apps are redeployed: fetched for the map view only, and polled slowly.
   const connections = usePoll(() => (view !== 'list' ? api.connections() : Promise.resolve(null)), [view], autoRefresh ? 30000 : 0)
@@ -131,7 +131,7 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
     return { total: inNs.length, containers, ready, restarts, most, apps: apps.size, scaled: scaled.length, ...by }
   }, [inNs, scaledDown.data, nsFilter])
 
-  /** ns '' = all namespaces. Additive (a sidebar click) adds or removes one; else shows only `ns`. */
+  /** ns '' = all namespaces. Additive (a namespace menu click) adds or removes one; else shows only `ns`. */
   const pickNs = (ns: string, additive = false) => {
     let next: string[]
     if (!ns) next = []
@@ -140,7 +140,7 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
     setNsFilter(next)
     if (selected && next.length && !next.includes(selected.ns)) setSelected(null)
   }
-  /** A group or environment from the sidebar: exactly these namespaces, or all when they are already the selection. */
+  /** A group or environment from the namespace menu: exactly these namespaces, or all when they are already the selection. */
   const pickSet = (names: string[]) => {
     const same = names.length === nsFilter.length && names.every((n) => nsFilter.includes(n))
     const next = same ? [] : [...names].sort()
@@ -171,24 +171,21 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
   const c = cluster.data
   return (
     <div className="shell">
-      <Sidebar
-        namespaces={namespaces.data ?? []}
-        stats={nsStats.m}
-        total={nsStats.total}
-        current={nsFilter}
-        onPick={pickNs}
-        onPickSet={pickSet}
-        paused={pausedNs}
-      />
-
       <div className="workspace">
         {/* One toolbar: where you are, the filter, how the cluster and the selected namespaces are doing, the view. */}
         <header className="toolbar">
+          <img className="tb-logo" src="/favicon.svg" alt="Red Skull" width={24} height={24} title="Red Skull: Kubernetes console" />
           <div className="crumbs">
-            {/* Several namespaces: the sidebar highlights which; the tooltip names them. */}
-            <h1 title={nsFilter.length > 1 ? nsFilter.join(', ') : undefined}>
-              {nsFilter.length === 0 ? 'All namespaces' : nsFilter.length === 1 ? nsFilter[0] : `${nsFilter.length} namespaces`}
-            </h1>
+            {/* What is shown, and the floating menu to change it. */}
+            <NamespaceMenu
+              namespaces={namespaces.data ?? []}
+              stats={nsStats.m}
+              total={nsStats.total}
+              current={nsFilter}
+              onPick={pickNs}
+              onPickSet={pickSet}
+              paused={pausedNs}
+            />
           </div>
           <div className="search-box">
             <span className="search-icon">⌕</span>
@@ -243,7 +240,6 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
               compact={!!selected}
               selected={selected}
               onSelect={(p) => setSelected({ ns: p.namespace, name: p.name })}
-              search={search}
             />
           )}
           {selected && (

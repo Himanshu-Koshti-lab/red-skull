@@ -4,7 +4,7 @@ import { browser, displayIp } from '../format'
 
 /*
  * The "Sign-in details" tab of Settings: this session, the previous sign-in, the password policy and the
- * recent login history (stored in PostgreSQL via PGaas). The sidebar shows the short version.
+ * recent login history (stored in PostgreSQL via PGaas). The profile menu shows the short version.
  */
 
 const OUTCOME: Record<LoginOutcome, { label: string; tone: string }> = {

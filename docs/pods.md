@@ -1,43 +1,34 @@
 # Pod list
 
-The landing page: namespaces in the sidebar, the cluster header, and every pod grouped by namespace and application.
+The landing page: the namespace menu, the cluster header, and every pod grouped by namespace and application.
 Each fact has one place on screen, as in PGaas.
 Clicking a pod opens its [details](pod-details.md).
 
 ![Landing page: cluster header, pod list and status bar](screenshots/02-dashboard.png)
 
-## Sidebar and header
+## Namespace menu and header
 
 A URL that names no namespace opens on the **default namespaces**, *infra-dev* and *product-dev* (setting
 `redskull.default-namespaces`, see [Configuration](configuration.md)). *All namespaces* still shows everything.
+
+There is no sidebar: the page is the toolbar, the view and the status bar. The toolbar starts with the Red Skull logo.
+**Namespaces are picked in a floating menu**: click the name right of the logo (*infra-dev*, *All namespaces* or *N namespaces*, with a dot for their worst pod health).
 
 - **Namespaces:** *All namespaces*, then every namespace with its pod count and a dot showing its worst pod health:
   green healthy, amber pending, coral failing, grey completed, hollow empty. **Click a namespace to add it to
   the view, click it again to remove it**: the list, the cluster header and the map cover all the selected
   namespaces (the URL keeps them as `?ns=a,b`). Removing the last one shows all namespaces again; *All namespaces*
-  clears the selection. A *Find namespace* box appears when there are
-  more than 8.
+  clears the selection. The *Find namespace* box at the top filters the menu (it has the focus when the menu opens).
 - **Groups and environments:** namespaces labelled `group` and `env` (`infra-dev` has `group: infra`, `env: dev`)
-  are listed under their group, in environment order (dev, qa, stage, prod); unlabelled ones under *other*. Group headings are plain labels
-  (their namespaces show the health and counts); click one to show exactly its namespaces. With more than one
-  environment, a chip per environment (*dev*, *qa*, ...) above the list shows every namespace of it; with one, there
-  is no chip, since it would just mean *all*. Clicking it again shows all namespaces. Without any `group` label the list
-  stays flat.
+  are listed under their group, in environment order (dev, qa, stage, prod); unlabelled ones under *other*. Click a
+  group heading to show exactly its namespaces. With more than one environment, a chip per environment (*dev*, *qa*,
+  ...) shows every namespace of it. Clicking a group or chip again shows all namespaces. Without any `group` label
+  the list stays flat.
+- The menu stays open while you pick; **Esc** or a click outside closes it. Your session, the theme and sign out are
+  in the profile menu at the top right.
 
-![Sidebar grouped by the group and env labels](screenshots/35-namespace-groups.png)
-
-- **Collapse:** **«** next to the brand, or **Ctrl+B** (⌘B), folds the sidebar into a 60 px rail; **»** or Ctrl+B
-  expands it again. The rail has the same picks as the full list. *◎* is all namespaces. Each group gets its first
-  three letters (*INF*, *PRO*, *OTH*) with its health dot; without groups, each namespace gets its first two letters.
-  The environments (*dev*, *qa*, ...) follow. Names, namespaces and pod counts are in the tooltips. Your session,
-  the theme and sign out are in the profile menu at the top right, not in the sidebar. The choice is kept in this browser (`red-skull.sidebar-collapsed`).
-
-![Sidebar collapsed to a rail](screenshots/36-sidebar-collapsed.png)
-
-![Collapsed rail with the infra group picked, dark theme](screenshots/37-sidebar-collapsed-dark.png)
-
-- **Toolbar** (one row, wraps on narrow screens), left to right: the selected namespace (or *All namespaces*, or
-  *N namespaces*, named in its tooltip), the **filter box** (shared by the list and the map), the **cluster strip**,
+- **Toolbar** (one row, wraps on narrow screens), left to right: the namespace menu (the selected namespace, or
+  *All namespaces*, or *N namespaces*, named in its tooltip), the **filter box** (shared by the list and the map), the **cluster strip**,
   *Pause* / *Resume* for ADMINs, and the **List / Map** switch.
 - **Cluster strip:** an icon per item: the Kubernetes version and nodes (hover for in-cluster or the context and
   the API server), then for the selected namespaces **pods** (with a health bar, and how many are pending or
@@ -56,6 +47,12 @@ Pods are grouped by **namespace**, then by **application**. The application name
 labels that is set: `app.kubernetes.io/name`, `app`, `k8s-app`, `app.kubernetes.io/instance`, `component`. If none
 is set, Red Skull uses the owning workload's name.
 
+**Companion workloads are listed under their app.** A workload named `<app>-…-agent` in the same namespace as
+`<app>` (for example `hawkeye-pgaas-agent`, the PGaas agent of hawkeye) belongs to that app: its pods appear under
+*hawkeye* after hawkeye's own pods, and its workload is one more tag on the app row (`DEPLOYMENT/HAWKEYE-PGAAS-AGENT`).
+The app's version is the version of its own pods, so a different agent version doesn't count as *N versions*. The
+Map view folds companions into their app the same way.
+
 The tag next to an app shows how it runs:
 
 | Tag | Meaning |
@@ -67,8 +64,7 @@ The tag next to an app shows how it runs:
 
 - **Namespace rows** show app and pod counts, healthy/pending/failing dots and restarts.
 - **App rows** show pods, ready containers and restarts.
-- Click a row to collapse or expand it. *Expand* / *Apps* / *Namespaces* expands everything, or collapses all apps
-  or all namespaces. Your browser remembers what is collapsed.
+- Click a row to collapse or expand it. Your browser remembers what is collapsed.
 
 ## Port column
 
@@ -136,8 +132,8 @@ nothing would recreate).
 scales every running Deployment and StatefulSet of that namespace to 0, for example a qa environment nobody is using,
 to free its memory. You type the namespace name to confirm. Each workload remembers its replica count in the
 annotation `redskull.dev/paused-replicas`; **▶ Resume <namespace>** brings them all back. A workload scaled up while
-paused (a redeploy, or Scale) keeps that count. Volumes, Secrets, Services and DaemonSets are not touched. The sidebar
-tags a paused namespace *paused*. Kubernetes' own namespaces (`kube-system`, ...) and the namespace Red Skull runs in
+paused (a redeploy, or Scale) keeps that count. Volumes, Secrets, Services and DaemonSets are not touched. The namespace
+menu tags a paused namespace *paused*. Kubernetes' own namespaces (`kube-system`, ...) and the namespace Red Skull runs in
 can't be paused.
 
 Each one asks for confirmation, is checked again on the server, and is recorded with your user name, success or
@@ -148,6 +144,6 @@ failure, in table `rs_action_event` and in the server log. Viewers see no button
 
 ![Viewer landing page](screenshots/12-viewer-landing.png)
 
-The same console, without the action buttons. The sidebar shows `VIEWER` and *Read-only · secrets masked*.
+The same console, without the action buttons. The profile menu shows `VIEWER` and *Read-only · secrets masked*.
 
 *See also:* [pod-details.md](pod-details.md) · [api.md](api.md#cluster-and-pods)

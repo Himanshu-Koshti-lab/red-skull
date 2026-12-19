@@ -4,6 +4,20 @@ All notable changes to Red Skull. Versions follow [Semantic Versioning](https://
 
 ## [Unreleased]
 
+### Changed
+- **Namespaces are picked in a floating menu.** The namespace name next to the logo in the toolbar (with a health dot and
+  a ▾) opens a menu with *Find namespace*, the environment chips, *All namespaces* and every namespace under its
+  group (health, pod count, *paused*, *terminating*). Clicks work as in the old sidebar: a namespace is added or
+  removed, a group or environment shows exactly its namespaces. Esc or a click outside closes it.
+- **The sidebar is gone**: the views use the full width of the window. The Red Skull logo starts the toolbar, left of
+  the namespace menu. Collapsing (« », Ctrl+B) went with it.
+- **Companion apps are listed under their app** in the List: `hawkeye-pgaas-agent` shows under *hawkeye* (after
+  hawkeye's own pods, with its workload as one more tag), not as an app of its own. The rule is the Map's
+  (`<app>-…-agent` in the same namespace), now shared in `apps.ts`. The app's version comes from its own pods, so an
+  agent on another version doesn't show *2 versions*.
+- **The pod list's top bar is gone**: no *Expand* / *Apps* / *Namespaces* buttons and no *N pods match* note. Each
+  namespace and app row still collapses on a click.
+
 ## [1.13.0] - 2026-12-19
 
 ### Changed

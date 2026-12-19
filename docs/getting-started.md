@@ -119,7 +119,7 @@ Sign in with the same accounts as in the cluster (the login page lists no accoun
 ## 7. Check that it works
 
 - **Login page:** the Red Skull logo and the sign-in form, plus the dev accounts in development mode.
-- **Landing page:** your namespaces in the sidebar and your profile menu at the top right, then `kube-system`, `local-path-storage` and
+- **Landing page:** the namespace menu at the top left and your profile menu at the top right, then `kube-system`, `local-path-storage` and
   `red-skull`, grouped by namespace and application.
 - **Click a pod**, then **Logs**: lines stream live. Then **Env**: the variables, with their source.
 
