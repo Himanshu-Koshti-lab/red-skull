@@ -11,8 +11,8 @@ Clicking a pod opens its [details](pod-details.md).
 A URL that names no namespace opens on the **default namespaces**, *infra-dev* and *product-dev* (setting
 `redskull.default-namespaces`, see [Configuration](configuration.md)). *All namespaces* still shows everything.
 
-The sidebar is a slim rail with the Red Skull mark. **Namespaces are picked in a floating menu**: click the name at
-the left of the toolbar (*infra-dev*, *All namespaces* or *N namespaces*, with a dot for their worst pod health).
+There is no sidebar: the page is the toolbar, the view and the status bar. The toolbar starts with the Red Skull logo.
+**Namespaces are picked in a floating menu**: click the name right of the logo (*infra-dev*, *All namespaces* or *N namespaces*, with a dot for their worst pod health).
 
 - **Namespaces:** *All namespaces*, then every namespace with its pod count and a dot showing its worst pod health:
   green healthy, amber pending, coral failing, grey completed, hollow empty. **Click a namespace to add it to
@@ -138,6 +138,6 @@ failure, in table `rs_action_event` and in the server log. Viewers see no button
 
 ![Viewer landing page](screenshots/12-viewer-landing.png)
 
-The same console, without the action buttons. The sidebar shows `VIEWER` and *Read-only · secrets masked*.
+The same console, without the action buttons. The profile menu shows `VIEWER` and *Read-only · secrets masked*.
 
 *See also:* [pod-details.md](pod-details.md) · [api.md](api.md#cluster-and-pods)

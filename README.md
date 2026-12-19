@@ -35,7 +35,7 @@ make port-forward                  # → http://localhost:8091
 ```
 
 Open **http://localhost:8091** and sign in as `admin` or `viewer` with those passwords. They are used only to
-create the two users on the first start. After that, users change their own password in the sidebar.
+create the two users on the first start. After that, users change their own password in the profile menu (Settings).
 
 **Development mode** (Java 25 and Node 22+; deploy once first): run `make backend` and `make frontend`, then open
 http://localhost:5173. See [development.md](docs/development.md).

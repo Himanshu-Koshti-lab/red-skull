@@ -5,11 +5,12 @@ All notable changes to Red Skull. Versions follow [Semantic Versioning](https://
 ## [Unreleased]
 
 ### Changed
-- **Namespaces are picked in a floating menu.** The namespace name at the left of the toolbar (with a health dot and
+- **Namespaces are picked in a floating menu.** The namespace name next to the logo in the toolbar (with a health dot and
   a ▾) opens a menu with *Find namespace*, the environment chips, *All namespaces* and every namespace under its
   group (health, pod count, *paused*, *terminating*). Clicks work as in the old sidebar: a namespace is added or
   removed, a group or environment shows exactly its namespaces. Esc or a click outside closes it.
-- **The sidebar is a slim rail** with the Red Skull mark only: no namespace list, no expand / collapse (« », Ctrl+B).
+- **The sidebar is gone**: the views use the full width of the window. The Red Skull logo starts the toolbar, left of
+  the namespace menu. Collapsing (« », Ctrl+B) went with it.
 - **The pod list's top bar is gone**: no *Expand* / *Apps* / *Namespaces* buttons and no *N pods match* note. Each
   namespace and app row still collapses on a click.
 

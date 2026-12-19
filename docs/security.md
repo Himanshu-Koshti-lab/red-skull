@@ -99,8 +99,8 @@ recorded too. At sign-in, the session stores:
 - the previous successful login
 - the number of failed attempts since that previous login
 
-`/api/auth/me` returns these, and `/api/auth/history` the signed-in user's own recent events. The sidebar shows
-the short version; Settings → **Sign-in details** shows everything plus recent activity.
+`/api/auth/me` returns these, and `/api/auth/history` the signed-in user's own recent events. The profile menu
+shows the short version; Settings → **Sign-in details** shows everything plus recent activity.
 
 ## Dev quick-login
 

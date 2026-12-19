@@ -70,7 +70,7 @@ Settings → **Sign-in details** (the tab it opens on) shows:
 - the lockout and rate-limit rules
 - your last 10 events
 
-The sidebar shows the short version.
+The profile menu (top right) shows the short version.
 
 ## Theme
 
