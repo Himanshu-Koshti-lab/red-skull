@@ -4,6 +4,8 @@ All notable changes to Red Skull. Versions follow [Semantic Versioning](https://
 
 ## [Unreleased]
 
+## [1.13.0] - 2026-12-19
+
 ### Changed
 - The views (List, Map) and the pod panel fill the space edge to edge. The 20 px padding, the 12 px gaps and
   the card frame (border and rounded corners) round the main content are gone. One 1 px line separates the sidebar,
@@ -311,7 +313,8 @@ First release.
 - Dev-profile quick login.
 - Dockerfile, in-cluster manifest with RBAC, Makefile.
 
-[Unreleased]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.12.0...HEAD
+[Unreleased]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.13.0...HEAD
+[1.13.0]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.12.0...v1.13.0
 [1.12.0]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.11.0...v1.12.0
 [1.11.0]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.10.0...v1.11.0
 [1.10.0]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.9.0...v1.10.0
