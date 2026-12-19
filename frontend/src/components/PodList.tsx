@@ -19,7 +19,6 @@ interface Props {
   compact: boolean
   selected: { ns: string; name: string } | null
   onSelect: (p: PodSummary) => void
-  search: string
 }
 
 interface AppGroup {
@@ -48,7 +47,7 @@ interface NsGroup {
 const SEVERITY: Record<Health, number> = { bad: 3, warn: 2, ok: 1, idle: 0 }
 const COLLAPSED_KEY = 'redskull.collapsed'
 
-export default function PodList({ pods, scaledDown, actions, forwards, notify, loading, error, compact, selected, onSelect, search }: Props) {
+export default function PodList({ pods, scaledDown, actions, forwards, notify, loading, error, compact, selected, onSelect }: Props) {
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'name', dir: 1 })
   const [collapsed, setCollapsed] = useState<Set<string>>(() => {
     try {
@@ -81,7 +80,6 @@ export default function PodList({ pods, scaledDown, actions, forwards, notify, l
     setCollapsed((c) => (keys.some((k) => c.has(k)) ? new Set([...c].filter((k) => !keys.includes(k))) : c))
   }, [selected, pods])
 
-  const allKeys = groups.flatMap((g) => [`ns:${g.ns}`, ...g.apps.map((a) => a.key)])
   const cols = compact ? 7 : 11
 
   const th = (key: SortKey, label: string) => (
@@ -96,19 +94,6 @@ export default function PodList({ pods, scaledDown, actions, forwards, notify, l
 
   return (
     <section className="pod-list card">
-      <div className="list-head">
-        {search && !compact && (
-          <span className="muted small">
-            {pods.length} pod{pods.length === 1 ? '' : 's'} match
-          </span>
-        )}
-        <span className="spacer" />
-        <div className="segmented small-seg" title="Expand or collapse groups">
-          <button onClick={() => setCollapsed(new Set())}>Expand</button>
-          <button onClick={() => setCollapsed(new Set(allKeys.filter((k) => k.startsWith('app:'))))}>Apps</button>
-          <button onClick={() => setCollapsed(new Set(groups.map((g) => `ns:${g.ns}`)))}>Namespaces</button>
-        </div>
-      </div>
       {error && <div className="banner bad">Failed to load pods: {error}</div>}
       <div className="table-wrap">
         <table className="grouped">

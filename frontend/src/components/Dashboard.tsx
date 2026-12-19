@@ -5,7 +5,8 @@ import { PauseButton, Toast, type Notify } from './Actions'
 import DepMap from './DepMap'
 import PodList from './PodList'
 import PodPanel from './PodPanel'
-import Sidebar, { type NsStat } from './Sidebar'
+import NamespaceMenu, { type NsStat } from './NamespaceMenu'
+import Sidebar from './Sidebar'
 import UserMenu from './UserMenu'
 
 type View = 'list' | 'map'
@@ -171,24 +172,22 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
   const c = cluster.data
   return (
     <div className="shell">
-      <Sidebar
-        namespaces={namespaces.data ?? []}
-        stats={nsStats.m}
-        total={nsStats.total}
-        current={nsFilter}
-        onPick={pickNs}
-        onPickSet={pickSet}
-        paused={pausedNs}
-      />
+      <Sidebar />
 
       <div className="workspace">
         {/* One toolbar: where you are, the filter, how the cluster and the selected namespaces are doing, the view. */}
         <header className="toolbar">
           <div className="crumbs">
-            {/* Several namespaces: the sidebar highlights which; the tooltip names them. */}
-            <h1 title={nsFilter.length > 1 ? nsFilter.join(', ') : undefined}>
-              {nsFilter.length === 0 ? 'All namespaces' : nsFilter.length === 1 ? nsFilter[0] : `${nsFilter.length} namespaces`}
-            </h1>
+            {/* What is shown, and the floating menu to change it. */}
+            <NamespaceMenu
+              namespaces={namespaces.data ?? []}
+              stats={nsStats.m}
+              total={nsStats.total}
+              current={nsFilter}
+              onPick={pickNs}
+              onPickSet={pickSet}
+              paused={pausedNs}
+            />
           </div>
           <div className="search-box">
             <span className="search-icon">⌕</span>
@@ -243,7 +242,6 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
               compact={!!selected}
               selected={selected}
               onSelect={(p) => setSelected({ ns: p.namespace, name: p.name })}
-              search={search}
             />
           )}
           {selected && (

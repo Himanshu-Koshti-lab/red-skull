@@ -195,8 +195,6 @@ input::placeholder { color: var(--faint); }
 .segmented button + button { margin-left: -1px; }
 .segmented button:first-child { border-radius: 7px 0 0 7px; }
 .segmented button:last-child { border-radius: 0 7px 7px 0; }
-.segmented.small-seg button { padding: 3px 9px; font-size: 11.5px; color: var(--muted); }
-.segmented.small-seg button:hover { color: var(--text); }
 
 /* ---- type helpers ---- */
 .mono { font-family: var(--mono); font-size: 12px; }
@@ -284,15 +282,6 @@ input::placeholder { color: var(--faint); }
   background: var(--rail); border-right: 1px solid var(--line-soft);
 }
 .sb-brand { display: flex; align-items: center; gap: 10px; padding: 16px 16px 18px; }
-.sb-title { font-weight: 700; font-size: 15px; letter-spacing: .2px; color: var(--heading); }
-.sb-sub { font-size: 11px; color: var(--muted); }
-.sb-section {
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 4px 18px 6px; font-size: 10.5px; font-weight: 600; letter-spacing: .8px; text-transform: uppercase; color: var(--faint);
-}
-.sb-count { font-variant-numeric: tabular-nums; }
-.sb-filter { margin: 0 12px 6px; padding: 5px 9px; font-size: 12px; }
-.sb-nav { flex: 1; min-height: 0; overflow: auto; padding: 0 8px 8px; display: flex; flex-direction: column; gap: 1px; }
 .sb-empty { color: var(--faint); font-size: 12px; padding: 8px 10px; }
 .ns-item {
   display: flex; align-items: center; gap: 10px; width: 100%;
@@ -333,7 +322,6 @@ input::placeholder { color: var(--faint); }
 
 /* Collapse: « in the brand row folds the sidebar into a 60 px rail of icons; Ctrl+B toggles it (as in PGaas). */
 .sidebar { transition: flex-basis .15s ease; }
-.sb-toggle { margin-left: auto; }
 .icon-btn {
   display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0;
   border-radius: 7px; border: 1px solid transparent; background: none; color: var(--muted); font-size: 15px; line-height: 1;
@@ -341,24 +329,6 @@ input::placeholder { color: var(--faint); }
 .icon-btn:hover:not(:disabled) { background: var(--card); border-color: var(--line); color: var(--heading); }
 .sidebar.collapsed { flex-basis: 60px; align-items: center; }
 .sidebar.collapsed .sb-brand { padding: 16px 0 8px; justify-content: center; }
-.sidebar.collapsed .sb-toggle { margin: 0 0 10px; }
-.sidebar.collapsed .sb-nav { padding: 0; align-items: center; gap: 4px; width: 100%; }
-.rail-item {
-  position: relative; display: flex; align-items: center; justify-content: center; flex: none; width: 40px; height: 36px; padding: 0;
-  border-radius: 8px; border: 1px solid transparent; background: none; color: var(--text2);
-}
-.rail-item:hover:not(:disabled) { background: var(--card); border-color: transparent; color: var(--heading); }
-.rail-item.active { background: var(--accent-soft); color: var(--accent-text); }
-.rail-item.active::before { content: ''; position: absolute; left: -10px; top: 9px; bottom: 9px; width: 3px; border-radius: 0 3px 3px 0; background: var(--accent); }
-.rail-abbr { font-weight: 700; font-size: 11px; letter-spacing: .3px; text-transform: uppercase; }
-.rail-glyph { font-size: 17px; line-height: 1; }
-.rail-item .dot { position: absolute; right: 4px; top: 4px; }
-.rail-envs { display: flex; flex-direction: column; align-items: center; gap: 4px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line-soft); }
-.rail-envs .rail-abbr { font-weight: 600; font-size: 10.5px; text-transform: none; }
-
-.sb-meta { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; margin: 0; padding: 0 4px; font-size: 11.5px; }
-.sb-meta dt { color: var(--faint); }
-.sb-meta dd { margin: 0; color: var(--text2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .workspace { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 
@@ -390,7 +360,6 @@ input::placeholder { color: var(--faint); }
    ============================================================ */
 .pod-list { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .main.split .pod-list { flex: 0 0 min(38%, 600px); }
-.list-head { display: flex; align-items: center; gap: 12px; padding: 9px 10px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .search-box {
   display: flex; align-items: center; gap: 6px; flex: 0 1 380px; min-width: 200px;
   background: var(--bg); border: 1px solid var(--line); border-radius: 7px; padding: 0 4px 0 9px;
@@ -945,3 +914,27 @@ button
 :root[data-theme='light'] .dep-map .space-controls { background: rgba(244, 247, 251, .88); }
 :root[data-theme='light'] .dep-map .space-controls button:hover:not(:disabled) { background: rgba(51, 75, 110, .08); color: var(--sp-text); }
 .dep-map.compact .dm-legend .muted { display: none; }
+
+/* ============================================================
+   Namespace menu: the toolbar title opens a floating picker
+   ============================================================ */
+.ns-menu { position: relative; }
+.ns-menu-btn {
+  display: inline-flex; align-items: center; gap: 8px; max-width: 260px; padding: 4px 10px 4px 9px;
+  background: transparent; border: 1px solid transparent; border-radius: 8px; color: var(--heading); cursor: pointer;
+}
+.ns-menu-btn:hover, .ns-menu-btn.open { background: var(--card); border-color: var(--line); }
+.ns-menu-btn h1 { font-size: 17px; }
+.ns-menu-caret { flex: none; color: var(--muted); transition: transform .15s; }
+.ns-menu-btn.open .ns-menu-caret { transform: rotate(180deg); }
+.ns-pop {
+  position: absolute; z-index: 60; top: calc(100% + 6px); left: 0; width: 300px; max-height: min(70vh, 560px);
+  display: flex; flex-direction: column; background: var(--card); border: 1px solid var(--line); border-radius: 11px;
+  box-shadow: 0 18px 44px -12px rgba(0, 0, 0, .55), 0 0 0 1px rgba(0, 0, 0, .15); animation: ns-pop-in .12s ease-out;
+}
+@keyframes ns-pop-in { from { opacity: 0; transform: translateY(-4px); } }
+.ns-pop-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px 8px; }
+.ns-pop-filter { flex: 1; min-width: 0; padding: 6px 9px; font-size: 12.5px; }
+.ns-pop .sb-envs { padding: 0 12px 8px; }
+.ns-pop-list { flex: 1; min-height: 0; overflow: auto; padding: 0 6px 8px; display: flex; flex-direction: column; gap: 1px; }
+.ns-pop .ns-item:hover:not(:disabled), .ns-pop .sb-group-head:hover:not(:disabled) { background: var(--card2); }

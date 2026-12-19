@@ -7,7 +7,7 @@ behind a login with ADMIN and VIEWER roles.
 - **Live logs** with search, earlier container instances and download; **env vars** with their source, and Secrets masked.
 - **Secure sign-in.** Passwords are encrypted in the browser, users are stored in PostgreSQL (from [PGaas](https://github.com/Himanshu-Koshti-lab/PGaas)), and repeated failures lock the account.
 
-![Red Skull: namespaces in the sidebar, pods grouped by application](docs/screenshots/02-dashboard.png)
+![Red Skull: pods grouped by application](docs/screenshots/02-dashboard.png)
 
 | Sign-in | Live logs, light theme |
 |---|---|
