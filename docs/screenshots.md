@@ -20,8 +20,6 @@ All screenshots from the `screenshots/` folder, in file order.
 - [Theme light login](#theme-light-login)
 - [Theme light dashboard](#theme-light-dashboard)
 - [Theme light logs](#theme-light-logs)
-- [Graph view](#graph-view)
-- [Graph details](#graph-details)
 - [Pod actions](#pod-actions)
 - [Scale](#scale)
 - [Scale to zero](#scale-to-zero)
@@ -29,19 +27,13 @@ All screenshots from the `screenshots/` folder, in file order.
 - [Restart all](#restart-all)
 - [Restart pod](#restart-pod)
 - [Delete standalone](#delete-standalone)
-- [Graph app actions](#graph-app-actions)
-- [Graph scale dialog](#graph-scale-dialog)
 - [Light scale to zero](#light-scale-to-zero)
 - [Viewer no actions](#viewer-no-actions)
 - [Scaled to zero list](#scaled-to-zero-list)
-- [Scaled to zero graph](#scaled-to-zero-graph)
 - [Scale up from zero](#scale-up-from-zero)
 - [Namespace groups](#namespace-groups)
 - [Sidebar collapsed](#sidebar-collapsed)
 - [Sidebar collapsed dark](#sidebar-collapsed-dark)
-- [Graph focus](#graph-focus)
-- [Graph secret](#graph-secret)
-- [Graph open all](#graph-open-all)
 - [List port column](#list-port-column)
 - [Profile menu](#profile-menu)
 - [Map view](#map-view)
@@ -120,14 +112,6 @@ All screenshots from the `screenshots/` folder, in file order.
 
 ![Theme light logs](screenshots/18-theme-light-logs.png)
 
-## Graph view
-
-![Graph view](screenshots/19-graph-view.png)
-
-## Graph details
-
-![Graph details](screenshots/20-graph-details.png)
-
 ## Pod actions
 
 ![Pod actions](screenshots/21-pod-actions.png)
@@ -156,14 +140,6 @@ All screenshots from the `screenshots/` folder, in file order.
 
 ![Delete standalone](screenshots/27-delete-standalone.png)
 
-## Graph app actions
-
-![Graph app actions](screenshots/28-graph-app-actions.png)
-
-## Graph scale dialog
-
-![Graph scale dialog](screenshots/29-graph-scale-dialog.png)
-
 ## Light scale to zero
 
 ![Light scale to zero](screenshots/30-light-scale-to-zero.png)
@@ -175,10 +151,6 @@ All screenshots from the `screenshots/` folder, in file order.
 ## Scaled to zero list
 
 ![Scaled to zero list](screenshots/32-scaled-to-zero-list.png)
-
-## Scaled to zero graph
-
-![Scaled to zero graph](screenshots/33-scaled-to-zero-graph.png)
 
 ## Scale up from zero
 
@@ -195,18 +167,6 @@ All screenshots from the `screenshots/` folder, in file order.
 ## Sidebar collapsed dark
 
 ![Sidebar collapsed dark](screenshots/37-sidebar-collapsed-dark.png)
-
-## Graph focus
-
-![Graph focus](screenshots/38-graph-focus.png)
-
-## Graph secret
-
-![Graph secret](screenshots/39-graph-secret.png)
-
-## Graph open all
-
-![Graph open all](screenshots/40-graph-open-all.png)
 
 ## List port column
 

@@ -100,35 +100,6 @@ export interface PodSummary {
 }
 
 /** `fromApp` is configured (env vars / ConfigMaps) to reach `toApp`. `via` names where; never values. */
-/** A resource in the graph view (/api/topology). id: "Kind/namespace/name". */
-export interface TopologyNode {
-  id: string
-  kind: string
-  namespace: string
-  name: string
-  /** The app it belongs to (one card per app). */
-  app: string
-  /** ok, warn, bad or idle; null for pods (taken from the pod list). */
-  health: string | null
-  status: string | null
-  detail: string | null
-  /** A Service outside the selected namespaces that an app here is configured to reach. */
-  outside: boolean
-}
-
-/** owns, selects, routes, uses, mounts, connects. label: where it was found (never a value). */
-export interface TopologyEdge {
-  from: string
-  to: string
-  type: string
-  label: string | null
-}
-
-export interface Topology {
-  nodes: TopologyNode[]
-  edges: TopologyEdge[]
-}
-
 export interface Connection {
   fromNamespace: string
   fromApp: string
@@ -407,7 +378,6 @@ export const api = {
   namespaces: () => get<NamespaceInfo[]>('/api/namespaces'),
   pods: (ns: string) => get<PodSummary[]>(ns ? `/api/pods?namespace=${e(ns)}` : '/api/pods'),
   connections: () => get<Connection[]>('/api/connections'),
-  topology: (namespaces: string[]) => get<Topology>(`/api/topology?namespaces=${e(namespaces.join(','))}`),
   scaledDown: () => get<ScaledDown[]>('/api/scaled-down'),
   ports: () => get<PortForward[]>('/api/ports'),
   pauseStates: () => get<PauseState[]>('/api/pause-states'),

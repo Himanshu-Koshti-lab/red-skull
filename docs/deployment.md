@@ -92,11 +92,10 @@ stays in PGaas, so users and history survive a redeploy.
 
 | Rule | Needed for |
 |---|---|
-| `get, list, watch` on `namespaces, pods, pods/log, events, configmaps, nodes, services` | Everything read-only; `services` for the graph view's connections |
+| `get, list, watch` on `namespaces, pods, pods/log, events, configmaps, nodes, services` | Everything read-only; `services` for the Map view's connections |
 | `get` on `secrets` | Resolving Secret-backed env (masked or revealed), listing `envFrom` secret keys |
 | `get, create` on `pods/exec` | Runtime env |
-| `get, list` on `deployments, statefulsets, daemonsets, replicasets` (apps) | Graph view (workloads and ReplicaSets); finding apps scaled to 0 |
-| `get, list` on `persistentvolumeclaims`, and on `ingresses` (networking.k8s.io) | Graph view (PVCs and Ingresses; left out of the map without them) |
+| `get, list` on `deployments, statefulsets, daemonsets, replicasets` (apps) | Finding apps scaled to 0, and the workload behind a pod |
 | `patch` on `deployments, statefulsets, daemonsets, replicasets` (apps) | Restart and scale |
 | `delete` on `pods` | Restart pod and Delete pod |
 
