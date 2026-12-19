@@ -8,6 +8,8 @@ All notable changes to Red Skull. Versions follow [Semantic Versioning](https://
 - **Ocean-blue palette.** The accent is now the shared scale `#0077b6 #0096c7 #00b4d8 #48cae4 #90e0ef #ade8f4
   #caf0f8` (cyan on dark with dark text on solid buttons, deep ocean blue on light), like Vault Manager 2.5.0.
   Highlights, glows, the avatar and the favicon follow it; status colours are unchanged.
+- **Light theme by default.** Until you pick one with the Dark / Light switch, the app opens in the light theme
+  (it used to follow the system setting). A saved choice is kept.
 - **pgaas-agent runs as a sidecar in Red Skull's pod**, like in every other app (EDS, ERS, Falcon, Hawkeye, Heimdall,
   RPaaS, Vault Manager), instead of as a Deployment of its own. It starts before Red Skull (native sidecar: an init
   container with `restartPolicy: Always`) and listens on 9080 in the pod; Red Skull now shows itself as `2/2`.
