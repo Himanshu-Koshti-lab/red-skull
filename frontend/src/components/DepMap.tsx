@@ -496,12 +496,20 @@ function AppDetail({ app, model, reach, onPick, onSelect, total }: {
           <p className="dm-note warn-text">At risk: depends on {risk.map((k) => model.apps.get(k)!.name).join(', ')}, which {risk.length === 1 ? 'is' : 'are'} not healthy.</p>
         )}
         {app.helpers.length > 0 && <p className="muted dm-note">Includes {app.helpers.map((h) => `${app.name}-${h}`).join(', ')}.</p>}
-        {app.pods[0] && (
-          <button className="dm-open" onClick={() => onSelect(app.pods[0])}>
-            Open pod {short(app.pods[0].name, 30)}
-          </button>
-        )}
       </div>
+      {/* Every pod of the app (scaled to 2, two rows), each opening its details and logs. */}
+      {app.pods.length > 0 && (
+        <div className="dm-section">
+          <h4>Pods <span className="muted">{app.pods.length}</span></h4>
+          {app.pods.map((p) => (
+            <button key={`${p.namespace}/${p.name}`} className="dm-link dm-pod" onClick={() => onSelect(p)} title={`Open ${p.name}: details, logs, env, events`}>
+              <span className={`dot small ${podHealth(p)}`} />
+              <span className="dm-rank-name">{p.name}</span>
+              <span className="muted dm-via">{p.status}{p.restarts ? ` · ↻${p.restarts}` : ''}</span>
+            </button>
+          ))}
+        </div>
+      )}
       <Links title="Calls directly" items={direct('out')} onPick={onPick} />
       <Links title="Called by" items={direct('in')} onPick={onPick} />
       {needs.size > direct('out').length && <Group title="Needs, down the chain" apps={list(needs)} tone="needs" onPick={onPick} />}

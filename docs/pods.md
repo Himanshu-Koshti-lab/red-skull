@@ -13,7 +13,7 @@ A URL that names no namespace opens on the **default namespaces**, *infra-dev* a
 
 - **Namespaces:** *All namespaces*, then every namespace with its pod count and a dot showing its worst pod health:
   green healthy, amber pending, coral failing, grey completed, hollow empty. **Click a namespace to add it to
-  the view, click it again to remove it**: the list, the cluster header and the graph cover all the selected
+  the view, click it again to remove it**: the list, the cluster header and the map cover all the selected
   namespaces (the URL keeps them as `?ns=a,b`). Removing the last one shows all namespaces again; *All namespaces*
   clears the selection. A *Find namespace* box appears when there are
   more than 8.
@@ -37,8 +37,8 @@ A URL that names no namespace opens on the **default namespaces**, *infra-dev* a
 ![Collapsed rail with the infra group picked, dark theme](screenshots/37-sidebar-collapsed-dark.png)
 
 - **Toolbar** (one row, wraps on narrow screens), left to right: the selected namespace (or *All namespaces*, or
-  *N namespaces*, named in its tooltip), the **filter box** (shared by the list and the graph), the **cluster strip**,
-  *Pause* / *Resume* for ADMINs, and the **List / Graph** switch.
+  *N namespaces*, named in its tooltip), the **filter box** (shared by the list and the map), the **cluster strip**,
+  *Pause* / *Resume* for ADMINs, and the **List / Map** switch.
 - **Cluster strip:** an icon per item: the Kubernetes version and nodes (hover for in-cluster or the context and
   the API server), then for the selected namespaces **pods** (with a health bar, and how many are pending or
   failing when any are), **apps** (and how many are scaled to 0), **containers** (how many are not ready, if any)
@@ -90,7 +90,7 @@ main container: the container named after the app, else the first one. So `pgaas
 image gives `latest`, and a digest-only image gives `@` plus 12 hex digits. While pods of one app run different
 versions, their version cells turn amber and the app row gets an amber `2 versions` chip (hover for each version
 with its pod count, e.g. `0.14.0 ×1` `0.14.1 ×2`), so it shows while the app is collapsed too. An app scaled to 0
-has no pods, so its row shows the version of its workload. The graph shows the version under each app's name, and its details panel shows it for apps and pods.
+has no pods, so its row shows the version of its workload. The pod details show it too.
 The filter box matches versions too.
 
 ## Finding pods
@@ -101,67 +101,10 @@ The filter box matches versions too.
 - **Live refresh** every 5 s. Click *live* in the status bar to freeze the view.
 - **Links:** the URL holds the namespace, filter, pod, tab and container, so any view can be shared.
 
-## Graph view
-
-![Graph view](screenshots/19-graph-view.png)
-
-The **☰ List / ✦ Graph** switch in the header shows the selected namespaces as a map of their Kubernetes resources
-and how they hang together. Your choice is kept in the URL (`?view=graph`). Pick one namespace in the sidebar for
-the clearest map; *All namespaces* shows them all, packed side by side.
-
-- **Namespace = big box, app = circle inside it.** Each circle shows the app's kind (Deployment, StatefulSet,
-  DaemonSet, or Service for one with no workload), its **name**, its **version** and its **health** (*Healthy*,
-  *Degraded*, *Failing*, *Scaled to 0*, *No pods*) with how many pods are ready. The circle is the health colour,
-  and the outer ring has one segment per pod in that pod's colour. Hover for the full name and version.
-- **Click a circle to open it** into its card of resources (below); it opens in place and its details panel opens.
-  Click the card's title bar (or its **−**) to close it back into a circle. **⊞ / ⊟** open or close every app.
-  A resource picked in a details panel opens its app.
-- **Apps are in layers:** inside a namespace, an app sits above the apps it is configured to reach (e.g. red-skull
-  → pgaas → postgres top to bottom); apps with no link there come after. Namespaces follow the same order, callers
-  first. Links between apps are square lines: down, across, down; a longer one runs in the gap beside the target's
-  column.
-- **An open app is a card**, its resources laid out as a tree, top to bottom: Ingress and Deployment; Service,
-  ReplicaSet, StatefulSet and DaemonSet; pods; ConfigMaps, Secrets and PVCs. Each owner sits straight above its
-  pods (Deployment → ReplicaSet → Pod is one column), each pod straight above the ConfigMaps, Secrets and PVCs only
-  it uses, and each link runs straight down, with square bends when the two are not in line. Companion workloads such as `<app>-pgaas-agent` share their app's card. The card's dot and border are
-  the app's health.
-- **Resources are icons by kind** (see the legend: `ing`, `deploy`, `svc`, `rs`, `pod`, `cm`, `secret`, `pvc`) with
-  the name and status under them. A pod's colour is its health; other resources carry a health dot: a workload or
-  ReplicaSet by ready replicas, a Service by the readiness of the pods it selects, a PVC by its phase.
-- **Lines inside a card** are how Kubernetes links them: Deployment → ReplicaSet → Pod and StatefulSet / DaemonSet
-  → Pod by owner (blue), Service → Pod by selector (cyan, dashed), Ingress → Service by its rules (violet), Pod →
-  ConfigMap / Secret / PVC by volumes, `env` and `envFrom` (grey, dotted). Kubernetes' own `kube-root-ca.crt` is
-  left out.
-- **Pink dashed lines between apps are configured connections** (from circle to circle, or from the resource
-  when an app is open): an app's workload → a Service its env vars
-  (literal values, ConfigMap refs, `envFrom` ConfigMaps) or mounted ConfigMaps name. Both full names
-  (`postgres.pgaas.svc:5432`) and short names (`http://rpaas-pgaas-agent:8080`) count; a short name only when it
-  reads like a host (after `://` or `@`, before `:port`, or the whole value of a key like `DB_HOST` or `API_URL`).
-  This is how apps are *configured*, not live traffic. A Service in a namespace outside the selection is drawn
-  faded in its own namespace box, so you can see where the line leads.
-- **Secrets are never read or listed:** the graph knows a Secret only by the name a pod spec gives it.
-- **Click a resource** (or hover a circle) to light up its links and, for a workload, ReplicaSet or pod, its whole ownership chain;
-  everything else dims. Hovering does the same while the pointer is on it. Double-clicking a pod opens it.
-- **Details, bottom right:** a pod or an app's workload opens the app panel (pods, helpers, connections, and for
-  ADMINs **Restart** / **Scale**); any other resource shows its namespace, app, status and its links in and out
-  (with the env var or volume each was found in, never a value), each clickable. Click a namespace name for its
-  apps and to filter the view to it. **Resize the panel** by dragging its left edge, top edge or top-left corner.
-- **Move around:** drag to pan, scroll to zoom (or **+ / −**), **⤢** fits everything.
-- **Filter box:** keeps the apps with a resource whose name, kind, app, namespace or status matches.
-
-![Falcon opened from its circle: its resources as a tree, its links to ers and pgaas lit, the app panel](screenshots/38-graph-focus.png)
-
-![A Secret clicked: the pod that uses it and how](screenshots/39-graph-secret.png)
-
-![Every app in infra-dev opened (⊞): each pod above the config only it uses](screenshots/40-graph-open-all.png)
-
-The graph is refreshed every 15 s while *live* is on, and only while it is showing.
-
 ## Actions (ADMIN)
 
 The pod details header has **↻ Restart pod**, **⟳ Restart all (N)** and **⇅ Scale** (or **🗑 Delete pod** for a pod
-nothing would recreate). The graph's details panel has Restart all and Scale for an app (when all its pods belong to
-one workload), and Restart pod / Delete pod for a pod.
+nothing would recreate).
 
 ![Pod actions in the details header](screenshots/21-pod-actions.png)
 
@@ -184,14 +127,10 @@ one workload), and Restart pod / Delete pod for a pod.
 
 ![Deleting a pod without a controller](screenshots/27-delete-standalone.png)
 
-![Restart and Scale in the graph](screenshots/28-graph-app-actions.png)
-
 **Scaled to 0.** A Deployment or StatefulSet at 0 replicas has no pods, but it stays in the list (tagged
-*scaled to 0*) and in the graph (an empty dashed circle with a 0), with **Scale** for ADMINs to bring it back.
+*scaled to 0*) with **Scale** for ADMINs to bring it back.
 
 ![Scaled to 0 in the list](screenshots/32-scaled-to-zero-list.png)
-
-![Scaled to 0 in the graph](screenshots/33-scaled-to-zero-graph.png)
 
 **Pause and resume a namespace.** With exactly one namespace selected, the top bar has **⏸ Pause <namespace>**: it
 scales every running Deployment and StatefulSet of that namespace to 0, for example a qa environment nobody is using,
