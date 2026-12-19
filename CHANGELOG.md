@@ -4,6 +4,7 @@ All notable changes to Red Skull. Versions follow [Semantic Versioning](https://
 
 ## [Unreleased]
 
+## [1.15.0] - 2026-12-19
 ### Changed
 - **Ocean-blue palette.** The accent is now the shared scale `#0077b6 #0096c7 #00b4d8 #48cae4 #90e0ef #ade8f4
   #caf0f8` (cyan on dark with dark text on solid buttons, deep ocean blue on light), like Vault Manager 2.5.0.
@@ -344,7 +345,8 @@ First release.
 - Dev-profile quick login.
 - Dockerfile, in-cluster manifest with RBAC, Makefile.
 
-[Unreleased]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.14.0...HEAD
+[Unreleased]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.15.0...HEAD
+[1.15.0]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.14.0...v1.15.0
 [1.14.0]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.13.0...v1.14.0
 [1.13.0]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.12.0...v1.13.0
 [1.12.0]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.11.0...v1.12.0
