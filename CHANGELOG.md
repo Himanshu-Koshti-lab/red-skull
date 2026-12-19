@@ -4,6 +4,11 @@ All notable changes to Red Skull. Versions follow [Semantic Versioning](https://
 
 ## [Unreleased]
 
+### Changed
+- The views (List, Graph, Map) and the pod panel fill the space edge to edge. The 20 px padding, the 12 px gaps and
+  the card frame (border and rounded corners) round the main content are gone. One 1 px line separates the sidebar,
+  the toolbar and an open pod panel from the view.
+
 ## [1.12.0] - 2026-12-18
 
 ### Added
