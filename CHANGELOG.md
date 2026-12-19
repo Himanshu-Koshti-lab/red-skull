@@ -4,6 +4,8 @@ All notable changes to Red Skull. Versions follow [Semantic Versioning](https://
 
 ## [Unreleased]
 
+## [1.14.0] - 2026-12-19
+
 ### Changed
 - **Namespaces are picked in a floating menu.** The namespace name next to the logo in the toolbar (with a health dot and
   a ▾) opens a menu with *Find namespace*, the environment chips, *All namespaces* and every namespace under its
@@ -327,7 +329,8 @@ First release.
 - Dev-profile quick login.
 - Dockerfile, in-cluster manifest with RBAC, Makefile.
 
-[Unreleased]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.13.0...HEAD
+[Unreleased]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.14.0...HEAD
+[1.14.0]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.13.0...v1.14.0
 [1.13.0]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.12.0...v1.13.0
 [1.12.0]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.11.0...v1.12.0
 [1.11.0]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.10.0...v1.11.0
