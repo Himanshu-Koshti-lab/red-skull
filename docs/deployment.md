@@ -79,8 +79,11 @@ prod overlays: one Red Skull watches every environment, and `make deploy ENV=qa`
 | `Deployment red-skull` | 1 replica; reads the Secret `red-skull-db` with `envFrom` (waits until it exists); startup/readiness/liveness probes on `/actuator/health/*`; non-root, read-only root FS; requests 25m CPU / 320Mi, limit 512Mi |
 | `Service red-skull` | ClusterIP, port 80 → 8090 |
 
-`deploy/base/pgaas-agent.yaml` runs **pgaas-agent** (`pgaas-agent:0.11.0`) with its own ServiceAccount, a Role that may
-only create Secrets and read/patch `red-skull-db`, and a Service PGaas delivers the credentials to.
+**pgaas-agent** (`pgaas-agent:0.11.0`) runs as a sidecar in Red Skull's pod (an init container with
+`restartPolicy: Always`, port 9080), like in the other apps. A pod has one ServiceAccount, so it runs as `red-skull`.
+`deploy/base/pgaas-agent.yaml` binds that account to a Role that may only create Secrets and read/patch `red-skull-db`,
+and keeps the Service `red-skull-pgaas-agent` (port 8080 → the sidecar) that PGaas delivers the credentials to. Its
+logs: `kubectl -n infra-dev logs deploy/red-skull -c pgaas-agent`.
 
 Seed passwords come from the optional Secret `red-skull-auth` (`admin-password`, `viewer-password`) and are used only
 when a user is created. Without it, random passwords are logged once: `kubectl -n infra-dev logs deploy/red-skull | grep "generated password"`.

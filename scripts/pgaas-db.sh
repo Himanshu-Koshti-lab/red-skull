@@ -24,7 +24,7 @@ pgaas_db_env() {
   value=$(kubectl -n "$REDSKULL_NS" get secret red-skull-db -o jsonpath='{.data.PGDATABASE}' 2>/dev/null)
   if [ -z "$value" ]; then
     _pgaas_fail "no Secret red-skull-db in the cluster yet. Run 'make deploy' once (it gets the database from PGaas),
-           or check: kubectl -n $REDSKULL_NS logs deploy/red-skull-pgaas-agent"
+           or check: kubectl -n $REDSKULL_NS logs deploy/red-skull -c pgaas-agent"
     return 1
   fi
   _pgaas_get() { kubectl -n "$REDSKULL_NS" get secret red-skull-db -o jsonpath="{.data.$1}" | base64 -d; }

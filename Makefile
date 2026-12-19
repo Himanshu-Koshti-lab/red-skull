@@ -62,7 +62,7 @@ pgaas-token:
 	  test -n "$$token" || { echo "no token given"; exit 1; }; \
 	  kubectl -n $(NS) create secret generic red-skull-pgaas-token --from-literal=PGAAS_TOKEN="$$token" \
 	    --dry-run=client -o yaml | kubectl apply -f - >/dev/null && echo "secret/red-skull-pgaas-token saved"
-	@kubectl -n $(NS) rollout restart deploy/red-skull-pgaas-agent >/dev/null 2>&1 || true
+	@kubectl -n $(NS) rollout restart deploy/red-skull >/dev/null 2>&1 || true
 
 ## The client secret Heimdall showed once when the app "red-skull" was registered (Heimdall → My apps).
 heimdall-secret:
@@ -79,12 +79,14 @@ check-token:
 
 deploy: kind-load check-token
 	@# The manifest's image is set to $(IMAGE), so a version bump needs no edit there.
+	@# pgaas-agent used to be a Deployment of its own, with its own ServiceAccount; it is a sidecar in Red Skull's pod
+	@# now (running as red-skull), so the old ones go.
+	@kubectl -n $(NS) delete deploy/red-skull-pgaas-agent serviceaccount/red-skull-pgaas-agent --ignore-not-found >/dev/null
 	kubectl kustomize $(OVERLAY) | sed 's|image: red-skull:.*|image: $(IMAGE)|' | kubectl apply -f -
 	kubectl -n $(NS) rollout restart deploy/red-skull
-	kubectl -n $(NS) rollout status deploy/red-skull-pgaas-agent --timeout=120s
 	@# Red Skull waits for the Secret red-skull-db, which pgaas-agent writes once PGaas sends the credentials.
 	kubectl -n $(NS) rollout status deploy/red-skull --timeout=300s || \
-	  { echo "Still waiting for the database: kubectl -n $(NS) logs deploy/red-skull-pgaas-agent"; exit 1; }
+	  { echo "Still waiting for the database: kubectl -n $(NS) logs deploy/red-skull -c pgaas-agent"; exit 1; }
 	@echo "Now: make port-forward ENV=$(ENV)  ->  http://localhost:$(LOCAL_PORT)"
 
 ## Open the cluster's Red Skull on http://localhost:$(LOCAL_PORT) (Ctrl-C to stop)

@@ -74,7 +74,7 @@ Red Skull keeps its users, password hashes, lockouts and sign-in history in a Po
 make pgaas-token      # asks for the token (it isn't shown) and stores it in the Secret red-skull-pgaas-token
 ```
 
-When you deploy, **pgaas-agent** runs next to Red Skull. It asks PGaas for `red-skull-dev-host-request-db`, then
+When you deploy, **pgaas-agent** runs as a sidecar in Red Skull's pod. It asks PGaas for `red-skull-dev-host-request-db`, then
 writes the connection details to the Secret `red-skull-db`. Red Skull starts as soon as that Secret exists.
 [How the flow works](https://github.com/Himanshu-Koshti-lab/PGaas/blob/main/docs/database-setup.md).
 

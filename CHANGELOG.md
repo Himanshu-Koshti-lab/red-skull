@@ -4,6 +4,16 @@ All notable changes to Red Skull. Versions follow [Semantic Versioning](https://
 
 ## [Unreleased]
 
+### Changed
+- **pgaas-agent runs as a sidecar in Red Skull's pod**, like in every other app (EDS, ERS, Falcon, Hawkeye, Heimdall,
+  RPaaS, Vault Manager), instead of as a Deployment of its own. It starts before Red Skull (native sidecar: an init
+  container with `restartPolicy: Always`) and listens on 9080 in the pod; Red Skull now shows itself as `2/2`.
+  A pod has one ServiceAccount and the app needs `red-skull`, so the agent runs as `red-skull` too: its Role (create
+  Secrets in the namespace, read/patch `red-skull-db`) is now bound to that account, and `red-skull-pgaas-agent`
+  (the ServiceAccount) is gone. The Service `red-skull-pgaas-agent` keeps its name and port 8080 (now selecting the
+  Red Skull pod, `publishNotReadyAddresses` on), so the PGaas registry entry is unchanged. `make deploy` deletes the
+  old agent Deployment and ServiceAccount. Its logs: `kubectl logs deploy/red-skull -c pgaas-agent`.
+
 ## [1.14.0] - 2026-12-19
 
 ### Changed
