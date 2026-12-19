@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import { age, podHealth, type Health, type PodSummary, type PortForward, type ScaledDown } from '../api'
+import { companions } from '../apps'
 import { ScaleUp, type Notify } from './Actions'
 import { versionsOf } from '../format'
 
@@ -76,9 +77,10 @@ export default function PodList({ pods, scaledDown, actions, forwards, notify, l
     if (!selected) return
     const p = pods.find((x) => x.namespace === selected.ns && x.name === selected.name)
     if (!p) return
-    const keys = [`ns:${p.namespace}`, `app:${p.namespace}/${p.app}`]
+    const app = groups.find((g) => g.ns === p.namespace)?.apps.find((a) => a.pods.includes(p))
+    const keys = [`ns:${p.namespace}`, app?.key ?? `app:${p.namespace}/${p.app}`]
     setCollapsed((c) => (keys.some((k) => c.has(k)) ? new Set([...c].filter((k) => !keys.includes(k))) : c))
-  }, [selected, pods])
+  }, [selected, pods, groups])
 
   const cols = compact ? 7 : 11
 
@@ -324,12 +326,20 @@ function buildGroups(pods: PodSummary[], scaledDown: ScaledDown[], sort: { key: 
     return (x < y ? -1 : x > y ? 1 : 0) * sort.dir || a.name.localeCompare(b.name)
   }
 
+  // Companion workloads (<app>-…-agent, such as hawkeye-pgaas-agent) are listed under their app.
+  const fold = companions([...pods.map((p) => `${p.namespace}/${p.app}`), ...scaledDown.map((w) => `${w.namespace}/${w.app}`)])
+  const appOf = (ns: string, app: string) => {
+    const base = fold.get(`${ns}/${app}`)?.base
+    return base ? base.slice(ns.length + 1) : app
+  }
+  const helper = (p: PodSummary) => fold.has(`${p.namespace}/${p.app}`)
   const byNs = new Map<string, Map<string, PodSummary[]>>()
   for (const p of pods) {
     const apps = byNs.get(p.namespace) ?? new Map<string, PodSummary[]>()
     byNs.set(p.namespace, apps)
-    const list = apps.get(p.app) ?? []
-    apps.set(p.app, list)
+    const app = appOf(p.namespace, p.app)
+    const list = apps.get(app) ?? []
+    apps.set(app, list)
     list.push(p)
   }
   // Apps at 0 replicas have no pods: make sure their namespace and app exist (with an empty pod list).
@@ -337,8 +347,9 @@ function buildGroups(pods: PodSummary[], scaledDown: ScaledDown[], sort: { key: 
   for (const w of scaledDown) {
     const apps = byNs.get(w.namespace) ?? new Map<string, PodSummary[]>()
     byNs.set(w.namespace, apps)
-    if (!apps.has(w.app)) apps.set(w.app, [])
-    const k = `${w.namespace}/${w.app}`
+    const app = appOf(w.namespace, w.app)
+    if (!apps.has(app)) apps.set(app, [])
+    const k = `${w.namespace}/${app}`
     scaledBy.set(k, [...(scaledBy.get(k) ?? []), w])
   }
 
@@ -368,7 +379,7 @@ function buildGroups(pods: PodSummary[], scaledDown: ScaledDown[], sort: { key: 
           const workloads = [...new Set(list.map((p) => (p.workloadKind === 'Static' ? 'Static pod' : p.workloadName === app ? p.workloadKind : `${p.workloadKind}/${p.workloadName}`)))]
           const scaled = scaledBy.get(`${ns}/${app}`) ?? []
           if (list.length === 0) workloads.push(...[...new Set(scaled.map((w) => (w.name === app ? w.kind : `${w.kind}/${w.name}`)))])
-          return { key: `app:${ns}/${app}`, app, workloads, pods: [...list].sort(cmp), scaled, health, ready, total: containers, restarts: r, versions: versionsOf(list) }
+          return { key: `app:${ns}/${app}`, app, workloads, pods: [...list].sort((x, y) => Number(helper(x)) - Number(helper(y)) || cmp(x, y)), scaled, health, ready, total: containers, restarts: r, versions: versionsOf(list.some((p) => !helper(p)) ? list.filter((p) => !helper(p)) : list) }
         })
       return { ns, apps: appGroups, pods: total, restarts, counts }
     })

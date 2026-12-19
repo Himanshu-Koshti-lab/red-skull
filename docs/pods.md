@@ -47,6 +47,12 @@ Pods are grouped by **namespace**, then by **application**. The application name
 labels that is set: `app.kubernetes.io/name`, `app`, `k8s-app`, `app.kubernetes.io/instance`, `component`. If none
 is set, Red Skull uses the owning workload's name.
 
+**Companion workloads are listed under their app.** A workload named `<app>-…-agent` in the same namespace as
+`<app>` (for example `hawkeye-pgaas-agent`, the PGaas agent of hawkeye) belongs to that app: its pods appear under
+*hawkeye* after hawkeye's own pods, and its workload is one more tag on the app row (`DEPLOYMENT/HAWKEYE-PGAAS-AGENT`).
+The app's version is the version of its own pods, so a different agent version doesn't count as *N versions*. The
+Map view folds companions into their app the same way.
+
 The tag next to an app shows how it runs:
 
 | Tag | Meaning |
