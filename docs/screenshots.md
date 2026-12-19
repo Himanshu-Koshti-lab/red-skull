@@ -49,6 +49,8 @@ All screenshots from the `screenshots/` folder, in file order.
 - [Map light](#map-light)
 - [3D galaxy](#3d-galaxy)
 - [3D focus](#3d-focus)
+- [City](#city)
+- [City focus](#city-focus)
 
 ## Login
 
@@ -241,3 +243,15 @@ Sample data. Namespaces are stars, apps are planets coloured by health, and pods
 Sample data. The tour starts at the failing app. It sends out shockwaves, its restart ring shows, and its blast radius is lit: cyan for what it needs, rose for what relies on it.
 
 ![3D focus](screenshots/47-3d-focus.png)
+
+## City
+
+Sample data. Namespaces are districts. Apps that nothing depends on are homes; the others are towers, taller the more apps depend on them. Windows glow in the health colour.
+
+![City](screenshots/48-city.png)
+
+## City focus
+
+Sample data. A failing app's shockwave spreads across the ground, and its antenna blinks for restarts. Cyan flight paths lead to what it needs.
+
+![City focus](screenshots/49-city-focus.png)

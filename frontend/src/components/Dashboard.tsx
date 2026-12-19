@@ -9,10 +9,10 @@ import PodPanel from './PodPanel'
 import Sidebar, { type NsStat } from './Sidebar'
 import UserMenu from './UserMenu'
 
-// three.js is big: the 3D view loads it only when it is opened.
-const Galaxy3D = lazy(() => import('./Galaxy3D'))
+// three.js is big: the 3D views load it only when one is opened.
+const View3D = lazy(() => import('./View3D'))
 
-type View = 'list' | 'graph' | 'map' | '3d'
+type View = 'list' | 'graph' | 'map' | '3d' | 'city'
 
 const SEVERITY: Record<Health, number> = { bad: 3, warn: 2, ok: 1, idle: 0 }
 
@@ -29,7 +29,7 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
   const [autoRefresh, setAutoRefresh] = useState(true)
   const [view, setView] = useState<View>(() => {
     const v = readQuery('view')
-    return v === 'graph' || v === 'map' || v === '3d' ? v : 'list'
+    return v === 'graph' || v === 'map' || v === '3d' || v === 'city' ? v : 'list'
   })
   // A URL without ?ns= (and without a pod deep link) starts on the server's default namespaces, once.
   const needsDefault = useRef(!readQuery('ns') && !readQuery('pod'))
@@ -200,7 +200,7 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
           <div className="search-box">
             <span className="search-icon">⌕</span>
             <input
-              placeholder={view === 'map' || view === '3d' ? 'Highlight apps by name, namespace or status…' : view === 'graph' ? 'Filter by name, app, kind or status…' : 'Filter by pod, status, node or image…'}
+              placeholder={view === 'map' || view === '3d' || view === 'city' ? 'Highlight apps by name, namespace or status…' : view === 'graph' ? 'Filter by name, app, kind or status…' : 'Filter by pod, status, node or image…'}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
@@ -226,14 +226,19 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
             <button className={view === '3d' ? 'active' : ''} onClick={() => setView('3d')} title="The cluster as a galaxy: namespaces are stars, apps planets, pods moons, dependencies streams of packets">
               ⬢ 3D
             </button>
+            <button className={view === 'city' ? 'active' : ''} onClick={() => setView('city')} title="The cluster as a city at night: namespaces are districts, apps homes or towers (taller = more apps depend on it), dependencies drones between rooftops">
+              ▦ City
+            </button>
           </div>
           <UserMenu me={me} onSignOut={onSignOut} />
         </header>
 
         <main className={selected ? 'main split' : 'main'}>
-          {view === '3d' ? (
+          {view === '3d' || view === 'city' ? (
             <Suspense fallback={<div className="galaxy space"><div className="space-empty">Loading 3D…</div></div>}>
-              <Galaxy3D
+              <View3D
+                key={view}
+                mode={view === 'city' ? 'city' : 'galaxy'}
                 allPods={pods.data ?? []}
                 scaledDown={scaledDown.data ?? []}
                 connections={connections.data}

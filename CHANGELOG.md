@@ -19,10 +19,20 @@ All notable changes to Red Skull. Versions follow [Semantic Versioning](https://
   Drag to orbit, scroll to zoom and right-drag to pan. The controls are home, freeze orbits, spin, and **tour**,
   which flies from app to app every 5 s, failing apps first (Esc stops it). The view opens with a warp in from deep
   space. It uses three.js with bloom, loaded only when the 3D tab is opened, so the other views don't download it.
+- **City view** (▦ City, after 3D; `?view=city`) shows the cluster as a city at night. Each namespace is a district
+  on the street grid, and each app is a building on its own lot. Apps nothing depends on are **homes** (a house with a
+  roof). The others are **towers**, taller the more apps depend on them, so databases, Kafka and identity form the
+  skyline. Windows glow in the app's health colour and pods are lights on the roof. A blinking antenna means restarts:
+  the more restarts, the faster it blinks. Scaled-to-0 apps are wireframe shells. Failing apps send shockwaves across
+  the ground.
+  Dependencies are flight paths between rooftops with drones (packets) on them, and cars drive the streets. Blast
+  radius, follow-on-click, the card, double-click to open a pod, clicking a district to fly there, and the tour all
+  work as in 3D. The camera stays above the ground.
 
 ### Changed
 - The app dependency model (apps, links, reachability) moved from `DepMap.tsx` to `depModel.ts`, shared by the
-  Map and 3D views.
+  Map, 3D and City views. The 3D code is split into `scene3d/` (one engine, plus a galaxy and a city builder) and
+  `View3D.tsx`.
 
 ## [1.12.0] - 2026-12-18
 
