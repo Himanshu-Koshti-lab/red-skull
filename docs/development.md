@@ -69,7 +69,7 @@ frontend/                        React 19 + TypeScript + Vite
                                  Overview, LogViewer, EnvViewer, Events
 deploy/
   base/red-skull.yaml            in-cluster install + RBAC (Kustomize base, no namespace)
-  base/pgaas-agent.yaml          pgaas-agent: gets the database from PGaas, writes Secret red-skull-db
+  base/pgaas-agent.yaml          pgaas-agent (sidecar in red-skull.yaml): its Role and Service; writes Secret red-skull-db
   overlays/dev/                  namespace infra-dev, the agent's PGaas address, Spring profile dev
   kind-cluster.yaml              1 control plane + 2 workers
 scripts/pgaas-db.sh              local runs: reads red-skull-db, port-forwards PGaas's PostgreSQL

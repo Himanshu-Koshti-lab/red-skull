@@ -64,6 +64,43 @@ spec:
     spec:
       serviceAccountName: red-skull
       enableServiceLinks: false
+      initContainers:
+        # pgaas-agent as a sidecar (an init container that keeps running: restartPolicy Always). It starts before
+        # Red Skull and runs for the pod's whole life. On the first start Red Skull waits for the Secret red-skull-db,
+        # which the agent writes once PGaas delivers; Kubernetes retries Red Skull until it is there. It runs as the
+        # pod's service account, red-skull (pgaas-agent.yaml says why).
+        - name: pgaas-agent
+          image: pgaas-agent:0.11.0
+          imagePullPolicy: IfNotPresent   # PGaas v0.11.0: built and loaded into kind by `make agent-image` in the PGaas repo
+          restartPolicy: Always
+          ports:
+            - name: agent
+              containerPort: 9080   # not 8080: the agent shares the pod's network with the app
+          env:
+            - {name: PGAAS_APP, value: red-skull}
+            - {name: PGAAS_ENV, value: ENV}                                      # set by the overlay
+            - {name: PGAAS_URL, value: "http://pgaas.NAMESPACE.svc.cluster.local:8090"}   # set by the overlay
+            - {name: SECRET_NAME, value: red-skull-db}
+            - {name: PORT, value: "9080"}
+            - name: PGAAS_TOKEN
+              valueFrom: {secretKeyRef: {name: red-skull-pgaas-token, key: PGAAS_TOKEN}}
+          readinessProbe:
+            httpGet: {path: /healthz, port: agent}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /healthz, port: agent}
+            periodSeconds: 30
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {memory: 64Mi}
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            seccompProfile: {type: RuntimeDefault}
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
       containers:
         - name: red-skull
           image: red-skull:1.14.0 # make deploy sets the version from backend/pom.xml

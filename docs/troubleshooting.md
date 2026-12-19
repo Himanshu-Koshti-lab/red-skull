@@ -13,7 +13,7 @@ Common problems, by symptom.
 | Don't know the in-cluster passwords | The seed: `kubectl -n infra-dev get secret red-skull-auth -o jsonpath='{.data.admin-password}' \| base64 -d`. If the user changed it since, reset it ([configuration.md](configuration.md#forgot-the-admin-password)) |
 | Login says **The account is locked** | 5 wrong passwords in a row. Wait for the lock to end (15 min), or clear it: `UPDATE rs_user SET failed_attempts=0, locked_until=NULL WHERE username='…'` |
 | Login says **Too many attempts from this address** | The per-address rate limit (10 / 5 min). Wait for the time shown. Behind `kubectl port-forward` all clients share it |
-| Pod stuck in **CreateContainerConfigError** | The Secret `red-skull-db` doesn't exist yet: `kubectl -n infra-dev logs deploy/red-skull-pgaas-agent`. `401/403` → token wrong or not issued (`make pgaas-token`); `403 not in registry` → `red-skull/dev` missing from PGaas `registry/databases.json` |
+| Pod stuck in **CreateContainerConfigError** | The Secret `red-skull-db` doesn't exist yet: `kubectl -n infra-dev logs deploy/red-skull -c pgaas-agent`. `401/403` → token wrong or not issued (`make pgaas-token`); `403 not in registry` → `red-skull/dev` missing from PGaas `registry/databases.json` |
 | `make backend` says **no Secret red-skull-db** | Deploy once to kind (`make deploy`); local runs share that database |
 | Startup fails with **Connection refused** to PostgreSQL | Locally: the port-forward to PGaas died; rerun `make backend`. In-cluster: check `kubectl -n pgaas get pods` |
 | No dev accounts on the login page | Quick-login is off everywhere, the `dev` profile included. Set `REDSKULL_SECURITY_DEV_QUICK_LOGIN=true` for a local run only |

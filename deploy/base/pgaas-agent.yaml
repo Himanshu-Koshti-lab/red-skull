@@ -6,12 +6,12 @@
 # 2. It proves who it is with the app token a PGaas admin issued (Registry screen), kept in the Secret
 #    "red-skull-pgaas-token" (`make pgaas-token`).
 # 3. PGaas creates red-skull-dev-host-request-db and POSTs the credentials, signed, to the url above.
-apiVersion: v1
-kind: ServiceAccount
-metadata:
-  name: red-skull-pgaas-agent
-  labels: {app.kubernetes.io/name: red-skull-pgaas-agent, app.kubernetes.io/part-of: red-skull}
----
+#
+# It runs as a sidecar in Red Skull's own pod (red-skull.yaml), not as a Deployment of its own, like in the other apps.
+# One difference: a pod has one service account, and Red Skull's app needs its own (cluster-wide reads, exec,
+# actions), so the agent runs as `red-skull` too and the Role below is bound to that account. This adds little: the
+# app can already read every Secret and exec into any container, the agent included. What it adds is creating
+# Secrets in this namespace and changing red-skull-db.
 # It may write only the one Secret. "create" cannot be limited to a name in Kubernetes RBAC, so it can create
 # Secrets in this namespace, but only read and change red-skull-db.
 apiVersion: rbac.authorization.k8s.io/v1
@@ -33,64 +33,21 @@ metadata:
   name: red-skull-pgaas-agent
 roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: red-skull-pgaas-agent}
 subjects:
-  - {kind: ServiceAccount, name: red-skull-pgaas-agent}
+  - {kind: ServiceAccount, name: red-skull}   # the pod's account: the agent is a sidecar in Red Skull's pod
 ---
+# The address in the PGaas registry. It keeps its name, so the registry entry did not change when the agent moved
+# into Red Skull's pod: it now selects the Red Skull pod and reaches the sidecar's port.
 apiVersion: v1
 kind: Service
 metadata:
   name: red-skull-pgaas-agent
   labels: {app.kubernetes.io/name: red-skull-pgaas-agent, app.kubernetes.io/part-of: red-skull}
 spec:
-  selector: {app.kubernetes.io/name: red-skull-pgaas-agent}
+  selector: {app: red-skull}
+  # Route to the agent even while the pod is not Ready: Red Skull only becomes Ready after the agent has written the
+  # Secret it needs, so on a first install a Service of ready pods only would never let PGaas deliver.
+  publishNotReadyAddresses: true
   ports:
     - name: http
       port: 8080
-      targetPort: http
----
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: red-skull-pgaas-agent
-  labels: {app.kubernetes.io/name: red-skull-pgaas-agent, app.kubernetes.io/part-of: red-skull}
-spec:
-  replicas: 1
-  selector:
-    matchLabels: {app.kubernetes.io/name: red-skull-pgaas-agent}
-  template:
-    metadata:
-      labels: {app.kubernetes.io/name: red-skull-pgaas-agent, app.kubernetes.io/part-of: red-skull}
-    spec:
-      serviceAccountName: red-skull-pgaas-agent
-      enableServiceLinks: false
-      securityContext:
-        runAsNonRoot: true
-        runAsUser: 10001
-        runAsGroup: 10001
-        seccompProfile: {type: RuntimeDefault}
-      containers:
-        - name: agent
-          image: pgaas-agent:0.11.0
-          imagePullPolicy: IfNotPresent   # PGaas v0.11.0: built and loaded into kind by `make agent-image` in the PGaas repo
-          ports:
-            - name: http
-              containerPort: 8080
-          env:
-            - {name: PGAAS_APP, value: red-skull}
-            - {name: PGAAS_ENV, value: ENV}                                      # set by the overlay
-            - {name: PGAAS_URL, value: "http://pgaas.NAMESPACE.svc.cluster.local:8090"}   # set by the overlay
-            - {name: SECRET_NAME, value: red-skull-db}
-            - name: PGAAS_TOKEN
-              valueFrom: {secretKeyRef: {name: red-skull-pgaas-token, key: PGAAS_TOKEN}}
-          readinessProbe:
-            httpGet: {path: /healthz, port: http}
-            periodSeconds: 10
-          livenessProbe:
-            httpGet: {path: /healthz, port: http}
-            periodSeconds: 30
-          resources:
-            requests: {cpu: 10m, memory: 32Mi}
-            limits: {memory: 64Mi}
-          securityContext:
-            allowPrivilegeEscalation: false
-            readOnlyRootFilesystem: true
-            capabilities: {drop: [ALL]}
+      targetPort: agent
