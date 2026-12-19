@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api, podHealth, type ClusterInfo, type Health, type Me, type PodSummary, type PortForward, type ScaledDown } from '../api'
 import { readQuery, useListening, usePoll, writeQuery } from '../hooks'
 import { PauseButton, Toast, type Notify } from './Actions'
@@ -9,7 +9,10 @@ import PodPanel from './PodPanel'
 import Sidebar, { type NsStat } from './Sidebar'
 import UserMenu from './UserMenu'
 
-type View = 'list' | 'graph' | 'map'
+// three.js is big: the 3D view loads it only when it is opened.
+const Galaxy3D = lazy(() => import('./Galaxy3D'))
+
+type View = 'list' | 'graph' | 'map' | '3d'
 
 const SEVERITY: Record<Health, number> = { bad: 3, warn: 2, ok: 1, idle: 0 }
 
@@ -26,7 +29,7 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
   const [autoRefresh, setAutoRefresh] = useState(true)
   const [view, setView] = useState<View>(() => {
     const v = readQuery('view')
-    return v === 'graph' || v === 'map' ? v : 'list'
+    return v === 'graph' || v === 'map' || v === '3d' ? v : 'list'
   })
   // A URL without ?ns= (and without a pod deep link) starts on the server's default namespaces, once.
   const needsDefault = useRef(!readQuery('ns') && !readQuery('pod'))
@@ -197,7 +200,7 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
           <div className="search-box">
             <span className="search-icon">⌕</span>
             <input
-              placeholder={view === 'map' ? 'Highlight apps by name, namespace or status…' : view === 'graph' ? 'Filter by name, app, kind or status…' : 'Filter by pod, status, node or image…'}
+              placeholder={view === 'map' || view === '3d' ? 'Highlight apps by name, namespace or status…' : view === 'graph' ? 'Filter by name, app, kind or status…' : 'Filter by pod, status, node or image…'}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
@@ -220,12 +223,30 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
             <button className={view === 'map' ? 'active' : ''} onClick={() => setView('map')} title="Which app depends on which, left to right, and the blast radius if one goes down">
               ⇶ Map
             </button>
+            <button className={view === '3d' ? 'active' : ''} onClick={() => setView('3d')} title="The cluster as a galaxy: namespaces are stars, apps planets, pods moons, dependencies streams of packets">
+              ⬢ 3D
+            </button>
           </div>
           <UserMenu me={me} onSignOut={onSignOut} />
         </header>
 
         <main className={selected ? 'main split' : 'main'}>
-          {view === 'map' ? (
+          {view === '3d' ? (
+            <Suspense fallback={<div className="galaxy space"><div className="space-empty">Loading 3D…</div></div>}>
+              <Galaxy3D
+                allPods={pods.data ?? []}
+                scaledDown={scaledDown.data ?? []}
+                connections={connections.data}
+                namespaces={nsFilter}
+                search={search}
+                loading={pods.loading && !pods.data}
+                error={pods.error ?? connections.error}
+                onSelect={(p) => setSelected({ ns: p.namespace, name: p.name })}
+                onClosePod={() => setSelected(null)}
+                compact={!!selected}
+              />
+            </Suspense>
+          ) : view === 'map' ? (
             <DepMap
               allPods={pods.data ?? []}
               scaledDown={scaledDown.data ?? []}

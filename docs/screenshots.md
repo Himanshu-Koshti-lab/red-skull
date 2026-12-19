@@ -47,6 +47,8 @@ All screenshots from the `screenshots/` folder, in file order.
 - [Map view](#map-view)
 - [Map blast radius](#map-blast-radius)
 - [Map light](#map-light)
+- [3D galaxy](#3d-galaxy)
+- [3D focus](#3d-focus)
 
 ## Login
 
@@ -227,3 +229,15 @@ All screenshots from the `screenshots/` folder, in file order.
 ## Map light
 
 ![Map light](screenshots/45-map-light.png)
+
+## 3D galaxy
+
+Sample data. Namespaces are stars, apps are planets coloured by health, and pods are moons. Arcs carry packets from caller to callee.
+
+![3D galaxy](screenshots/46-3d-galaxy.png)
+
+## 3D focus
+
+Sample data. The tour starts at the failing app. It sends out shockwaves, its restart ring shows, and its blast radius is lit: cyan for what it needs, rose for what relies on it.
+
+![3D focus](screenshots/47-3d-focus.png)

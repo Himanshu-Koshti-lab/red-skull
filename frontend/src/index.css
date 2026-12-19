@@ -1106,3 +1106,70 @@ button
 :root[data-theme='light'] .dep-map .space-controls { background: rgba(244, 247, 251, .88); }
 :root[data-theme='light'] .dep-map .space-controls button:hover:not(:disabled) { background: rgba(51, 75, 110, .08); color: var(--sp-text); }
 .dep-map.compact .dm-legend .muted { display: none; }
+
+/* ============================================================
+   3D view: namespaces are stars, apps planets, pods moons
+   ============================================================ */
+.galaxy { flex: 1; min-width: 0; position: relative; overflow: hidden; background: #05050d; }
+.main.split .galaxy { flex: 0 0 min(55%, 900px); }
+.g3-host { position: absolute; inset: 0; }
+.g3-gl { position: absolute; inset: 0; display: block; width: 100%; height: 100%; touch-action: none; outline: none; }
+.g3-labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.g3-label {
+  position: absolute; left: 0; top: 0; white-space: nowrap; font-size: 11px; color: var(--sp-text); opacity: 0;
+  padding: 2px 7px; border-radius: 6px; background: rgba(8, 8, 20, .62); border: 1px solid rgba(255, 255, 255, .08);
+  display: inline-flex; align-items: center; gap: 5px; will-change: transform; transition: opacity .2s;
+}
+.g3-label small { color: var(--sp-dim); font-size: 10px; }
+.g3-label.sun {
+  font-weight: 700; letter-spacing: .4px; font-size: 12px; color: var(--c); flex-direction: column; gap: 0;
+  background: transparent; border: none; text-shadow: 0 0 10px var(--c), 0 1px 2px #000;
+}
+.g3-label.sun small { font-weight: 400; letter-spacing: 0; text-shadow: 0 1px 2px #000; }
+.g3-label.sel { border-color: rgba(196, 181, 253, .8); box-shadow: 0 0 12px rgba(167, 139, 250, .5); font-weight: 700; }
+.g3-label.needs { border-color: rgba(34, 211, 238, .7); }
+.g3-label.impacted { border-color: rgba(251, 113, 133, .75); }
+
+.g3-hud {
+  position: absolute; right: 12px; top: 10px; font-size: 11px; color: var(--sp-dim); pointer-events: none;
+  padding: 4px 10px; border-radius: 8px; background: rgba(14, 14, 28, .6); border: 1px solid var(--sp-line);
+}
+.g3-hud b { color: var(--sp-text); }
+.g3-legend i { width: 9px; height: 9px; border-radius: 50%; }
+.g3-legend .lg-sun { width: 11px; height: 11px; background: #a78bfa; box-shadow: 0 0 8px 2px rgba(167, 139, 250, .7); }
+.g3-legend .lg-planet { background: var(--sp-ok); }
+.g3-legend .lg-moon { width: 5px; height: 5px; background: var(--sp-text); }
+.g3-legend .lg-ring { width: 14px; height: 6px; border: 1.5px solid #fbbf24; background: transparent; transform: rotate(-15deg); }
+.g3-legend .lg-shock { border: 1.5px solid var(--sp-bad); background: transparent; box-shadow: 0 0 6px var(--sp-bad); }
+.g3-controls button.on { background: rgba(167, 139, 250, .22); border-color: rgba(196, 181, 253, .5); }
+
+.g3-card {
+  position: absolute; right: 12px; bottom: 12px; width: 290px; max-height: calc(100% - 60px); overflow: auto;
+  display: flex; flex-direction: column; gap: 9px; padding: 12px 13px; font-size: 11.5px; color: var(--sp-text);
+  background: rgba(12, 12, 26, .86); border: 1px solid rgba(196, 181, 253, .25); border-radius: 11px;
+  backdrop-filter: blur(10px); box-shadow: 0 20px 50px -15px rgba(0, 0, 0, .8);
+}
+.g3-card-head { display: flex; align-items: center; gap: 9px; }
+.g3-card-head > div { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.g3-card-head b { font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; }
+.g3-card-head small { color: var(--sp-dim); }
+.g3-card-head .icon { color: var(--sp-dim); }
+.g3-facts { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--sp-dim); }
+.g3-facts .ok-text { color: var(--sp-ok); } .g3-facts .idle-text { color: var(--sp-idle); }
+.g3-touring { color: #c4b5fd; }
+.g3-blast { padding: 6px 8px; border-radius: 7px; background: rgba(251, 113, 133, .1); border: 1px solid rgba(251, 113, 133, .3); }
+.g3-blast b { color: #fda4af; }
+.g3-risk { padding: 6px 8px; border-radius: 7px; background: rgba(251, 191, 36, .1); border: 1px solid rgba(251, 191, 36, .3); color: #fde68a; }
+.g3-card h4 { margin: 0 0 4px; font-size: 10px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; color: var(--sp-dim); }
+.g3-links { display: flex; flex-wrap: wrap; gap: 4px; }
+.g3-links h4 { flex-basis: 100%; }
+.g3-links button, .g3-pods button {
+  font-size: 11px; color: var(--sp-text); background: rgba(255, 255, 255, .04); border: 1px solid var(--sp-line);
+  border-radius: 6px; padding: 2px 7px; cursor: pointer;
+}
+.g3-links button.needs { border-color: rgba(34, 211, 238, .45); }
+.g3-links button.impacted { border-color: rgba(251, 113, 133, .45); }
+.g3-links button:hover, .g3-pods button:hover { background: rgba(255, 255, 255, .1); }
+.g3-pods { display: flex; flex-direction: column; gap: 3px; }
+.g3-pods button { display: flex; align-items: center; gap: 6px; text-align: left; }
+.g3-pod-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

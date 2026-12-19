@@ -4,6 +4,26 @@ All notable changes to Red Skull. Versions follow [Semantic Versioning](https://
 
 ## [Unreleased]
 
+### Added
+- **3D view** (⬢ 3D, after Map; `?view=3d`) shows the cluster as a galaxy. Each namespace is a glowing star. Its
+  apps are planets on tilted orbits: sized by pod count, coloured by health, and drawn as wireframe when scaled to 0.
+  Each pod is a moon coloured by its own health. A ring round a planet means its pods restarted (wider = more
+  restarts). Failing apps send out rose shockwaves and degraded apps amber ones. Apps that depend on a sick app
+  flicker (at risk).
+  Config dependencies (the same model as the Map) are arcs between planets, with packets flowing from caller to
+  callee. Packets turn rose when they head for a failing app, and fade out before they reach an app scaled to 0.
+  Hover or click a planet to see its blast radius: what it needs in cyan, what relies on it in rose, everything else
+  dimmed. The camera follows the clicked planet as it orbits, and a card shows its health, restarts, blast radius,
+  links (click to jump) and pods (click to open). Double-click a planet to open its pod. Click a star to fly to that
+  namespace. The filter dims planets that don't match.
+  Drag to orbit, scroll to zoom and right-drag to pan. The controls are home, freeze orbits, spin, and **tour**,
+  which flies from app to app every 5 s, failing apps first (Esc stops it). The view opens with a warp in from deep
+  space. It uses three.js with bloom, loaded only when the 3D tab is opened, so the other views don't download it.
+
+### Changed
+- The app dependency model (apps, links, reachability) moved from `DepMap.tsx` to `depModel.ts`, shared by the
+  Map and 3D views.
+
 ## [1.12.0] - 2026-12-18
 
 ### Added
