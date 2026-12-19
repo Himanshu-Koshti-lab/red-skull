@@ -4,6 +4,11 @@ All notable changes to Red Skull. Versions follow [Semantic Versioning](https://
 
 ## [Unreleased]
 
+### Changed
+- The views (List, Map) and the pod panel fill the space edge to edge. The 20 px padding, the 12 px gaps and
+  the card frame (border and rounded corners) round the main content are gone. One 1 px line separates the sidebar,
+  the toolbar and an open pod panel from the view.
+
 ### Removed
 - **Graph view** (✦ Graph, `?view=graph`), with its API `GET /api/topology` (`TopologyService`). The view switch is
   now ☰ List / ⇶ Map; an old `?view=graph` link opens the List. The ClusterRole no longer reads PersistentVolumeClaims

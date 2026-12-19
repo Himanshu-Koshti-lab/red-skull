@@ -380,7 +380,10 @@ input::placeholder { color: var(--faint); }
 .live-toggle.on { color: var(--ok-fg); border-color: rgba(52, 211, 153, .3); background: rgba(52, 211, 153, .07); }
 .live-toggle:hover { border-color: var(--line-hover); }
 
-.main { flex: 1; min-height: 0; display: flex; gap: 12px; padding: 0 20px 18px; }
+.main { flex: 1; min-height: 0; display: flex; }
+/* The views fill the space edge to edge: no frame round them, one line between the view and an open pod. */
+.main > .card { border: 0; border-radius: 0; }
+.main.split > .panel { border-left: 1px solid var(--line); }
 
 /* ============================================================
    Pod list
@@ -709,7 +712,7 @@ button.danger-solid:disabled { opacity: 1; background: transparent; color: var(-
    ============================================================ */
 .toolbar {
   display: flex; align-items: center; gap: 12px; flex-wrap: wrap; flex: none;
-  padding: 10px 20px; margin-bottom: 12px; border-bottom: 1px solid var(--line-soft);
+  padding: 10px 20px; border-bottom: 1px solid var(--line-soft);
 }
 .toolbar .crumbs { flex: none; max-width: 260px; }
 .toolbar .search-box { flex: 1 1 96px; min-width: 96px; max-width: 300px; }
