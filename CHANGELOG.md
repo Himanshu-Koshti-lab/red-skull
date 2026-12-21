@@ -3,6 +3,10 @@
 All notable changes to Red Skull. Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Added
+- **About** (`ⓘ About` at the top right, `#about`): how an app shows up in Red Skull. A moving diagram plays the messages
+  between your app and Red Skull in order, followed by the steps with copyable snippets, code examples and a
+  who-talks-to-whom table. No API change.
 
 ## [1.15.0] - 2026-12-19
 ### Changed
