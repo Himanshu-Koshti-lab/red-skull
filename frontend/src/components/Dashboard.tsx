@@ -7,6 +7,7 @@ import PodList from './PodList'
 import PodPanel from './PodPanel'
 import NamespaceMenu, { type NsStat } from './NamespaceMenu'
 import UserMenu from './UserMenu'
+import AboutButton from './About'
 
 type View = 'list' | 'map'
 
@@ -211,6 +212,7 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
               ⇶ Map
             </button>
           </div>
+          <AboutButton />
           <UserMenu me={me} onSignOut={onSignOut} />
         </header>
 

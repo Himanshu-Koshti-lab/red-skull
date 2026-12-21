@@ -1,0 +1,123 @@
+/* About (ⓘ About at the top right, #about): what the app is and how another app connects to it.
+   Uses the app's own design tokens where they exist, with fallbacks, so it fits dark and light themes. */
+.ab-btn, .ab-overlay, .ab-page {
+  --ab-bg: var(--bg, #0b0b0e);
+  --ab-card: var(--card, var(--surface, #141419));
+  --ab-card2: var(--card2, var(--raise, var(--surface-2, #1a1a20)));
+  --ab-line: var(--line, #26262f);
+  --ab-text: var(--text, #ececf1);
+  --ab-text2: var(--text2, var(--text, #c4c4ce));
+  --ab-muted: var(--muted, #84848f);
+  --ab-faint: var(--faint, var(--muted, #5a5a66));
+  --ab-accent: var(--accent, #48cae4);
+  --ab-accent-text: var(--accent-text, var(--accent, #90e0ef));
+  --ab-accent-soft: var(--accent-soft, rgba(72, 202, 228, .12));
+  --ab-accent-line: var(--accent-line, rgba(72, 202, 228, .45));
+  --ab-on-accent: var(--on-accent, #ffffff);
+  --ab-ok: var(--ok, #34d399);
+  --ab-warn: var(--warn, #fbbf24);
+  --ab-violet: var(--violet, #a78bfa);
+  --ab-sky: var(--sky, #38bdf8);
+  --ab-field: var(--field, var(--code-bg, var(--bg, #0b0b0e)));
+  --ab-heading: var(--strong, var(--heading, var(--text, #ffffff)));
+  --ab-mono: var(--mono, 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace);
+}
+
+.ab-btn {
+  flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 5px 10px; border-radius: 8px;
+  font: inherit; font-size: 12px; color: var(--ab-text2); background: transparent; border: 1px solid var(--ab-line); cursor: pointer;
+}
+.ab-btn:hover { background: var(--ab-card2); color: var(--ab-text); }
+.ab-btn.active { background: var(--ab-accent-soft); border-color: var(--ab-accent-line); color: var(--ab-accent-text); }
+
+.ab-overlay {
+  position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column;
+  background: var(--ab-bg); color: var(--ab-text); font-family: var(--ab-mono); font-size: 12.5px;
+  font-variant-ligatures: none;
+}
+.ab-bar { display: flex; align-items: baseline; gap: 8px; padding: 10px 24px; min-height: 46px; box-sizing: border-box; border-bottom: 1px solid var(--ab-line); }
+.ab-bar h1 { margin: 0; font-size: 19px; font-weight: 650; color: var(--ab-heading); }
+.ab-back { background: none; border: 0; padding: 0; color: var(--ab-muted); font: inherit; font-size: 13px; cursor: pointer; }
+.ab-back:hover { color: var(--ab-text); text-decoration: underline; }
+.ab-sep { color: var(--ab-faint); }
+.ab-note { color: var(--ab-muted); font-size: 12px; margin-left: 6px; }
+.ab-spacer { flex: 1; }
+.ab-close { align-self: center; background: none; border: 1px solid var(--ab-line); border-radius: 8px; color: var(--ab-muted); padding: 3px 9px; font: inherit; cursor: pointer; }
+.ab-close:hover { color: var(--ab-text); background: var(--ab-card2); }
+.ab-scroll { flex: 1; min-height: 0; overflow: auto; padding: 16px 24px 28px; }
+
+.ab-page { display: flex; flex-direction: column; gap: 14px; max-width: 1180px; font-variant-ligatures: none; }
+.ab-page code, .ab-page pre { font-family: var(--ab-mono); font-size: 12px; }
+.ab-page code { color: var(--ab-text2); }
+.ab-hero { padding: 6px 2px 0; }
+.ab-hero h2 { margin: 0 0 6px; font-size: 18px; font-weight: 650; color: var(--ab-heading); }
+.ab-hero p { margin: 0; max-width: 840px; line-height: 1.6; color: var(--ab-muted); }
+.ab-h { margin: 6px 2px 0; font-size: 13px; color: var(--ab-heading); }
+.ab-muted { color: var(--ab-muted); }
+
+.ab-card { background: var(--ab-card); border: 1px solid var(--ab-line); border-radius: 10px; overflow: hidden; }
+.ab-card-head { display: flex; align-items: center; gap: 10px; padding: 11px 14px; border-bottom: 1px solid var(--ab-line); }
+.ab-card-title { font-weight: 650; font-size: 14px; color: var(--ab-heading); }
+.ab-card-body { padding: 12px 14px; }
+.ab-card-body p { margin: 0 0 8px; line-height: 1.55; color: var(--ab-text2); }
+.ab-card-body p.ab-muted { color: var(--ab-muted); margin: 8px 0 0; }
+.ab-steps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+@media (max-width: 900px) { .ab-steps { grid-template-columns: 1fr; } }
+.ab-n {
+  display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; flex: none;
+  font-size: 11.5px; font-weight: 700; color: var(--ab-on-accent); background: var(--ab-accent);
+}
+
+.ab-code { position: relative; }
+.ab-code pre {
+  margin: 0; padding: 10px 12px; background: var(--ab-field); border: 1px solid var(--ab-line); border-radius: 7px;
+  overflow-x: auto; line-height: 1.5; color: var(--ab-text);
+}
+.ab-copy {
+  position: absolute; top: 6px; right: 6px; padding: 2px 8px; border-radius: 6px; font: inherit; font-size: 10.5px;
+  color: var(--ab-muted); background: var(--ab-card2); border: 1px solid var(--ab-line); cursor: pointer;
+}
+.ab-tabs { display: inline-flex; gap: 4px; }
+.ab-tabs button {
+  padding: 3px 10px; border-radius: 6px; font: inherit; font-size: 11.5px; cursor: pointer;
+  color: var(--ab-text2); background: var(--ab-card2); border: 1px solid var(--ab-line);
+}
+.ab-tabs button.active { background: var(--ab-accent-soft); border-color: var(--ab-accent-line); color: var(--ab-accent-text); }
+
+.ab-table-wrap { overflow-x: auto; }
+.ab-table { width: 100%; border-collapse: collapse; }
+.ab-table th {
+  text-align: left; padding: 8px 12px; font-size: 10.5px; font-weight: 600; letter-spacing: .5px; text-transform: uppercase;
+  color: var(--ab-muted); background: var(--ab-card2); border-bottom: 1px solid var(--ab-line);
+}
+.ab-table td { padding: 8px 12px; vertical-align: top; line-height: 1.45; border-bottom: 1px solid var(--ab-line); color: var(--ab-text2); }
+.ab-table tr:last-child td { border-bottom: 0; }
+.ab-table td b { color: var(--ab-text); white-space: nowrap; }
+.ab-foot { margin: 0 2px; font-size: 11.5px; }
+
+.ab-flow-wrap { padding: 6px 8px; background: radial-gradient(ellipse at 50% 40%, var(--ab-accent-soft), transparent 70%); }
+.ab-flow { display: block; width: 100%; height: auto; max-height: 420px; font-family: var(--ab-mono); }
+.ab-node { fill: var(--ab-card2); stroke-width: 1.5; }
+.ab-node-title { font-size: 14px; font-weight: 700; }
+.ab-node-sub { font-size: 10.5px; fill: var(--ab-muted); }
+.ab-link { fill: none; stroke: var(--ab-line); stroke-width: 2; stroke-dasharray: 5 5; }
+.ab-arrowhead { fill: var(--ab-faint); }
+.ab-dot { fill: var(--ab-accent); filter: drop-shadow(0 0 6px var(--ab-accent)); }
+.ab-step { font-size: 11.5px; fill: var(--ab-text); }
+.ab-step-n { font-weight: 700; fill: var(--ab-accent-text); }
+.ab-step-detail { font-size: 10px; fill: var(--ab-muted); }
+@media (prefers-reduced-motion: reduce) { .ab-dot { display: none; } }
+
+/* Win over the app's own global button styles (button:hover:not(:disabled) and the like). */
+button.ab-btn:hover:not(:disabled), .ab-overlay button.ab-copy:hover:not(:disabled),
+.ab-overlay button.ab-close:hover:not(:disabled), .ab-overlay .ab-tabs button:hover:not(:disabled) {
+  background: var(--ab-card2); border-color: var(--ab-line); color: var(--ab-text); text-decoration: none;
+}
+.ab-overlay button.ab-back:hover:not(:disabled) { background: none; border: 0; color: var(--ab-text); }
+button.ab-btn.active:not(:disabled), .ab-overlay .ab-tabs button.active:not(:disabled) {
+  background: var(--ab-accent-soft); border-color: var(--ab-accent-line); color: var(--ab-accent-text);
+}
+
+/* The button sits just left of the profile menu, which some top bars push right with margin-left: auto. */
+.ab-btn { margin-left: auto; }
+.ab-btn + .user-menu, .ab-btn + .user { margin-left: 0; }

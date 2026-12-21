@@ -39,6 +39,8 @@ All screenshots from the `screenshots/` folder, in file order.
 - [Map view](#map-view)
 - [Map blast radius](#map-blast-radius)
 - [Map light](#map-light)
+- [About](#about)
+- [About flow](#about-flow)
 
 ## Login
 
@@ -187,3 +189,11 @@ All screenshots from the `screenshots/` folder, in file order.
 ## Map light
 
 ![Map light](screenshots/45-map-light.png)
+
+## About
+
+![About](screenshots/46-about.png)
+
+## About flow
+
+![About flow](screenshots/47-about-flow.gif)
