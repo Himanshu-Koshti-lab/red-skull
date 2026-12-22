@@ -103,7 +103,7 @@ spec:
             capabilities: {drop: [ALL]}
       containers:
         - name: red-skull
-          image: red-skull:1.16.0 # make deploy sets the version from backend/pom.xml
+          image: red-skull:1.16.1 # make deploy sets the version from backend/pom.xml
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
