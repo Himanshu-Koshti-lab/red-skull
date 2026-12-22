@@ -116,7 +116,6 @@ export default function DepMap({ allPods, scaledDown, connections, namespaces, s
 
   const { pos, cols } = layout
   const total = model.apps.size
-  const lonely = [...model.lonely.values()].sort((a, b) => a.key.localeCompare(b.key))
 
   return (
     <div className={`dep-map space ${compact ? 'compact' : ''}`}>
@@ -241,19 +240,6 @@ export default function DepMap({ allPods, scaledDown, connections, namespaces, s
             <AppDetail key={sel.key} app={sel} model={model} reach={reach} onPick={setFocus} onSelect={onSelect} total={total} forwards={forwards} notify={notify} actions={actions} scaledDown={scaledDown} />
           ) : (
             <Hotspots model={model} reach={reach} onPick={setFocus} />
-          )}
-          {lonely.length > 0 && (
-            <div className="dm-section">
-              <h4>Standalone <span className="muted">{lonely.length}</span></h4>
-              <p className="muted dm-note">No connection to or from another app found in their config.</p>
-              <div className="dm-chips">
-                {lonely.map((a) => (
-                  <button key={a.key} className={`dm-chip ${a.health}`} title={`${a.ns}/${a.name} — ${HEALTH_LABEL[a.health]}`} onClick={() => a.pods[0] && onSelect(a.pods[0])}>
-                    <span className={`dot small ${a.health}`} /> {a.name}
-                  </button>
-                ))}
-              </div>
-            </div>
           )}
           </div>
         </aside>
@@ -776,11 +762,10 @@ function buildModel(allPods: PodSummary[], scaledDown: ScaledDown[], connections
   const edges = [...merged.values()].filter((e) => inScope(every.get(e.from)?.ns ?? '') || inScope(every.get(e.to)?.ns ?? ''))
   const apps = new Map<string, MApp>()
   for (const e of edges) for (const k of [e.from, e.to]) apps.set(k, every.get(k) ?? touch(k))
-  const lonely = new Map([...every].filter(([k, a]) => !apps.has(k) && !a.outside))
 
   const nsColor = new Map<string, string>()
   ;[...new Set([...every.values()].map((a) => a.ns))].sort().forEach((ns, i) => nsColor.set(ns, `nsc-${i % NS_COLORS}`))
-  return { apps, edges, lonely, nsColor }
+  return { apps, edges, nsColor }
 }
 
 /** Per app: what it needs (down), what relies on it (up), both transitive; and the unhealthy apps it leans on. */
