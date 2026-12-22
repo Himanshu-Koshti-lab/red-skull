@@ -24,7 +24,7 @@ There is no sidebar: the page is the toolbar, the view and the status bar. The t
   group heading to show exactly its namespaces. With more than one environment, a chip per environment (*dev*, *qa*,
   ...) shows every namespace of it. Clicking a group or chip again shows all namespaces. Without any `group` label
   the list stays flat.
-- The menu stays open while you pick; **Esc** or a click outside closes it. Your session, the theme and sign out are
+- The menu stays open while you pick; **Esc** or a click outside closes it. Your session, settings and sign out are
   in the profile menu at the top right.
 
 - **Toolbar** (one row, wraps on narrow screens), left to right: the namespace menu (the selected namespace, or

@@ -51,7 +51,7 @@ http://localhost:5173. See [development.md](docs/development.md).
 | | |
 |---|---|
 | [Getting started](docs/getting-started.md) | A new machine to a running Red Skull, step by step |
-| [Sign-in and session](docs/sign-in.md) | Login, lockout, change password, theme |
+| [Sign-in and session](docs/sign-in.md) | Login, lockout, change password |
 | [Pod list](docs/pods.md) | Namespaces, application grouping, filters |
 | [Pod details](docs/pod-details.md) | Overview, live logs, env vars, events |
 | [Configuration](docs/configuration.md) | Every setting, users, profiles |

@@ -1,5 +1,5 @@
 /* About (ⓘ About at the top right, #about): what the app is and how another app connects to it.
-   Uses the app's own design tokens where they exist, with fallbacks, so it fits dark and light themes. */
+   Uses the app's own design tokens where they exist, with fallbacks. */
 .ab-btn, .ab-overlay, .ab-page {
   --ab-bg: var(--bg, #0b0b0e);
   --ab-card: var(--card, var(--surface, #141419));

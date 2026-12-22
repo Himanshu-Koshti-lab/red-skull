@@ -5,14 +5,6 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Red Skull</title>
-    <script>
-      // Theme before the first paint (no flash): the saved choice, else light.
-      try {
-        var p = localStorage.getItem('red-skull.theme')
-        if (p !== 'light' && p !== 'dark') p = 'light'
-        document.documentElement.dataset.theme = p
-      } catch (e) { document.documentElement.dataset.theme = 'light' }
-    </script>
   </head>
   <body>
     <div id="root"></div>

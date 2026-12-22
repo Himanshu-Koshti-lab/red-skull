@@ -50,7 +50,7 @@ interface MEdge {
 
 const SEVERITY: Record<Health, number> = { bad: 3, warn: 2, ok: 1, idle: 0 }
 const HEALTH_LABEL: Record<Health, string> = { ok: 'Healthy', warn: 'Degraded', bad: 'Failing', idle: 'No pods' }
-/** Namespace colours come from CSS (.nsc-0 … .nsc-7, one set per theme); this is how many there are. */
+/** Namespace colours come from CSS (.nsc-0 … .nsc-7); this is how many there are. */
 const NS_COLORS = 8
 const keyOf = (ns: string, app: string) => `${ns}/${app}`
 const badgeW = (n: number) => 12 + String(n).length * 8
