@@ -3,7 +3,7 @@ import { age, podHealth, type Connection, type Health, type PodSummary, type Por
 import { companions } from '../apps'
 import { versionsOf } from '../format'
 import type { Notify } from './Actions'
-import { ContainerChips, ForwardCell } from './PodList'
+import { ForwardCell } from './PodList'
 
 /*
  * Map view: how the apps depend on each other, as a left-to-right flow. Every app is one node (companion workloads,
@@ -544,20 +544,41 @@ function MapPod({ p, mixed, forward, notify, onSelect }: {
       <button className="dm-link dm-pod" onClick={() => onSelect(p)} title={`Open ${p.name}: details, logs, env, events`}>
         <span className={`dot small ${h}`} />
         <span className="dm-rank-name">{p.name}</span>
-        <span className={`badge ${h}`}>{p.status}</span>
+        <span className={`dm-podstatus ${h}`}>{p.status}</span>
       </button>
-      <div className="dm-podline">
-        {p.version ? <span className={`tag version ${mixed ? 'mixed' : ''}`} title={`Version ${p.version}`}>{p.version}</span> : <span className="muted" title="No version">—</span>}
-        <span className="mono" title="Ready containers">{p.readyContainers}/{p.totalContainers} ready</span>
-        <span className={`mono ${p.restarts ? 'warn-text' : 'muted'}`} title="Restarts">↻ {p.restarts}</span>
-        <span className="mono muted" title="Age">{age(p.createdAt)}</span>
-      </div>
-      <div className="dm-podline muted">
-        <span title="Node">{p.node ?? '—'}</span>
-        <span className="mono" title="Pod IP">{p.podIp ?? '—'}</span>
-        {forward && <span className="mono" title="Port-forward"><ForwardCell {...forward} notify={notify} /></span>}
-      </div>
-      <ContainerChips p={p} />
+      <dl className="dm-podfacts">
+        <dt>Version</dt>
+        <dd className={mixed ? 'warn-text' : ''} title={mixed ? 'Pods of this app run different versions' : undefined}>{p.version ?? '—'}</dd>
+        <dt>Ready</dt>
+        <dd>{p.readyContainers}/{p.totalContainers}</dd>
+        <dt>Restarts</dt>
+        <dd className={p.restarts ? 'warn-text' : ''}>{p.restarts}</dd>
+        <dt>Age</dt>
+        <dd>{age(p.createdAt)}</dd>
+        <dt>Node</dt>
+        <dd className="span" title={p.node ?? undefined}>{p.node ?? '—'}</dd>
+        <dt>IP</dt>
+        <dd className="span">{p.podIp ?? '—'}</dd>
+        {forward && (
+          <>
+            <dt>Port</dt>
+            <dd className="span"><ForwardCell {...forward} notify={notify} /></dd>
+          </>
+        )}
+        <dt>Containers</dt>
+        <dd className="span dm-containers">
+          {p.containers.map((c) => (
+            <span
+              key={c.name}
+              className={c.init ? 'init' : ''}
+              title={`${c.init ? 'init: ' : c.sidecar ? 'sidecar: ' : ''}${c.name}\n${c.image}\n${c.state}${c.reason ? ` (${c.reason})` : ''}\nrestarts: ${c.restarts}`}
+            >
+              <span className={`dot small ${c.ready ? 'ok' : c.state === 'terminated' && c.init ? 'idle' : 'warn'}`} />
+              {c.name}
+            </span>
+          ))}
+        </dd>
+      </dl>
     </div>
   )
 }
