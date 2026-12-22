@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { RESTARTABLE, SCALABLE } from '../workloads'
 import { api, type PauseState, type PodSummary, type ScaledDown, type WorkloadInfo } from '../api'
 
 /*
@@ -7,8 +8,6 @@ import { api, type PauseState, type PodSummary, type ScaledDown, type WorkloadIn
  * (ClusterInfo.allowActions). Every action asks for confirmation first; the server checks again and audits it.
  */
 
-const RESTARTABLE = ['Deployment', 'StatefulSet', 'DaemonSet']
-const SCALABLE = ['Deployment', 'StatefulSet', 'ReplicaSet']
 const MAX_REPLICAS = 50
 
 export type Notify = (message: string, tone?: 'ok' | 'bad') => void
@@ -319,7 +318,7 @@ function ScaleDialog({ pod, onClose, onDone, notify }: { pod: Target; onClose: (
  * − N + for a workload's replicas, one step at a time, each step confirmed (scaling to 0 asks to type the name).
  * `refresh`: anything that changes when the pods do (their count), to re-read the desired replicas.
  */
-export function ScaleStepper({ target, refresh, notify, onDone }: { target: Pick<PodSummary, 'namespace' | 'workloadKind' | 'workloadName'>; refresh: unknown; notify: Notify; onDone: () => void }) {
+export function ScaleStepper({ target, refresh, notify, onDone, children }: { target: Pick<PodSummary, 'namespace' | 'workloadKind' | 'workloadName'>; refresh: unknown; notify: Notify; onDone: () => void; children?: ReactNode }) {
   const [info, setInfo] = useState<WorkloadInfo | null>(null)
   const [to, setTo] = useState<number | null>(null)
   const [tick, setTick] = useState(0)
@@ -333,14 +332,14 @@ export function ScaleStepper({ target, refresh, notify, onDone }: { target: Pick
       live = false
     }
   }, [namespace, kind, name, scalable, tick, refresh])
-  if (!scalable) return null
+  if (!scalable) return <>{children ?? null}</>
   const n = info?.replicas ?? null
   return (
     <span className="stepper" title={`Replicas of ${kind} ${name}`}>
       <button type="button" onClick={() => n !== null && setTo(n - 1)} disabled={n === null || n <= 0} aria-label="Scale down by one" title="Scale down by one">
         −
       </button>
-      <span className="mono stepper-n">{n ?? '…'}</span>
+      {children ?? <span className="mono stepper-n">{n ?? '…'}</span>}
       <button type="button" onClick={() => n !== null && setTo(n + 1)} disabled={n === null || n >= MAX_REPLICAS} aria-label="Scale up by one" title="Scale up by one">
         +
       </button>
@@ -365,6 +364,30 @@ export function ScaleStepper({ target, refresh, notify, onDone }: { target: Pick
         </Confirm>
       )}
     </span>
+  )
+}
+
+/** Rollout restart of a workload: every pod replaced gradually, following its update strategy. */
+export function RestartWorkload({ target, pods, notify, onDone, onClose }: { target: Pick<PodSummary, 'namespace' | 'workloadKind' | 'workloadName'>; pods: number; notify: Notify; onDone: () => void; onClose: () => void }) {
+  const { namespace, workloadKind: kind, workloadName: name } = target
+  const all = pods === 1 ? 'its 1 pod' : `all ${pods} pods`
+  return (
+    <Confirm
+      title={pods === 1 ? `Restart ${name}?` : `Restart all pods of ${name}?`}
+      confirmLabel={`Restart ${all}`}
+      onClose={onClose}
+      onConfirm={async () => {
+        await api.restart(namespace, kind, name)
+        notify(`Restarting ${all} of ${kind} ${namespace}/${name}, one by one.`)
+        onDone()
+      }}
+    >
+      <p>
+        Replaces <b>{all}</b> of <b>{kind}</b> <code>{namespace}/{name}</code> with fresh ones, like <code>kubectl rollout restart</code>,
+        gradually, following the {kind}'s update strategy.
+      </p>
+      <p className="muted small">To restart only some pods, select them first.</p>
+    </Confirm>
   )
 }
 
