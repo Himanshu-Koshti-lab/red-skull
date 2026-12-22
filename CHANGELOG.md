@@ -3,6 +3,18 @@
 All notable changes to Red Skull. Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Added
+- **Pod details on the map.** Picking an app shows each of its pods in the side panel with what the list shows:
+  version, ready, status, restarts, age, node, IP, port-forward and containers.
+- **Restart and scale from the map.** For ADMINs (actions on): the Pods tile has − / + (the app's replicas, one step
+  at a time; 0 asks to type the name) and the Restarts tile a restart button: the pods ticked in the list below, or
+  with none ticked a rollout restart of the app. Every action is confirmed and audited.
+
+### Changed
+- **The map is the default view.** `?view=list` opens the list; old `?view=map` links still work.
+- **Logs are unwrapped by default:** long lines scroll sideways (the *wrap* checkbox turns wrapping on).
+- The pod panel opened from the map no longer has Restart / Scale buttons (they are in the app's tiles); the list keeps
+  them.
 
 ## [1.16.0] - 2026-12-22
 ### Added
