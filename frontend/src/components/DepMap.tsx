@@ -546,42 +546,18 @@ function MapPod({ p, mixed, forward, notify, onSelect }: {
         <span className="dm-rank-name">{p.name}</span>
         <span className={`badge ${h}`}>{p.status}</span>
       </button>
-      <dl className="dm-podfacts">
-        <div>
-          <dt>Version</dt>
-          <dd>{p.version ? <span className={`tag version ${mixed ? 'mixed' : ''}`} title={`Version ${p.version}`}>{p.version}</span> : <span className="muted">—</span>}</dd>
-        </div>
-        <div>
-          <dt>Ready</dt>
-          <dd className="mono">{p.readyContainers}/{p.totalContainers}</dd>
-        </div>
-        <div>
-          <dt>Restarts</dt>
-          <dd className={`mono ${p.restarts ? 'warn-text' : ''}`}>{p.restarts}</dd>
-        </div>
-        <div>
-          <dt>Age</dt>
-          <dd className="mono">{age(p.createdAt)}</dd>
-        </div>
-        <div>
-          <dt>Node</dt>
-          <dd title={p.node ?? undefined}>{p.node ?? '—'}</dd>
-        </div>
-        <div>
-          <dt>IP</dt>
-          <dd className="mono">{p.podIp ?? '—'}</dd>
-        </div>
-        {forward && (
-          <div className="wide">
-            <dt>Port</dt>
-            <dd className="mono"><ForwardCell {...forward} notify={notify} /></dd>
-          </div>
-        )}
-        <div className="wide">
-          <dt>Containers</dt>
-          <dd><ContainerChips p={p} /></dd>
-        </div>
-      </dl>
+      <div className="dm-podline">
+        {p.version ? <span className={`tag version ${mixed ? 'mixed' : ''}`} title={`Version ${p.version}`}>{p.version}</span> : <span className="muted" title="No version">—</span>}
+        <span className="mono" title="Ready containers">{p.readyContainers}/{p.totalContainers} ready</span>
+        <span className={`mono ${p.restarts ? 'warn-text' : 'muted'}`} title="Restarts">↻ {p.restarts}</span>
+        <span className="mono muted" title="Age">{age(p.createdAt)}</span>
+      </div>
+      <div className="dm-podline muted">
+        <span title="Node">{p.node ?? '—'}</span>
+        <span className="mono" title="Pod IP">{p.podIp ?? '—'}</span>
+        {forward && <span className="mono" title="Port-forward"><ForwardCell {...forward} notify={notify} /></span>}
+      </div>
+      <ContainerChips p={p} />
     </div>
   )
 }
