@@ -231,6 +231,7 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
               compact={!!selected}
               forwards={forwards}
               notify={notify}
+              actions={canAct ? { notify, onChanged: afterAction } : null}
             />
           ) : (
             <PodList

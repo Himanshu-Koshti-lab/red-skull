@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { age, podHealth, type Connection, type Health, type PodSummary, type PortForward, type ScaledDown } from '../api'
 import { companions } from '../apps'
 import { versionsOf } from '../format'
-import type { Notify } from './Actions'
+import { RestartPods, ScaleStepper, ScaleUp, type Notify } from './Actions'
 import { ForwardCell } from './PodList'
 
 /*
@@ -31,6 +31,8 @@ interface Props {
   /** Port-forwards by "namespace/app", and whether each answers on this machine (same as the list's Port column). */
   forwards: Map<string, { f: PortForward; up: boolean }>
   notify: Notify
+  /** Restart / scale for ADMINs while the server allows actions; null: read-only. */
+  actions: { notify: Notify; onChanged: () => void } | null
 }
 
 interface MApp {
@@ -69,7 +71,7 @@ const ROW_GAP = 18
 const PAD = 36
 const HEAD = 34
 
-export default function DepMap({ allPods, scaledDown, connections, namespaces, search, loading, error, onSelect, onClosePod, compact, forwards, notify }: Props) {
+export default function DepMap({ allPods, scaledDown, connections, namespaces, search, loading, error, onSelect, onClosePod, compact, forwards, notify, actions }: Props) {
   const [picked, setFocus] = useState<string | null>(null)
   const [hover, setHover] = useState<string | null>(null)
   const side = useSideWidth()
@@ -235,7 +237,7 @@ export default function DepMap({ allPods, scaledDown, connections, namespaces, s
           />
           <div className="dm-side-scroll">
           {sel ? (
-            <AppDetail app={sel} model={model} reach={reach} onPick={setFocus} onSelect={onSelect} total={total} forwards={forwards} notify={notify} />
+            <AppDetail app={sel} model={model} reach={reach} onPick={setFocus} onSelect={onSelect} total={total} forwards={forwards} notify={notify} actions={actions} scaledDown={scaledDown} />
           ) : (
             <Hotspots model={model} reach={reach} onPick={setFocus} />
           )}
@@ -460,7 +462,7 @@ function Hotspots({ model, reach, onPick }: { model: Model; reach: Reach; onPick
   )
 }
 
-function AppDetail({ app, model, reach, onPick, onSelect, total, forwards, notify }: {
+function AppDetail({ app, model, reach, onPick, onSelect, total, forwards, notify, actions, scaledDown }: {
   app: MApp
   model: Model
   reach: Reach
@@ -469,6 +471,8 @@ function AppDetail({ app, model, reach, onPick, onSelect, total, forwards, notif
   total: number
   forwards: Map<string, { f: PortForward; up: boolean }>
   notify: Notify
+  actions: { notify: Notify; onChanged: () => void } | null
+  scaledDown: ScaledDown[]
 }) {
   const direct = (dir: 'out' | 'in') =>
     model.edges.filter((e) => (dir === 'out' ? e.from === app.key : e.to === app.key)).map((e) => ({ e, other: model.apps.get(dir === 'out' ? e.to : e.from)! }))
@@ -506,22 +510,14 @@ function AppDetail({ app, model, reach, onPick, onSelect, total, forwards, notif
         )}
         {app.helpers.length > 0 && <p className="muted dm-note">Includes {app.helpers.map((h) => `${app.name}-${h}`).join(', ')}.</p>}
       </div>
-      {/* Every pod of the app with what the list shows for it; the name opens its details and logs. */}
-      {app.pods.length > 0 && (
-        <div className="dm-section">
-          <h4>Pods <span className="muted">{app.pods.length}</span></h4>
-          {app.pods.map((p) => (
-            <MapPod
-              key={`${p.namespace}/${p.name}`}
-              p={p}
-              mixed={versionsOf(app.pods).length > 1}
-              forward={forwards.get(`${p.namespace}/${p.app}`)}
-              notify={notify}
-              onSelect={onSelect}
-            />
-          ))}
-        </div>
-      )}
+      <PodsSection
+        app={app}
+        scaled={scaledDown.find((w) => w.namespace === app.ns && w.app === app.name)}
+        forwards={forwards}
+        notify={notify}
+        actions={actions}
+        onSelect={onSelect}
+      />
       <Links title="Calls directly" items={direct('out')} onPick={onPick} />
       <Links title="Called by" items={direct('in')} onPick={onPick} />
       {needs.size > direct('out').length && <Group title="Needs, down the chain" apps={list(needs)} tone="needs" onPick={onPick} />}
@@ -530,22 +526,124 @@ function AppDetail({ app, model, reach, onPick, onSelect, total, forwards, notif
   )
 }
 
+/**
+ * The app's pods with what the list shows for each. For ADMINs: − N + scales the app's workload, a checkbox per pod
+ * picks pods for "Restart", and ↻ restarts one pod. Every action is confirmed first.
+ */
+function PodsSection({ app, scaled, forwards, notify, actions, onSelect }: {
+  app: MApp
+  scaled: ScaledDown | undefined
+  forwards: Map<string, { f: PortForward; up: boolean }>
+  notify: Notify
+  actions: { notify: Notify; onChanged: () => void } | null
+  onSelect: (p: PodSummary) => void
+}) {
+  const [picked, setPicked] = useState<Set<string>>(new Set())
+  const [restarting, setRestarting] = useState<PodSummary[] | null>(null)
+  // Only pods a controller recreates can be restarted (a bare pod would be gone for good).
+  const restartable = (p: PodSummary) => p.workloadKind !== 'Pod' && p.workloadKind !== 'Static'
+  const candidates = actions ? app.pods.filter(restartable) : []
+  const chosen = candidates.filter((p) => picked.has(p.name))
+  const all = candidates.length > 0 && chosen.length === candidates.length
+  const main = app.pods.find((p) => p.app === app.name) ?? app.pods[0]
+  const target = main
+    ? { namespace: main.namespace, workloadKind: main.workloadKind, workloadName: main.workloadName }
+    : scaled
+      ? { namespace: scaled.namespace, workloadKind: scaled.kind, workloadName: scaled.name }
+      : null
+  const mixed = versionsOf(app.pods).length > 1
+  const toggle = (name: string) =>
+    setPicked((s) => {
+      const n = new Set(s)
+      if (n.has(name)) n.delete(name)
+      else n.add(name)
+      return n
+    })
+  if (app.pods.length === 0 && !(actions && scaled)) return null
+  return (
+    <div className="dm-section">
+      <div className="dm-pods-head">
+        <h4>Pods <span className="muted">{app.pods.length}</span></h4>
+        {actions && target && (app.pods.length > 0 ? (
+          <ScaleStepper target={target} refresh={app.pods.length} notify={actions.notify} onDone={actions.onChanged} />
+        ) : scaled && <ScaleUp w={scaled} notify={actions.notify} onDone={actions.onChanged} />)}
+      </div>
+      {app.pods.length === 0 && <p className="muted dm-note">Scaled to 0: no pods running.</p>}
+      {candidates.length > 1 && (
+        <div className="dm-selbar">
+          <label>
+            <input
+              type="checkbox"
+              checked={all}
+              ref={(el) => {
+                if (el) el.indeterminate = chosen.length > 0 && !all
+              }}
+              onChange={() => setPicked(all ? new Set() : new Set(candidates.map((p) => p.name)))}
+            />
+            {chosen.length ? `${chosen.length} selected` : 'Select all'}
+          </label>
+          <button type="button" className="dm-selbtn" disabled={!chosen.length} onClick={() => setRestarting(chosen)}>
+            ↻ Restart{chosen.length ? ` ${chosen.length}` : ''}
+          </button>
+        </div>
+      )}
+      {app.pods.map((p) => (
+        <MapPod
+          key={`${p.namespace}/${p.name}`}
+          p={p}
+          mixed={mixed}
+          forward={forwards.get(`${p.namespace}/${p.app}`)}
+          notify={notify}
+          onSelect={onSelect}
+          checked={picked.has(p.name)}
+          onToggle={actions && restartable(p) && candidates.length > 1 ? () => toggle(p.name) : undefined}
+          onRestart={actions && restartable(p) ? () => setRestarting([p]) : undefined}
+        />
+      ))}
+      {restarting && actions && (
+        <RestartPods
+          pods={restarting}
+          total={app.pods.length}
+          notify={actions.notify}
+          onDone={() => {
+            setPicked(new Set())
+            actions.onChanged()
+          }}
+          onClose={() => setRestarting(null)}
+        />
+      )}
+    </div>
+  )
+}
+
 /** One pod in the side panel: the same facts as its row in the list (version, ready, status, restarts, containers, node, IP, port, age). */
-function MapPod({ p, mixed, forward, notify, onSelect }: {
+function MapPod({ p, mixed, forward, notify, onSelect, checked = false, onToggle, onRestart }: {
   p: PodSummary
   mixed: boolean
   forward: { f: PortForward; up: boolean } | undefined
   notify: Notify
   onSelect: (p: PodSummary) => void
+  checked?: boolean
+  /** Shown (a checkbox) only when the user may restart this pod. */
+  onToggle?: () => void
+  onRestart?: () => void
 }) {
   const h = podHealth(p)
   return (
-    <div className="dm-podcard">
-      <button className="dm-link dm-pod" onClick={() => onSelect(p)} title={`Open ${p.name}: details, logs, env, events`}>
-        <span className={`dot small ${h}`} />
-        <span className="dm-rank-name">{p.name}</span>
-        <span className={`dm-podstatus ${h}`}>{p.status}</span>
-      </button>
+    <div className={`dm-podcard ${checked ? 'checked' : ''}`}>
+      <div className="dm-podhead">
+        {onToggle && <input type="checkbox" checked={checked} onChange={onToggle} aria-label={`Select ${p.name}`} title="Select for Restart" />}
+        <button className="dm-link dm-pod" onClick={() => onSelect(p)} title={`Open ${p.name}: details, logs, env, events`}>
+          <span className={`dot small ${h}`} />
+          <span className="dm-rank-name">{p.name}</span>
+          <span className={`dm-podstatus ${h}`}>{p.status}</span>
+        </button>
+        {onRestart && (
+          <button type="button" className="icon dm-podact" onClick={onRestart} title={`Restart only ${p.name}`} aria-label={`Restart ${p.name}`}>
+            ↻
+          </button>
+        )}
+      </div>
       <dl className="dm-podfacts">
         <dt>Version</dt>
         <dd className={mixed ? 'warn-text' : ''} title={mixed ? 'Pods of this app run different versions' : undefined}>{p.version ?? '—'}</dd>
