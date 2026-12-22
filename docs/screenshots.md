@@ -17,9 +17,6 @@ All screenshots from the `screenshots/` folder, in file order.
 - [Signin details](#signin-details)
 - [Change password](#change-password)
 - [Login locked](#login-locked)
-- [Theme light login](#theme-light-login)
-- [Theme light dashboard](#theme-light-dashboard)
-- [Theme light logs](#theme-light-logs)
 - [Pod actions](#pod-actions)
 - [Scale](#scale)
 - [Scale to zero](#scale-to-zero)
@@ -27,18 +24,14 @@ All screenshots from the `screenshots/` folder, in file order.
 - [Restart all](#restart-all)
 - [Restart pod](#restart-pod)
 - [Delete standalone](#delete-standalone)
-- [Light scale to zero](#light-scale-to-zero)
 - [Viewer no actions](#viewer-no-actions)
 - [Scaled to zero list](#scaled-to-zero-list)
 - [Scale up from zero](#scale-up-from-zero)
 - [Namespace groups](#namespace-groups)
-- [Sidebar collapsed](#sidebar-collapsed)
-- [Sidebar collapsed dark](#sidebar-collapsed-dark)
 - [List port column](#list-port-column)
 - [Profile menu](#profile-menu)
 - [Map view](#map-view)
 - [Map blast radius](#map-blast-radius)
-- [Map light](#map-light)
 - [About](#about)
 - [About flow](#about-flow)
 
@@ -102,18 +95,6 @@ All screenshots from the `screenshots/` folder, in file order.
 
 ![Login locked](screenshots/15-login-locked.png)
 
-## Theme light login
-
-![Theme light login](screenshots/16-theme-light-login.png)
-
-## Theme light dashboard
-
-![Theme light dashboard](screenshots/17-theme-light-dashboard.png)
-
-## Theme light logs
-
-![Theme light logs](screenshots/18-theme-light-logs.png)
-
 ## Pod actions
 
 ![Pod actions](screenshots/21-pod-actions.png)
@@ -142,10 +123,6 @@ All screenshots from the `screenshots/` folder, in file order.
 
 ![Delete standalone](screenshots/27-delete-standalone.png)
 
-## Light scale to zero
-
-![Light scale to zero](screenshots/30-light-scale-to-zero.png)
-
 ## Viewer no actions
 
 ![Viewer no actions](screenshots/31-viewer-no-actions.png)
@@ -162,14 +139,6 @@ All screenshots from the `screenshots/` folder, in file order.
 
 ![Namespace groups](screenshots/35-namespace-groups.png)
 
-## Sidebar collapsed
-
-![Sidebar collapsed](screenshots/36-sidebar-collapsed.png)
-
-## Sidebar collapsed dark
-
-![Sidebar collapsed dark](screenshots/37-sidebar-collapsed-dark.png)
-
 ## List port column
 
 ![List port column](screenshots/41-list-port-column.png)
@@ -185,10 +154,6 @@ All screenshots from the `screenshots/` folder, in file order.
 ## Map blast radius
 
 ![Map blast radius](screenshots/44-map-blast-radius.png)
-
-## Map light
-
-![Map light](screenshots/45-map-light.png)
 
 ## About
 
