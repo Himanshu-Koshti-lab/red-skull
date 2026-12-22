@@ -254,7 +254,8 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
               name={selected.name}
               cluster={c}
               onClose={() => setSelected(null)}
-              canAct={canAct}
+              // On the map, restart and scale live in the app's tiles (side panel); the list keeps them here.
+              canAct={canAct && view !== 'map'}
               notify={notify}
               onChanged={afterAction}
               podCount={workloadPods(pods.data ?? [], selected.ns, selected.name)}
