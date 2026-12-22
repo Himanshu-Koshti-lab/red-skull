@@ -676,11 +676,13 @@ function MapPod({ p, mixed, forward, notify, onSelect, checked = false, onToggle
   )
 }
 
+/** Apps this one calls or is called by: compact cards side by side, name over how it connects. */
 function Links({ title, items, onPick }: { title: string; items: { e: MEdge; other: MApp }[]; onPick: (k: string) => void }) {
   if (!items.length) return null
   return (
     <div className="dm-section">
       <h4>{title} <span className="muted">{items.length}</span></h4>
+      <div className="dm-linkgrid">
       {items.map(({ e, other }) => (
         <button key={other.key} className="dm-link" onClick={() => onPick(other.key)} title={e.via.join('\n')}>
           <span className={`dot small ${other.health}`} />
@@ -688,6 +690,7 @@ function Links({ title, items, onPick }: { title: string; items: { e: MEdge; oth
           <span className="muted dm-via">{e.helper ? 'via agent' : short(e.via[0] ?? '', 22)}</span>
         </button>
       ))}
+      </div>
     </div>
   )
 }

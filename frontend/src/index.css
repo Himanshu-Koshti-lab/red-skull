@@ -770,6 +770,16 @@ button
 .dm-rank:hover, .dm-link:hover { background: rgba(51, 75, 110, .06); border-color: var(--sp-line); }
 .dm-rank-name { flex: 0 0 auto; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dm-link .dm-rank-name { flex: 1; }
+/* Calls directly / Called by: two-up cards, name over how it connects, so the panel's width is used. */
+.dm-linkgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 5px; }
+.dm-linkgrid .dm-link {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "dot name" ". via";
+  align-items: center; column-gap: 7px; row-gap: 1px; margin: 0; padding: 6px 8px;
+  border: 1px solid var(--sp-line); border-radius: 8px; background: rgba(255, 255, 255, .6); text-align: left;
+}
+.dm-linkgrid .dm-link > .dot { grid-area: dot; }
+.dm-linkgrid .dm-link > .dm-rank-name { grid-area: name; max-width: none; font-size: 12px; }
+.dm-linkgrid .dm-link > .dm-via { grid-area: via; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; }
 /* Pod names share their app's prefix: cut from the start so the unique suffix stays readable. */
 .dm-pod .dm-rank-name { max-width: none; direction: rtl; text-align: left; font-family: var(--mono); font-size: 11.5px; }
 .dm-pod .dm-via { flex: none; }

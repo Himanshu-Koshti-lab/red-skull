@@ -13,6 +13,8 @@ All notable changes to Red Skull. Versions follow [Semantic Versioning](https://
 ### Changed
 - **The map is the default view.** `?view=list` opens the list; old `?view=map` links still work.
 - **Logs are unwrapped by default:** long lines scroll sideways (the *wrap* checkbox turns wrapping on).
+- *Calls directly* and *Called by* in the map's side panel are two-up cards (name over how it connects) instead of one
+  wide row each.
 - The map's side panel no longer lists *Standalone* apps (apps with no connection to another app).
 - The pod panel opened from the map no longer has Restart / Scale buttons (they are in the app's tiles); the list keeps
   them.
