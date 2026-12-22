@@ -515,19 +515,19 @@ function AppDetail({ app, model, reach, onPick, onSelect, total, forwards, notif
         </div>
         <div className="dm-facts">
           <div>
-            {actions && target ? (
-              <ScaleStepper target={target} refresh={app.pods.length} notify={actions.notify} onDone={actions.onChanged}>
-                <b>{app.pods.length}</b>
-              </ScaleStepper>
-            ) : (
-              <b>{app.pods.length}</b>
-            )}
+            <b>{app.pods.length}</b>
             <span>pods</span>
+            {actions && target && (
+              <div className="dm-tileact">
+                <ScaleStepper target={target} refresh={app.pods.length} notify={actions.notify} onDone={actions.onChanged} bare />
+              </div>
+            )}
           </div>
           <div>
             <b>{restarts}</b>
             <span>restarts</span>
             {actions && candidates.length > 0 && (
+              <div className="dm-tileact">
               <button
                 type="button"
                 className="dm-tilebtn"
@@ -537,6 +537,7 @@ function AppDetail({ app, model, reach, onPick, onSelect, total, forwards, notif
               >
                 ↻ {chosen.length ? chosen.length : 'all'}
               </button>
+              </div>
             )}
           </div>
           <div><b>{needs.size}</b><span>needs</span></div>
@@ -559,7 +560,6 @@ function AppDetail({ app, model, reach, onPick, onSelect, total, forwards, notif
         candidates={candidates}
         picked={picked}
         setPicked={setPicked}
-        onRestart={(p) => setRestarting([p])}
         onSelect={onSelect}
       />
       {restarting && actions && (restarting === 'all' ? (
@@ -575,8 +575,8 @@ function AppDetail({ app, model, reach, onPick, onSelect, total, forwards, notif
   )
 }
 
-/** The app's pods with what the list shows for each; for ADMINs a checkbox (pick for Restart) and ↻ (only this pod). */
-function PodsSection({ app, forwards, notify, candidates, picked, setPicked, onRestart, onSelect }: {
+/** The app's pods with what the list shows for each; for ADMINs a checkbox to pick pods for the Restarts tile. */
+function PodsSection({ app, forwards, notify, candidates, picked, setPicked, onSelect }: {
   app: MApp
   forwards: Map<string, { f: PortForward; up: boolean }>
   notify: Notify
@@ -584,7 +584,6 @@ function PodsSection({ app, forwards, notify, candidates, picked, setPicked, onR
   candidates: PodSummary[]
   picked: Set<string>
   setPicked: (s: Set<string>) => void
-  onRestart: (p: PodSummary) => void
   onSelect: (p: PodSummary) => void
 }) {
   const chosen = candidates.filter((p) => picked.has(p.name))
@@ -626,7 +625,6 @@ function PodsSection({ app, forwards, notify, candidates, picked, setPicked, onR
           onSelect={onSelect}
           checked={picked.has(p.name)}
           onToggle={can(p) && candidates.length > 1 ? () => toggle(p.name) : undefined}
-          onRestart={can(p) ? () => onRestart(p) : undefined}
         />
       ))}
     </div>
@@ -634,7 +632,7 @@ function PodsSection({ app, forwards, notify, candidates, picked, setPicked, onR
 }
 
 /** One pod in the side panel: the same facts as its row in the list (version, ready, status, restarts, containers, node, IP, port, age). */
-function MapPod({ p, mixed, forward, notify, onSelect, checked = false, onToggle, onRestart }: {
+function MapPod({ p, mixed, forward, notify, onSelect, checked = false, onToggle }: {
   p: PodSummary
   mixed: boolean
   forward: { f: PortForward; up: boolean } | undefined
@@ -643,7 +641,6 @@ function MapPod({ p, mixed, forward, notify, onSelect, checked = false, onToggle
   checked?: boolean
   /** Shown (a checkbox) only when the user may restart this pod. */
   onToggle?: () => void
-  onRestart?: () => void
 }) {
   const h = podHealth(p)
   return (
@@ -655,11 +652,6 @@ function MapPod({ p, mixed, forward, notify, onSelect, checked = false, onToggle
           <span className="dm-rank-name">{p.name}</span>
           <span className={`dm-podstatus ${h}`}>{p.status}</span>
         </button>
-        {onRestart && (
-          <button type="button" className="icon dm-podact" onClick={onRestart} title={`Restart only ${p.name}`} aria-label={`Restart ${p.name}`}>
-            ↻
-          </button>
-        )}
       </div>
       <dl className="dm-podfacts">
         <dt>Version</dt>
