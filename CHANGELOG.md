@@ -8,6 +8,10 @@ All notable changes to Red Skull. Versions follow [Semantic Versioning](https://
   between your app and Red Skull in order, followed by the steps with copyable snippets, code examples and a
   who-talks-to-whom table. No API change.
 
+### Removed
+- **Dark theme.** Red Skull is light only: the Dark / Light switch is gone from the login page and the profile menu,
+  and a saved `red-skull.theme` choice is ignored. The map uses its light (smoke blue) look.
+
 ### Changed
 - **Docs screenshots retaken in the light theme** against the current UI (toolbar with namespace menu, no sidebar).
   The separate light/dark copies and the sidebar shots are gone: 32 screenshots instead of 39.

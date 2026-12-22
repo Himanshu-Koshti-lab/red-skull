@@ -7,7 +7,7 @@ Start with the [README](../README.md) to run Red Skull. Each page below covers *
 | Page | Read it to… |
 |---|---|
 | [Getting started](getting-started.md) | go from a new machine to a running Red Skull |
-| [Sign-in and session](sign-in.md) | sign in, read your session, change your password, switch theme |
+| [Sign-in and session](sign-in.md) | sign in, read your session, change your password |
 | [Pod list](pods.md) | find pods by namespace and application |
 | [Pod details](pod-details.md) | read a pod's overview, live logs, env vars and events |
 
@@ -41,4 +41,4 @@ The pages follow the SOLID principles, applied to writing:
 - **Depend on the source of truth.** Pages describe behaviour and link to the reference pages; they don't copy
   defaults that could drift.
 
-Screenshots are in [screenshots/](screenshots/). They were taken against a 3-node kind cluster, in the light theme.
+Screenshots are in [screenshots/](screenshots/). They were taken against a 3-node kind cluster.

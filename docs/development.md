@@ -62,7 +62,6 @@ frontend/                        React 19 + TypeScript + Vite
   src/App.tsx                    auth gate (login page ↔ dashboard, session expiry)
   src/api.ts                     typed API client, encrypted login, 401 handling
   src/hooks.ts                   polling hook (drops stale responses), query-string state
-  src/theme.tsx                  Dark / Light switch (same as PGaas)
   src/components/                LoginPage, Dashboard, NamespaceMenu (namespace picker), UserMenu (profile menu),
                                  SettingsDialog (SignInDetails + ChangePasswordForm tabs),
                                  PodList (grouping), PodPanel,
