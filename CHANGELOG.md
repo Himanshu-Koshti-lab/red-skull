@@ -3,6 +3,8 @@
 All notable changes to Red Skull. Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+## [1.16.0] - 2026-12-22
 ### Added
 - **About** (`ⓘ About` at the top right, `#about`): how an app shows up in Red Skull. A moving diagram plays the messages
   between your app and Red Skull in order, followed by the steps with copyable snippets, code examples and a
@@ -357,7 +359,8 @@ First release.
 - Dev-profile quick login.
 - Dockerfile, in-cluster manifest with RBAC, Makefile.
 
-[Unreleased]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.15.0...HEAD
+[Unreleased]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.16.0...HEAD
+[1.16.0]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.15.0...v1.16.0
 [1.15.0]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.14.0...v1.15.0
 [1.14.0]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.13.0...v1.14.0
 [1.13.0]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.12.0...v1.13.0
