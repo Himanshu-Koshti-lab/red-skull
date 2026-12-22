@@ -24,7 +24,7 @@ export default function LogViewer({ namespace, pod, container, running, hasPrevi
   const [follow, setFollow] = useState(running)
   const [previous, setPrevious] = useState(false)
   const [timestamps, setTimestamps] = useState(false)
-  const [wrap, setWrap] = useState(true)
+  const [wrap, setWrap] = useState(false)
   const [filter, setFilter] = useState('')
   const [onlyMatches, setOnlyMatches] = useState(true)
   const [paused, setPaused] = useState(false)

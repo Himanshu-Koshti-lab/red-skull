@@ -400,6 +400,8 @@ td.empty { text-align: center; color: var(--muted); padding: 32px; }
 }
 .log-line { padding: 0 14px; white-space: pre; border-left: 2px solid transparent; color: var(--log-text); }
 .log-view.wrap .log-line { white-space: pre-wrap; word-break: break-all; }
+/* Unwrapped (the default): long lines scroll sideways, and a line's highlight spans its full length. */
+.log-view:not(.wrap) .log-line { width: max-content; min-width: 100%; }
 .log-line:hover { background: var(--hover-tint-strong); }
 .log-line.lvl-error { color: var(--log-error); border-left-color: var(--bad); background: rgba(251, 113, 133, .06); }
 .log-line.lvl-warn { color: var(--log-warn); border-left-color: var(--warn); }
