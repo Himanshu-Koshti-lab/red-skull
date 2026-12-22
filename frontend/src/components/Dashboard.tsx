@@ -229,6 +229,8 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
               onSelect={(p) => setSelected({ ns: p.namespace, name: p.name })}
               onClosePod={() => setSelected(null)}
               compact={!!selected}
+              forwards={forwards}
+              notify={notify}
             />
           ) : (
             <PodList

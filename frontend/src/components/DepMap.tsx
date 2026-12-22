@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
-import { podHealth, type Connection, type Health, type PodSummary, type ScaledDown } from '../api'
+import { age, podHealth, type Connection, type Health, type PodSummary, type PortForward, type ScaledDown } from '../api'
 import { companions } from '../apps'
+import { versionsOf } from '../format'
+import type { Notify } from './Actions'
+import { ContainerChips, ForwardCell } from './PodList'
 
 /*
  * Map view: how the apps depend on each other, as a left-to-right flow. Every app is one node (companion workloads,
@@ -25,6 +28,9 @@ interface Props {
   /** Closes the pod panel: an app clicked while a pod is open takes the right side back. */
   onClosePod: () => void
   compact: boolean
+  /** Port-forwards by "namespace/app", and whether each answers on this machine (same as the list's Port column). */
+  forwards: Map<string, { f: PortForward; up: boolean }>
+  notify: Notify
 }
 
 interface MApp {
@@ -63,7 +69,7 @@ const ROW_GAP = 18
 const PAD = 36
 const HEAD = 34
 
-export default function DepMap({ allPods, scaledDown, connections, namespaces, search, loading, error, onSelect, onClosePod, compact }: Props) {
+export default function DepMap({ allPods, scaledDown, connections, namespaces, search, loading, error, onSelect, onClosePod, compact, forwards, notify }: Props) {
   const [picked, setFocus] = useState<string | null>(null)
   const [hover, setHover] = useState<string | null>(null)
   const side = useSideWidth()
@@ -229,7 +235,7 @@ export default function DepMap({ allPods, scaledDown, connections, namespaces, s
           />
           <div className="dm-side-scroll">
           {sel ? (
-            <AppDetail app={sel} model={model} reach={reach} onPick={setFocus} onSelect={onSelect} total={total} />
+            <AppDetail app={sel} model={model} reach={reach} onPick={setFocus} onSelect={onSelect} total={total} forwards={forwards} notify={notify} />
           ) : (
             <Hotspots model={model} reach={reach} onPick={setFocus} />
           )}
@@ -454,13 +460,15 @@ function Hotspots({ model, reach, onPick }: { model: Model; reach: Reach; onPick
   )
 }
 
-function AppDetail({ app, model, reach, onPick, onSelect, total }: {
+function AppDetail({ app, model, reach, onPick, onSelect, total, forwards, notify }: {
   app: MApp
   model: Model
   reach: Reach
   onPick: (k: string | null) => void
   onSelect: (p: PodSummary) => void
   total: number
+  forwards: Map<string, { f: PortForward; up: boolean }>
+  notify: Notify
 }) {
   const direct = (dir: 'out' | 'in') =>
     model.edges.filter((e) => (dir === 'out' ? e.from === app.key : e.to === app.key)).map((e) => ({ e, other: model.apps.get(dir === 'out' ? e.to : e.from)! }))
@@ -498,16 +506,19 @@ function AppDetail({ app, model, reach, onPick, onSelect, total }: {
         )}
         {app.helpers.length > 0 && <p className="muted dm-note">Includes {app.helpers.map((h) => `${app.name}-${h}`).join(', ')}.</p>}
       </div>
-      {/* Every pod of the app (scaled to 2, two rows), each opening its details and logs. */}
+      {/* Every pod of the app with what the list shows for it; the name opens its details and logs. */}
       {app.pods.length > 0 && (
         <div className="dm-section">
           <h4>Pods <span className="muted">{app.pods.length}</span></h4>
           {app.pods.map((p) => (
-            <button key={`${p.namespace}/${p.name}`} className="dm-link dm-pod" onClick={() => onSelect(p)} title={`Open ${p.name}: details, logs, env, events`}>
-              <span className={`dot small ${podHealth(p)}`} />
-              <span className="dm-rank-name">{p.name}</span>
-              <span className="muted dm-via">{p.status}{p.restarts ? ` · ↻${p.restarts}` : ''}</span>
-            </button>
+            <MapPod
+              key={`${p.namespace}/${p.name}`}
+              p={p}
+              mixed={versionsOf(app.pods).length > 1}
+              forward={forwards.get(`${p.namespace}/${p.app}`)}
+              notify={notify}
+              onSelect={onSelect}
+            />
           ))}
         </div>
       )}
@@ -516,6 +527,62 @@ function AppDetail({ app, model, reach, onPick, onSelect, total }: {
       {needs.size > direct('out').length && <Group title="Needs, down the chain" apps={list(needs)} tone="needs" onPick={onPick} />}
       {impacted.size > direct('in').length && <Group title="Breaks if it fails" apps={list(impacted)} tone="impacted" onPick={onPick} />}
     </>
+  )
+}
+
+/** One pod in the side panel: the same facts as its row in the list (version, ready, status, restarts, containers, node, IP, port, age). */
+function MapPod({ p, mixed, forward, notify, onSelect }: {
+  p: PodSummary
+  mixed: boolean
+  forward: { f: PortForward; up: boolean } | undefined
+  notify: Notify
+  onSelect: (p: PodSummary) => void
+}) {
+  const h = podHealth(p)
+  return (
+    <div className="dm-podcard">
+      <button className="dm-link dm-pod" onClick={() => onSelect(p)} title={`Open ${p.name}: details, logs, env, events`}>
+        <span className={`dot small ${h}`} />
+        <span className="dm-rank-name">{p.name}</span>
+        <span className={`badge ${h}`}>{p.status}</span>
+      </button>
+      <dl className="dm-podfacts">
+        <div>
+          <dt>Version</dt>
+          <dd>{p.version ? <span className={`tag version ${mixed ? 'mixed' : ''}`} title={`Version ${p.version}`}>{p.version}</span> : <span className="muted">—</span>}</dd>
+        </div>
+        <div>
+          <dt>Ready</dt>
+          <dd className="mono">{p.readyContainers}/{p.totalContainers}</dd>
+        </div>
+        <div>
+          <dt>Restarts</dt>
+          <dd className={`mono ${p.restarts ? 'warn-text' : ''}`}>{p.restarts}</dd>
+        </div>
+        <div>
+          <dt>Age</dt>
+          <dd className="mono">{age(p.createdAt)}</dd>
+        </div>
+        <div>
+          <dt>Node</dt>
+          <dd title={p.node ?? undefined}>{p.node ?? '—'}</dd>
+        </div>
+        <div>
+          <dt>IP</dt>
+          <dd className="mono">{p.podIp ?? '—'}</dd>
+        </div>
+        {forward && (
+          <div className="wide">
+            <dt>Port</dt>
+            <dd className="mono"><ForwardCell {...forward} notify={notify} /></dd>
+          </div>
+        )}
+        <div className="wide">
+          <dt>Containers</dt>
+          <dd><ContainerChips p={p} /></dd>
+        </div>
+      </dl>
+    </div>
   )
 }
 
