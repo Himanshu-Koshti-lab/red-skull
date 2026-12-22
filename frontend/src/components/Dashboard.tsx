@@ -26,7 +26,7 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
   const [autoRefresh, setAutoRefresh] = useState(true)
   const [view, setView] = useState<View>(() => {
     const v = readQuery('view')
-    return v === 'map' ? v : 'list'
+    return v === 'list' ? v : 'map'
   })
   // A URL without ?ns= (and without a pod deep link) starts on the server's default namespaces, once.
   const needsDefault = useRef(!readQuery('ns') && !readQuery('pod'))
@@ -59,7 +59,7 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
   }, [cluster.data, namespaces.data])
 
   useEffect(() => {
-    writeQuery({ ns: nsFilter.join(','), q: search, pod: selected ? `${selected.ns}/${selected.name}` : '', view: view === 'list' ? '' : view })
+    writeQuery({ ns: nsFilter.join(','), q: search, pod: selected ? `${selected.ns}/${selected.name}` : '', view: view === 'map' ? '' : view })
   }, [nsFilter, search, selected, view])
 
   const inNs = useMemo(() => {
