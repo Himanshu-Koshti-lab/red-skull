@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { RESTARTABLE, SCALABLE } from '../workloads'
 import { api, type PauseState, type PodSummary, type ScaledDown, type WorkloadInfo } from '../api'
 
 /*
@@ -7,8 +8,6 @@ import { api, type PauseState, type PodSummary, type ScaledDown, type WorkloadIn
  * (ClusterInfo.allowActions). Every action asks for confirmation first; the server checks again and audits it.
  */
 
-const RESTARTABLE = ['Deployment', 'StatefulSet', 'DaemonSet']
-const SCALABLE = ['Deployment', 'StatefulSet', 'ReplicaSet']
 const MAX_REPLICAS = 50
 
 export type Notify = (message: string, tone?: 'ok' | 'bad') => void
@@ -152,7 +151,7 @@ export function PodActions({
 }
 
 /** A confirmation dialog. `requireText`: the user must type it to enable the button (for unrecoverable actions). */
-function Confirm({
+export function Confirm({
   title,
   children,
   confirmLabel,
@@ -311,6 +310,110 @@ function ScaleDialog({ pod, onClose, onDone, notify }: { pod: Target; onClose: (
           )}
         </>
       )}
+    </Confirm>
+  )
+}
+
+/**
+ * − N + for a workload's replicas, one step at a time, each step confirmed (scaling to 0 asks to type the name).
+ * `refresh`: anything that changes when the pods do (their count), to re-read the desired replicas.
+ */
+export function ScaleStepper({ target, refresh, notify, onDone, bare, children }: { target: Pick<PodSummary, 'namespace' | 'workloadKind' | 'workloadName'>; refresh: unknown; notify: Notify; onDone: () => void; /** Only − and +, around `children` when given (the count is shown by the caller). */ bare?: boolean; children?: ReactNode }) {
+  const [info, setInfo] = useState<WorkloadInfo | null>(null)
+  const [to, setTo] = useState<number | null>(null)
+  const [tick, setTick] = useState(0)
+  const { namespace, workloadKind: kind, workloadName: name } = target
+  const scalable = SCALABLE.includes(kind)
+  useEffect(() => {
+    if (!scalable) return
+    let live = true
+    api.workload(namespace, kind, name).then((w) => live && setInfo(w)).catch(() => live && setInfo(null))
+    return () => {
+      live = false
+    }
+  }, [namespace, kind, name, scalable, tick, refresh])
+  if (!scalable) return <>{children ?? null}</>
+  const n = info?.replicas ?? null
+  return (
+    <span className={`stepper ${bare ? 'bare' : ''}`} title={`Replicas of ${kind} ${name}: ${n ?? '…'}`}>
+      <button type="button" onClick={() => n !== null && setTo(n - 1)} disabled={n === null || n <= 0} aria-label="Scale down by one" title="Scale down by one">
+        −
+      </button>
+      {bare ? children : <span className="mono stepper-n">{n ?? '…'}</span>}
+      <button type="button" onClick={() => n !== null && setTo(n + 1)} disabled={n === null || n >= MAX_REPLICAS} aria-label="Scale up by one" title="Scale up by one">
+        +
+      </button>
+      {to !== null && n !== null && (
+        <Confirm
+          title={`Scale ${name} to ${to}?`}
+          confirmLabel={`Scale to ${to}`}
+          danger={to === 0}
+          requireText={to === 0 ? name : undefined}
+          onClose={() => setTo(null)}
+          onConfirm={async () => {
+            await api.scale(namespace, kind, name, to)
+            notify(`Scaled ${kind} ${namespace}/${name} from ${n} to ${to} replicas.`)
+            setTick((t) => t + 1)
+            onDone()
+          }}
+        >
+          <p>
+            <b>{kind}</b> <code>{namespace}/{name}</code>: {n} → <b>{to}</b> replica{to === 1 ? '' : 's'}.
+          </p>
+          {to === 0 && <p className="warn-text">Scaling to 0 stops every pod of {name}: it goes offline.</p>}
+        </Confirm>
+      )}
+    </span>
+  )
+}
+
+/** Rollout restart of a workload: every pod replaced gradually, following its update strategy. */
+export function RestartWorkload({ target, pods, notify, onDone, onClose }: { target: Pick<PodSummary, 'namespace' | 'workloadKind' | 'workloadName'>; pods: number; notify: Notify; onDone: () => void; onClose: () => void }) {
+  const { namespace, workloadKind: kind, workloadName: name } = target
+  const all = pods === 1 ? 'its 1 pod' : `all ${pods} pods`
+  return (
+    <Confirm
+      title={pods === 1 ? `Restart ${name}?` : `Restart all pods of ${name}?`}
+      confirmLabel={`Restart ${all}`}
+      onClose={onClose}
+      onConfirm={async () => {
+        await api.restart(namespace, kind, name)
+        notify(`Restarting ${all} of ${kind} ${namespace}/${name}, one by one.`)
+        onDone()
+      }}
+    >
+      <p>
+        Replaces <b>{all}</b> of <b>{kind}</b> <code>{namespace}/{name}</code> with fresh ones, like <code>kubectl rollout restart</code>,
+        gradually, following the {kind}'s update strategy.
+      </p>
+      <p className="muted small">To restart only some pods, select them first.</p>
+    </Confirm>
+  )
+}
+
+/** Restarts the chosen pods, one after another: each is stopped and its controller creates a fresh one. */
+export function RestartPods({ pods, total, notify, onDone, onClose }: { pods: PodSummary[]; total: number; notify: Notify; onDone: () => void; onClose: () => void }) {
+  const one = pods.length === 1
+  return (
+    <Confirm
+      title={one ? `Restart pod ${pods[0].name}?` : `Restart ${pods.length} pods?`}
+      confirmLabel={one ? 'Restart pod' : `Restart ${pods.length} pods`}
+      onClose={onClose}
+      onConfirm={async () => {
+        for (const p of pods) await api.restartPod(p.namespace, p.name)
+        notify(one ? `Restarting pod ${pods[0].namespace}/${pods[0].name}.` : `Restarting ${pods.length} pods.`)
+        onDone()
+      }}
+    >
+      <p>{one ? 'This pod is' : 'These pods are'} stopped, and {one ? 'its controller creates a fresh one' : 'their controllers create fresh ones'} in place ({one ? 'with a new name' : 'with new names'}).</p>
+      {!one && (
+        <ul className="restart-list mono small">
+          {pods.map((p) => (
+            <li key={`${p.namespace}/${p.name}`}>{p.name}</li>
+          ))}
+        </ul>
+      )}
+      {pods.length >= total && <p className="warn-text">That is every pod of the app: it is down until the new {one ? 'one is' : 'ones are'} ready.</p>}
     </Confirm>
   )
 }

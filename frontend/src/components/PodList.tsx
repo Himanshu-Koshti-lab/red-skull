@@ -278,17 +278,7 @@ function PodRow({
       <td className={`mono ${p.restarts ? 'warn-text' : ''}`}>{p.restarts}</td>
       {!compact && (
         <td>
-          <div className="chips">
-            {p.containers.map((c) => (
-              <span
-                key={c.name}
-                className={`chip ${c.init ? 'init' : ''} ${c.ready ? 'ok' : c.state === 'terminated' && c.init ? 'idle' : 'warn'}`}
-                title={`${c.init ? 'init: ' : c.sidecar ? 'sidecar: ' : ''}${c.name}\n${c.image}\n${c.state}${c.reason ? ` (${c.reason})` : ''}\nrestarts: ${c.restarts}`}
-              >
-                {c.name}
-              </span>
-            ))}
-          </div>
+          <ContainerChips p={p} />
         </td>
       )}
       {!compact && <td className="muted nowrap">{p.node ?? '—'}</td>}
@@ -385,8 +375,25 @@ function buildGroups(pods: PodSummary[], scaledDown: ScaledDown[], sort: { key: 
     })
 }
 
+/** A pod's containers as chips: ready, waiting or done (init), with image, state and restarts on hover. */
+export function ContainerChips({ p }: { p: PodSummary }) {
+  return (
+    <div className="chips">
+      {p.containers.map((c) => (
+        <span
+          key={c.name}
+          className={`chip ${c.init ? 'init' : ''} ${c.ready ? 'ok' : c.state === 'terminated' && c.init ? 'idle' : 'warn'}`}
+          title={`${c.init ? 'init: ' : c.sidecar ? 'sidecar: ' : ''}${c.name}\n${c.image}\n${c.state}${c.reason ? ` (${c.reason})` : ''}\nrestarts: ${c.restarts}`}
+        >
+          {c.name}
+        </span>
+      ))}
+    </div>
+  )
+}
+
 /** Forwarding: the local port, a link to open it. Not: "copy" puts the kubectl port-forward command on the clipboard. */
-function ForwardCell({ f, up, notify }: { f: PortForward; up: boolean; notify: Notify }) {
+export function ForwardCell({ f, up, notify }: { f: PortForward; up: boolean; notify: Notify }) {
   const cmd = `kubectl -n ${f.namespace} port-forward svc/${f.service} ${f.localPort}:${f.port}`
   if (up)
     return (
