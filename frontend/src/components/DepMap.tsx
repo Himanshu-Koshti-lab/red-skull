@@ -501,30 +501,34 @@ function AppDetail({ app, model, reach, onPick, onSelect, total, forwards, notif
         </div>
         <div className="dm-facts">
           <div>
-            <b>{app.pods.length}</b>
+            <div className="dm-tilenum">
+              {actions && target ? (
+                <ScaleStepper target={target} refresh={app.pods.length} notify={actions.notify} onDone={actions.onChanged} bare>
+                  <b>{app.pods.length}</b>
+                </ScaleStepper>
+              ) : (
+                <b>{app.pods.length}</b>
+              )}
+            </div>
             <span>pods</span>
-            {actions && target && (
-              <div className="dm-tileact">
-                <ScaleStepper target={target} refresh={app.pods.length} notify={actions.notify} onDone={actions.onChanged} bare />
-              </div>
-            )}
           </div>
           <div>
-            <b>{restarts}</b>
+            <div className="dm-tilenum">
+              <b>{restarts}</b>
+              {actions && candidates.length > 0 && (
+                <button
+                  type="button"
+                  className="dm-tilebtn"
+                  disabled={!chosen.length && !rollout}
+                  onClick={() => setRestarting(chosen.length ? chosen : 'all')}
+                  title={chosen.length ? `Restart the ${chosen.length} selected pod${chosen.length === 1 ? '' : 's'}` : rollout ? 'Restart all pods, one by one (rollout restart)' : 'Select the pods to restart below'}
+                  aria-label="Restart"
+                >
+                  ↻{chosen.length ? ` ${chosen.length}` : ''}
+                </button>
+              )}
+            </div>
             <span>restarts</span>
-            {actions && candidates.length > 0 && (
-              <div className="dm-tileact">
-              <button
-                type="button"
-                className="dm-tilebtn"
-                disabled={!chosen.length && !rollout}
-                onClick={() => setRestarting(chosen.length ? chosen : 'all')}
-                title={chosen.length ? `Restart the ${chosen.length} selected pod${chosen.length === 1 ? '' : 's'}` : rollout ? 'Rollout restart: every pod replaced, one by one' : 'Select the pods to restart below'}
-              >
-                ↻ {chosen.length ? chosen.length : 'all'}
-              </button>
-              </div>
-            )}
           </div>
           <div><b>{needs.size}</b><span>needs</span></div>
           <div className="impact"><b>{impacted.size}</b><span>relying</span></div>

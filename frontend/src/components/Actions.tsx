@@ -318,7 +318,7 @@ function ScaleDialog({ pod, onClose, onDone, notify }: { pod: Target; onClose: (
  * − N + for a workload's replicas, one step at a time, each step confirmed (scaling to 0 asks to type the name).
  * `refresh`: anything that changes when the pods do (their count), to re-read the desired replicas.
  */
-export function ScaleStepper({ target, refresh, notify, onDone, bare }: { target: Pick<PodSummary, 'namespace' | 'workloadKind' | 'workloadName'>; refresh: unknown; notify: Notify; onDone: () => void; /** Only − and + (the count is shown elsewhere). */ bare?: boolean }) {
+export function ScaleStepper({ target, refresh, notify, onDone, bare, children }: { target: Pick<PodSummary, 'namespace' | 'workloadKind' | 'workloadName'>; refresh: unknown; notify: Notify; onDone: () => void; /** Only − and +, around `children` when given (the count is shown by the caller). */ bare?: boolean; children?: ReactNode }) {
   const [info, setInfo] = useState<WorkloadInfo | null>(null)
   const [to, setTo] = useState<number | null>(null)
   const [tick, setTick] = useState(0)
@@ -332,14 +332,14 @@ export function ScaleStepper({ target, refresh, notify, onDone, bare }: { target
       live = false
     }
   }, [namespace, kind, name, scalable, tick, refresh])
-  if (!scalable) return null
+  if (!scalable) return <>{children ?? null}</>
   const n = info?.replicas ?? null
   return (
     <span className={`stepper ${bare ? 'bare' : ''}`} title={`Replicas of ${kind} ${name}: ${n ?? '…'}`}>
       <button type="button" onClick={() => n !== null && setTo(n - 1)} disabled={n === null || n <= 0} aria-label="Scale down by one" title="Scale down by one">
         −
       </button>
-      {!bare && <span className="mono stepper-n">{n ?? '…'}</span>}
+      {bare ? children : <span className="mono stepper-n">{n ?? '…'}</span>}
       <button type="button" onClick={() => n !== null && setTo(n + 1)} disabled={n === null || n >= MAX_REPLICAS} aria-label="Scale up by one" title="Scale up by one">
         +
       </button>

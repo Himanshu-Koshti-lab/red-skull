@@ -807,23 +807,18 @@ button
 .dm-selall { display: inline-flex; align-items: center; gap: 6px; height: 20px; font-size: 11px; color: var(--sp-dim); cursor: pointer; }
 .dm-pods-head h4 { margin: 0; }
 .dm-selall input { width: 14px; height: 14px; margin: 0; accent-color: var(--accent); }
-.dm-facts > div { justify-content: flex-start; gap: 1px; }
+.dm-facts > div { justify-content: flex-start; gap: 1px; padding-left: 4px; padding-right: 4px; }
 .dm-facts > div b { line-height: 22px; }
 .dm-facts > div > span { line-height: 14px; }
-/* The tiles' action row: one 22px pill, the same in every tile. */
-.dm-tileact { display: flex; justify-content: center; margin-top: 5px; height: 22px; }
-.dm-tileact .stepper.bare, .dm-tileact .dm-tilebtn {
-  display: inline-flex; align-items: center; height: 22px; border: 1px solid var(--sp-line); border-radius: 6px; background: #fff; overflow: hidden;
+/* Tile actions sit on the number's row: − N + around the pod count, ↻ after the restart count. */
+.dm-tilenum { display: flex; align-items: center; justify-content: center; gap: 4px; height: 24px; max-width: 100%; }
+.dm-tilenum .stepper.bare { display: inline-flex; align-items: center; gap: 5px; border: 0; overflow: visible; }
+.dm-tilenum .stepper.bare button, .dm-tilenum .dm-tilebtn {
+  display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 3px; border: 1px solid var(--sp-line); border-radius: 6px;
+  background: #fff; color: var(--sp-dim); font-family: var(--mono); font-size: 11px; line-height: 1; white-space: nowrap;
 }
-.dm-tileact .stepper.bare button {
-  height: 100%; padding: 0 8px; border: 0; border-radius: 0; background: transparent; color: var(--sp-text);
-  font-family: var(--mono); font-size: 11.5px; line-height: 1; white-space: nowrap;
-}
-.dm-tileact .stepper.bare button + button { border-left: 1px solid var(--sp-line); }
-.dm-tileact .stepper.bare button:hover:not(:disabled), .dm-tileact .dm-tilebtn:hover:not(:disabled) { background: var(--accent-soft); color: var(--accent-text); }
-.dm-tileact .dm-tilebtn { padding: 0 9px; color: var(--sp-text); font-family: var(--mono); font-size: 11.5px; line-height: 1; white-space: nowrap; }
-.dm-tileact .stepper.bare button { color: var(--sp-text); font-family: var(--mono); font-size: 11.5px; line-height: 1; min-width: 26px; }
-.dm-tileact button:disabled { opacity: .45; cursor: default; }
+.dm-tilenum .stepper.bare button:hover:not(:disabled), .dm-tilenum .dm-tilebtn:hover:not(:disabled) { background: var(--accent-soft); color: var(--accent-text); border-color: var(--accent-line); }
+.dm-tilenum button:disabled { opacity: .4; cursor: default; }
 .stepper { display: inline-flex; align-items: center; border: 1px solid var(--sp-line); border-radius: 7px; overflow: hidden; }
 .stepper button { border: 0; border-radius: 0; padding: 1px 9px; font-size: 13px; background: transparent; }
 .stepper button:hover:not(:disabled) { background: var(--card2); }
