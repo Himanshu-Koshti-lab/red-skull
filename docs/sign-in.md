@@ -5,7 +5,7 @@ protected is covered in [security.md](security.md).
 
 ## Signing in
 
-![Login page in development mode](screenshots/01-login.png)
+![Login page](screenshots/01-login.png)
 
 - Sign in with a username and password. The password is encrypted in the browser before it is sent.
 - A wrong password shows *Invalid username or password*. **Five in a row lock the account for 15 minutes.** Too
@@ -77,8 +77,6 @@ The profile menu (top right) shows the short version.
 The **Dark / Light** switch is in the profile menu (your avatar, top right) and at the top right of the login page.
 Your browser remembers the choice. Until you pick one, Red Skull follows your OS setting.
 
-| Login | Landing page |
-|---|---|
-| ![Login page in the light theme](screenshots/16-theme-light-login.png) | ![Landing page in the light theme](screenshots/17-theme-light-dashboard.png) |
+The screenshots in these docs are all taken in the light theme.
 
 *See also:* [security.md](security.md) · [configuration.md](configuration.md#users-and-the-database)

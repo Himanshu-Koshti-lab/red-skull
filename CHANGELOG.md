@@ -8,6 +8,10 @@ All notable changes to Red Skull. Versions follow [Semantic Versioning](https://
   between your app and Red Skull in order, followed by the steps with copyable snippets, code examples and a
   who-talks-to-whom table. No API change.
 
+### Changed
+- **Docs screenshots retaken in the light theme** against the current UI (toolbar with namespace menu, no sidebar).
+  The separate light/dark copies and the sidebar shots are gone: 32 screenshots instead of 39.
+
 ## [1.15.0] - 2026-12-19
 ### Changed
 - **Ocean-blue palette.** The accent is now the shared scale `#0077b6 #0096c7 #00b4d8 #48cae4 #90e0ef #ade8f4

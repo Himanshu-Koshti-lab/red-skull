@@ -9,9 +9,9 @@ behind a login with ADMIN and VIEWER roles.
 
 ![Red Skull: pods grouped by application](docs/screenshots/02-dashboard.png)
 
-| Sign-in | Live logs, light theme |
+| Sign-in | Live logs |
 |---|---|
-| ![Login page](docs/screenshots/01-login.png) | ![Live logs in the light theme](docs/screenshots/18-theme-light-logs.png) |
+| ![Login page](docs/screenshots/01-login.png) | ![Live logs of a pod](docs/screenshots/04-logs-live.png) |
 
 **ⓘ About** (top right, or `#about`) shows how an app shows up in Red Skull: a moving diagram of who talks to whom, the steps with copyable snippets, code examples and how each call is secured.
 
@@ -19,7 +19,7 @@ behind a login with ADMIN and VIEWER roles.
 |---|---|
 | ![About: what Red Skull is and how to connect your app](docs/screenshots/46-about.png) | ![The moving diagram of the messages between your app and Red Skull](docs/screenshots/47-about-flow.gif) |
 
-See all 43 screenshots on one page: [docs/screenshots.md](docs/screenshots.md).
+See all 32 screenshots on one page: [docs/screenshots.md](docs/screenshots.md).
 
 ## Run it
 

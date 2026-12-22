@@ -41,4 +41,4 @@ The pages follow the SOLID principles, applied to writing:
 - **Depend on the source of truth.** Pages describe behaviour and link to the reference pages; they don't copy
   defaults that could drift.
 
-Screenshots are in [screenshots/](screenshots/). They were taken against a 3-node kind cluster.
+Screenshots are in [screenshots/](screenshots/). They were taken against a 3-node kind cluster, in the light theme.
