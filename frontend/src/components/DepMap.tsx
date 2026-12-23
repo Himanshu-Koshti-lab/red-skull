@@ -72,6 +72,10 @@ const NH = 50
 const COL_GAP = 92
 const ROW_GAP = 18
 const PAD = 36
+/** The Standalone box: space above it, its title band, its inner padding. */
+const BOX_GAP = 46
+const BOX_HEAD = 40
+const BOX_PAD = 16
 const HEAD = 34
 
 export default function DepMap({ allPods, scaledDown, connections, namespaces, search, stats, loading, error, onSelect, onClosePod, compact, forwards, notify, actions }: Props) {
@@ -88,7 +92,7 @@ export default function DepMap({ allPods, scaledDown, connections, namespaces, s
   const size = useSize(canvas)
   // Rows spread out to fill the canvas' shape, so links have room and the map uses the height it is given.
   const aspect = size.w > 0 && size.h > 0 ? size.h / size.w : 0.5
-  const layout = useMemo(() => layoutMap(shown.apps, shown.edges, aspect), [shown, aspect])
+  const layout = useMemo(() => layoutMap(shown.apps, shown.edges, aspect, shown.standalone), [shown, aspect])
   // The cluster strip sits over the top of the map: fitting keeps the map below it.
   const [statsEl, setStatsEl] = useState<HTMLDivElement | null>(null)
   const statsSize = useSize(statsEl)
@@ -130,7 +134,7 @@ export default function DepMap({ allPods, scaledDown, connections, namespaces, s
     <div className={`dep-map space ${compact ? 'compact' : ''}`}>
       <div ref={setCanvas} className={`dm-canvas ${zoom.panning ? 'panning' : ''}`} onClick={() => !zoom.dragged() && setFocus(null)} {...zoom.handlers}>
         {model.apps.size === 0 ? (
-          <div className="space-empty">No app here talks to another app.</div>
+          <div className="space-empty">No apps in the selected namespaces.</div>
         ) : shown.apps.size === 0 ? (
           <div className="space-empty">No app matches “{search.trim()}”.</div>
         ) : (
@@ -148,6 +152,15 @@ export default function DepMap({ allPods, scaledDown, connections, namespaces, s
                 {i === 0 ? 'ENTRY POINTS' : i === cols.length - 1 ? 'FOUNDATIONS' : `TIER ${i}`}
               </text>
             ))}
+            {layout.box && (
+              <g className="dm-standalone">
+                <rect x={layout.box.x} y={layout.box.y} width={layout.box.w} height={layout.box.h} rx={14} />
+                <text className="dm-standalone-title" x={layout.box.x + BOX_PAD} y={layout.box.y + 24}>
+                  STANDALONE
+                  <tspan className="dm-standalone-sub">{`  ·  ${shown.standalone.size} app${shown.standalone.size === 1 ? '' : 's'} with no connection to another app`}</tspan>
+                </text>
+              </g>
+            )}
             <g className={active ? 'dm-focus' : ''}>
               {layout.paths.map(({ e, d }) => {
                 const r = edgeRole(e)
@@ -412,7 +425,7 @@ function appMatches(a: MApp, q: string) {
 
 /** No search: the whole model. A search: the matching apps, the apps they connect to directly, and those links. */
 function searchView(model: Model, q: string) {
-  if (!q) return { apps: model.apps, edges: model.edges, matched: new Set<string>() }
+  if (!q) return { apps: model.apps, edges: model.edges, standalone: model.standalone, matched: new Set<string>() }
   const matched = new Set([...model.apps.values()].filter((a) => appMatches(a, q)).map((a) => a.key))
   const keep = new Set(matched)
   for (const e of model.edges) {
@@ -422,6 +435,7 @@ function searchView(model: Model, q: string) {
   return {
     apps: new Map([...model.apps].filter(([k]) => keep.has(k))),
     edges: model.edges.filter((e) => keep.has(e.from) && keep.has(e.to)),
+    standalone: new Set([...model.standalone].filter((k) => keep.has(k))),
     matched,
   }
 }
@@ -795,10 +809,17 @@ function buildModel(allPods: PodSummary[], scaledDown: ScaledDown[], connections
   const edges = [...merged.values()].filter((e) => inScope(every.get(e.from)?.ns ?? '') || inScope(every.get(e.to)?.ns ?? ''))
   const apps = new Map<string, MApp>()
   for (const e of edges) for (const k of [e.from, e.to]) apps.set(k, every.get(k) ?? touch(k))
+  // Apps in the selected namespaces that talk to no other app (and no app talks to): the Standalone box.
+  const standalone = new Set<string>()
+  for (const a of [...every.values()].sort((x, y) => x.ns.localeCompare(y.ns) || x.name.localeCompare(y.name))) {
+    if (apps.has(a.key) || a.outside) continue
+    apps.set(a.key, a)
+    standalone.add(a.key)
+  }
 
   const nsColor = new Map<string, string>()
   ;[...new Set([...every.values()].map((a) => a.ns))].sort().forEach((ns, i) => nsColor.set(ns, `nsc-${i % NS_COLORS}`))
-  return { apps, edges, nsColor }
+  return { apps, edges, nsColor, standalone }
 }
 
 /** Per app: what it needs (down), what relies on it (up), both transitive; and the unhealthy apps it leans on. */
@@ -845,8 +866,8 @@ function reachability(apps: Map<string, MApp>, edges: MEdge[]) {
  * a foundation, flipped, so foundations line up on the right. Rows: grouped by namespace, then a few barycenter
  * sweeps to cut crossings.
  */
-function layoutMap(apps: Map<string, MApp>, edges: MEdge[], aspect: number) {
-  const keys = [...apps.keys()].sort()
+function layoutMap(apps: Map<string, MApp>, edges: MEdge[], aspect: number, standalone: Set<string>) {
+  const keys = [...apps.keys()].filter((k) => !standalone.has(k)).sort()
   const out = new Map<string, string[]>(keys.map((k) => [k, []]))
   const inc = new Map<string, string[]>(keys.map((k) => [k, []]))
   for (const e of edges) {
@@ -924,7 +945,10 @@ function layoutMap(apps: Map<string, MApp>, edges: MEdge[], aspect: number) {
   }
 
   const tallest = Math.max(1, ...cols.map((col) => col.length))
-  const width = PAD * 2 + cols.length * NW + (cols.length - 1) * COL_GAP + 40
+  const flowCols = keys.length ? cols.length : 0
+  // The Standalone box is as wide as the flow (at least 3 apps across), so the map keeps its shape.
+  const boxCols = Math.max(Math.min(standalone.size, 3), flowCols)
+  const width = PAD * 2 + Math.max(flowCols, boxCols, 1) * NW + (Math.max(flowCols, boxCols, 1) - 1) * COL_GAP + 40
   // As much room between rows as the canvas' shape allows (at least ROW_GAP, at most a node and a half).
   const want = width * aspect - PAD * 2 - HEAD - tallest * NH
   const gap = tallest > 1 ? Math.min(NH * 1.5, Math.max(ROW_GAP, want / (tallest - 1))) : ROW_GAP
@@ -978,11 +1002,27 @@ function layoutMap(apps: Map<string, MApp>, edges: MEdge[], aspect: number) {
     return { e, d }
   })
 
+  // Standalone apps: a grid inside one box, below the flow (or at the top when nothing is connected).
+  let box: { x: number; y: number; w: number; h: number } | null = null
+  let bottom = keys.length ? PAD + HEAD + span : PAD
+  if (standalone.size) {
+    const per = Math.max(1, boxCols)
+    const rows = Math.ceil(standalone.size / per)
+    const y = keys.length ? bottom + BOX_GAP : PAD
+    const w = per * NW + (per - 1) * COL_GAP + BOX_PAD * 2
+    box = { x: PAD - BOX_PAD, y, w, h: BOX_HEAD + rows * (NH + ROW_GAP) - ROW_GAP + BOX_PAD }
+    ;[...standalone].forEach((k, n) =>
+      pos.set(k, { x: PAD + (n % per) * (NW + COL_GAP), y: y + BOX_HEAD + Math.floor(n / per) * (NH + ROW_GAP) }),
+    )
+    bottom = box.y + box.h
+  }
+
   return {
     pos,
-    cols,
+    cols: keys.length ? cols : [],
     paths,
+    box,
     width,
-    height: PAD * 2 + HEAD + span,
+    height: bottom + PAD,
   }
 }

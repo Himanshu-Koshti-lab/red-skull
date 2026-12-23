@@ -3,6 +3,12 @@
 All notable changes to Red Skull. Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Added
+- **Standalone box on the map.** Apps in the selected namespaces that talk to no other app (and that no app talks to)
+  used to be left off the map, so with the List view gone they could not be opened at all. They now sit in one dashed
+  **Standalone** box under the connected apps (at the top when nothing is connected), with the same cards, details
+  and actions. The search filters the box too.
+
 ### Changed
 - **Map search filters.** The header search shows only the matching apps and the apps they connect to directly
   (what they call and what calls them), laid out and fitted on their own; the connected apps are a little quieter
