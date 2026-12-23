@@ -44,7 +44,7 @@ patches:
                     value: >-
                       infra-dev/red-skull=8091,infra-dev/rpaas=8101,infra-dev/pgaas=8102,infra-dev/vault-manager=8103,
                       infra-dev/grafana=8105,infra-dev/prometheus=8106,infra-dev/hawkeye=8195,
-                      product-dev/taskmanager=8104,product-dev/eds=8197,product-dev/ers=8198,product-dev/falcon=8199
+                      product-dev/taskmanager=8104,product-dev/event-data-service=8197,product-dev/event-register-service=8198,product-dev/falcon=8199
   # The ClusterRoleBinding is not namespaced, so the namespace of its ServiceAccount is set here.
   - target: {kind: ClusterRoleBinding, name: red-skull}
     patch: |-
