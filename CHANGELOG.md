@@ -3,6 +3,8 @@
 All notable changes to Red Skull. Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+## [1.17.1] - 2026-12-23
 ### Changed
 - In kind, the Port column knows EDS and ERS by their new Service names, `event-data-service` and `event-register-service`.
 - **Pod card on the map:** the facts are equal cells (Version, Ready, Restarts, Age, Node, IP, Port, Containers), as
