@@ -3,6 +3,8 @@
 All notable changes to Red Skull. Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Changed
+- **Bolder text.** The base font weight is 500 instead of 400, so body text no longer looks faint.
 
 ## [1.16.1] - 2026-12-22
 ### Added

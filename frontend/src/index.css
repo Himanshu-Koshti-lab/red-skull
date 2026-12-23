@@ -58,6 +58,8 @@
   --mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
   color-scheme: light;
   font-family: var(--mono);
+  /* 500, not 400: regular weight read too thin on the light surfaces. */
+  font-weight: 500;
   font-size: 12.5px;
   color: var(--text);
   background: var(--bg);
