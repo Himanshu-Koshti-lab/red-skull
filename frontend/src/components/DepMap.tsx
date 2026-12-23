@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { age, podHealth, type Connection, type Health, type PodSummary, type PortForward, type ScaledDown } from '../api'
 import { companions } from '../apps'
 import { versionsOf } from '../format'
@@ -23,6 +23,8 @@ interface Props {
   /** Selected namespaces; empty = all. Apps outside them show up faded when an app inside talks to them. */
   namespaces: string[]
   search: string
+  /** Shown over the map, top left (the cluster strip). */
+  stats?: ReactNode
   loading: boolean
   error: string | null
   onSelect: (p: PodSummary) => void
@@ -72,19 +74,28 @@ const ROW_GAP = 18
 const PAD = 36
 const HEAD = 34
 
-export default function DepMap({ allPods, scaledDown, connections, namespaces, search, loading, error, onSelect, onClosePod, compact, forwards, notify, actions }: Props) {
+export default function DepMap({ allPods, scaledDown, connections, namespaces, search, stats, loading, error, onSelect, onClosePod, compact, forwards, notify, actions }: Props) {
   const [picked, setFocus] = useState<string | null>(null)
   const [hover, setHover] = useState<string | null>(null)
   const side = useSideWidth()
 
   const model = useMemo(() => buildModel(allPods, scaledDown, connections ?? [], namespaces), [allPods, scaledDown, connections, namespaces])
+  // A search shows only the matching apps and the apps they talk to directly (either way), laid out on their own.
+  const q = search.trim().toLowerCase()
+  const shown = useMemo(() => searchView(model, q), [model, q])
   // A callback ref: the canvas mounts only after the data is in, and the observers must attach then.
   const [canvas, setCanvas] = useState<HTMLDivElement | null>(null)
   const size = useSize(canvas)
   // Rows spread out to fill the canvas' shape, so links have room and the map uses the height it is given.
   const aspect = size.w > 0 && size.h > 0 ? size.h / size.w : 0.5
-  const layout = useMemo(() => layoutMap(model.apps, model.edges, aspect), [model, aspect])
-  const zoom = usePanZoom(canvas, size, layout.width, layout.height)
+  const layout = useMemo(() => layoutMap(shown.apps, shown.edges, aspect), [shown, aspect])
+  // The cluster strip sits over the top of the map: fitting keeps the map below it.
+  const [statsEl, setStatsEl] = useState<HTMLDivElement | null>(null)
+  const statsSize = useSize(statsEl)
+  const zoom = usePanZoom(canvas, size, layout.width, layout.height, statsSize.h ? statsSize.h + 10 : 0)
+  // A new search re-fits the map to what it shows.
+  const refit = zoom.fit
+  useEffect(() => refit(), [q]) // refit is a fresh function each render; only q matters
   const reach = useMemo(() => reachability(model.apps, model.edges), [model])
 
   // A focus whose app went away (namespace switched, app deleted) counts as none.
@@ -99,8 +110,6 @@ export default function DepMap({ allPods, scaledDown, connections, namespaces, s
   const needs = active ? reach.down.get(active)! : null
   const impacted = active ? reach.up.get(active)! : null
 
-  const q = search.trim().toLowerCase()
-  const matches = (a: MApp) => !q || [a.name, a.ns, ...a.helpers, a.health, ...(a.pods.map((p) => p.status))].some((s) => s.toLowerCase().includes(q))
 
   if (error && !connections) return <div className="dep-map space"><div className="space-empty">Could not load connections: {error}</div></div>
   if (loading || !connections) return <div className="dep-map space"><div className="space-empty">Mapping dependencies…</div></div>
@@ -122,6 +131,8 @@ export default function DepMap({ allPods, scaledDown, connections, namespaces, s
       <div ref={setCanvas} className={`dm-canvas ${zoom.panning ? 'panning' : ''}`} onClick={() => !zoom.dragged() && setFocus(null)} {...zoom.handlers}>
         {model.apps.size === 0 ? (
           <div className="space-empty">No app here talks to another app.</div>
+        ) : shown.apps.size === 0 ? (
+          <div className="space-empty">No app matches “{search.trim()}”.</div>
         ) : (
           <svg className="dm-svg" width={size.w} height={size.h}>
             <defs>
@@ -147,7 +158,7 @@ export default function DepMap({ allPods, scaledDown, connections, namespaces, s
                   </path>
                 )
               })}
-              {[...model.apps.values()].map((a) => {
+              {[...shown.apps.values()].map((a) => {
                 const p = pos.get(a.key)!
                 const deps = reach.up.get(a.key)!.size
                 const risk = reach.risk.get(a.key)
@@ -161,7 +172,7 @@ export default function DepMap({ allPods, scaledDown, connections, namespaces, s
                   risk && 'risk',
                   focus === a.key && 'focused',
                   roleOf(a.key),
-                  q && !matches(a) && 'nomatch',
+                  q && !shown.matched.has(a.key) && 'linked',
                 ].filter(Boolean).join(' ')
                 return (
                   <g
@@ -206,6 +217,9 @@ export default function DepMap({ allPods, scaledDown, connections, namespaces, s
             </g>
           </svg>
         )}
+        {stats && (
+          <div ref={setStatsEl} className="dm-stats" onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>{stats}</div>
+        )}
         {model.apps.size > 0 && (
           <div className="space-controls dm-controls" onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
             <button onClick={() => zoom.zoomBy(1 / 1.25)} title="Zoom out (scroll down)">−</button>
@@ -214,14 +228,6 @@ export default function DepMap({ allPods, scaledDown, connections, namespaces, s
             <button onClick={zoom.fit} title="Fit the whole map (0)">⤢</button>
           </div>
         )}
-        <div className="dm-legend">
-          <span><i className="lg-line needs" /> needs</span>
-          <span><i className="lg-line impacted" /> breaks if it fails</span>
-          <span><i className="lg-line helper" /> via sidecar / agent</span>
-          <span><i className="lg-badge">n</i> apps that rely on it</span>
-          <span><i className="lg-risk" /> at risk</span>
-          <span className="muted">click: blast radius · double-click: pod · drag: pan · scroll: zoom · Esc: clear</span>
-        </div>
       </div>
 
       {!compact && (
@@ -267,7 +273,7 @@ const ZOOM_MAX = 3
  * Pan (drag the background) and zoom (wheel, around the pointer; + / − / fit buttons; keys + - 0). The map fits the
  * canvas until the user pans or zooms; Fit goes back to that.
  */
-function usePanZoom(el: HTMLElement | null, size: { w: number; h: number }, cw: number, ch: number) {
+function usePanZoom(el: HTMLElement | null, size: { w: number; h: number }, cw: number, ch: number, top = 0) {
   const [view, setView] = useState<{ k: number; x: number; y: number } | null>(null)
   const drag = useRef<{ x: number; y: number; vx: number; vy: number; moved: boolean } | null>(null)
   const moved = useRef(false)
@@ -275,10 +281,10 @@ function usePanZoom(el: HTMLElement | null, size: { w: number; h: number }, cw: 
 
   const fitView = useMemo(() => {
     if (!size.w || !size.h) return { k: 1, x: 0, y: 0 }
-    // The legend sits at the bottom: keep the map above it.
-    const k = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.min(size.w / cw, (size.h - 44) / ch)))
-    return { k, x: (size.w - cw * k) / 2, y: (size.h - 44 - ch * k) / 2 }
-  }, [size.w, size.h, cw, ch])
+    const h = size.h - top
+    const k = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.min(size.w / cw, h / ch)))
+    return { k, x: (size.w - cw * k) / 2, y: top + (h - ch * k) / 2 }
+  }, [size.w, size.h, cw, ch, top])
   const v = view ?? fitView
 
   const zoomAt = useCallback(
@@ -296,7 +302,7 @@ function usePanZoom(el: HTMLElement | null, size: { w: number; h: number }, cw: 
   useEffect(() => {
     if (!el) return
     const onWheel = (e: WheelEvent) => {
-      if ((e.target as Element).closest('.dm-legend, .dm-controls')) return
+      if ((e.target as Element).closest('.dm-controls, .dm-stats')) return
       e.preventDefault()
       const r = el.getBoundingClientRect()
       zoomAt(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)), e.clientX - r.left, e.clientY - r.top)
@@ -320,7 +326,7 @@ function usePanZoom(el: HTMLElement | null, size: { w: number; h: number }, cw: 
     onPointerDown: (e: ReactPointerEvent<HTMLDivElement>) => {
       // Panning may start anywhere, nodes included; the pointer is captured only once it really moves, so a
       // plain click still reaches the node.
-      if (e.button !== 0 || (e.target as Element).closest('.dm-legend, .dm-controls')) return
+      if (e.button !== 0 || (e.target as Element).closest('.dm-controls, .dm-stats')) return
       moved.current = false
       drag.current = { x: e.clientX, y: e.clientY, vx: v.x, vy: v.y, moved: false }
     },
@@ -399,6 +405,26 @@ function useSideWidth() {
 }
 
 type Model = ReturnType<typeof buildModel>
+
+function appMatches(a: MApp, q: string) {
+  return [a.name, a.ns, ...a.helpers, a.health, ...a.pods.map((p) => p.status)].some((s) => s.toLowerCase().includes(q))
+}
+
+/** No search: the whole model. A search: the matching apps, the apps they connect to directly, and those links. */
+function searchView(model: Model, q: string) {
+  if (!q) return { apps: model.apps, edges: model.edges, matched: new Set<string>() }
+  const matched = new Set([...model.apps.values()].filter((a) => appMatches(a, q)).map((a) => a.key))
+  const keep = new Set(matched)
+  for (const e of model.edges) {
+    if (matched.has(e.from)) keep.add(e.to)
+    if (matched.has(e.to)) keep.add(e.from)
+  }
+  return {
+    apps: new Map([...model.apps].filter(([k]) => keep.has(k))),
+    edges: model.edges.filter((e) => keep.has(e.from) && keep.has(e.to)),
+    matched,
+  }
+}
 type Reach = ReturnType<typeof reachability>
 
 function Hotspots({ model, reach, onPick }: { model: Model; reach: Reach; onPick: (k: string) => void }) {

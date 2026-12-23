@@ -593,7 +593,6 @@ button.danger-solid:disabled { opacity: 1; background: transparent; color: var(-
 /* Closed app: a circle with kind, name, version and health; the outer ring has one segment per pod. */
 
 /* Open app: its title bar closes it again. */
-.lg-bubble { display: inline-block; width: 11px; height: 11px; border-radius: 50%; border: 2px solid var(--sp-ok); box-shadow: 0 0 0 2px rgba(52, 211, 153, .25); vertical-align: -1px; }
 
 /* ============================================================
    Cluster strip (one compact row: where, then how it is doing) and
@@ -667,7 +666,20 @@ button
 .user-menu-panel .um-alert { font-size: 11.5px; color: var(--warn); background: rgba(251, 191, 36, .08); border: 1px solid rgba(251, 191, 36, .25); border-radius: 7px; padding: 6px 8px; text-align: left; cursor: pointer; }
 /* The profile menu takes the toolbar's last slot: below 1600 px the strip drops its grey notes (still in the
    tooltips) so the toolbar stays on one row. */
-@media (max-width: 1600px) { .toolbar .cl-note { display: none; } }
+@media (max-width: 1600px) { .toolbar .cl-note, .dm-stats .cl-note { display: none; } }
+/* Narrow windows (e.g. half a screen): two tidy rows instead of three ragged ones. Row 1: logo, namespaces,
+   search (takes the slack), view, About, profile. Row 2: the cluster strip across the full width. */
+@media (max-width: 1500px) {
+  .toolbar { row-gap: 8px; }
+  .toolbar .spacer { display: none; }
+  .toolbar .search-box { max-width: none; }
+  .toolbar .cl-strip { order: 1; flex: 1 0 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .toolbar .cl-strip .cl-item { flex: 1 0 auto; justify-content: center; }
+}
+@media (max-width: 900px) {
+  .toolbar { padding: 8px 12px; gap: 8px; }
+  .toolbar .crumbs { max-width: 180px; }
+}
 
 /* ============================================================
    Map view: app dependencies left to right, blast radius on click
@@ -679,7 +691,12 @@ button
 .dm-canvas.panning { cursor: grabbing; }
 .dm-svg { position: absolute; inset: 0; display: block; user-select: none; }
 .dm-controls { left: auto; right: 12px; bottom: 12px; }
-.dm-legend, .dm-controls { cursor: default; }
+.dm-controls { cursor: default; }
+/* The cluster strip over the map, top left: no card, the map shows through. */
+.dm-stats { position: absolute; left: 12px; top: 10px; z-index: 1; max-width: calc(100% - 24px); cursor: default; }
+.dm-stats .cl-strip { background: transparent; border-color: transparent; column-gap: 2px; }
+.dm-stats .cl-item { padding: 4px 8px; }
+.dm-stats .cl-item + .cl-item { border-left: 0; }
 .dm-col-label { fill: var(--sp-dim); font-size: 10px; font-weight: 700; letter-spacing: 1.6px; opacity: .7; }
 
 .dm-node { cursor: pointer; transition: opacity .18s; }
@@ -699,13 +716,13 @@ button
 .dm-restarts { fill: var(--sp-warn); }
 .dm-badge rect { fill: rgba(225, 29, 72, .1); stroke: rgba(225, 29, 72, .45); stroke-width: 1; }
 .dm-badge text { fill: #fecdd3; font-size: 11px; font-weight: 800; pointer-events: none; }
-.lg-badge { font-style: normal; font-size: 9.5px; font-weight: 800; color: #fecdd3; padding: 0 6px; border-radius: 9px; background: rgba(225, 29, 72, .1); border: 1px solid rgba(251, 113, 133, .5); border-color: rgba(225, 29, 72, .45); }
 .dm-blast { fill: var(--dm-impacted); opacity: .55; pointer-events: none; }
 .dm-risk { fill: var(--sp-warn); stroke: #f4f7fb; stroke-width: 2; }
 
 /* Focus: the selected app glows, what it needs turns cyan, what relies on it turns rose, the rest fades. */
 .dm-focus .dm-node.dim { opacity: .18; }
-.dm-node.nomatch { opacity: .25; }
+/* Search: the matching apps stand out; the apps they connect to are shown a little quieter. */
+.dm-node.linked { opacity: .7; }
 .dm-node.sel .dm-box { stroke: #6d5dfc; stroke-width: 2.2; filter: drop-shadow(0 0 8px rgba(109, 93, 252, .35)); }
 .dm-node.focused .dm-box { stroke-width: 2.6; }
 .dm-node.needs .dm-box { stroke: var(--dm-needs); stroke-width: 1.8; fill: rgba(8, 145, 178, .08); }
@@ -724,30 +741,6 @@ button
 @keyframes dm-pulse { 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .dm-edge.needs, .dm-edge.impacted, .dm-node.bad .dm-dot { animation: none; } }
 
-.dm-legend {
-  max-width: calc(100% - 200px);
-  position: absolute;
-  left: 12px;
-  bottom: 12px;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 14px;
-  padding: 6px 12px;
-  font-size: 11px;
-  color: var(--sp-dim);
-  background: rgba(244, 247, 251, .85);
-  border: 1px solid var(--sp-line);
-  border-radius: 9px;
-  backdrop-filter: blur(6px);
-}
-.dm-legend span { display: inline-flex; align-items: center; gap: 6px; }
-.dm-legend .muted { color: var(--sp-dim); opacity: .7; }
-.lg-line { display: inline-block; width: 20px; height: 0; border-top: 2px solid rgba(167, 160, 255, .6); border-color: rgba(70, 90, 140, .55); }
-.lg-line.needs { border-color: var(--dm-needs); }
-.lg-line.impacted { border-color: var(--dm-impacted); }
-.lg-line.helper { border-top-style: dashed; }
-.lg-risk { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--sp-warn); }
 
 .dm-side {
   flex: 0 0 auto;
@@ -855,14 +848,13 @@ button
 .dm-side-resize:hover::after, .dm-side-resize.active::after { background: rgba(109, 93, 252, .6); }
 
 
-.dm-badge text, .lg-badge { fill: #be123c; color: #be123c; }
+.dm-badge text { fill: #be123c; color: #be123c; }
 
 
 /* Namespace colours of the map (stripe and name on each node). */
 .nsc-0 { --nsc: #6d28d9; } .dep-map .nsc-1 { --nsc: #0e7490; } .dep-map .nsc-2 { --nsc: #be185d; } .dep-map .nsc-3 { --nsc: #b45309; }
 .nsc-4 { --nsc: #047857; } .dep-map .nsc-5 { --nsc: #1d4ed8; } .dep-map .nsc-6 { --nsc: #c2410c; } .dep-map .nsc-7 { --nsc: #a21caf; }
 
-.dep-map.compact .dm-legend .muted { display: none; }
 
 /* ============================================================
    Namespace menu: the toolbar title opens a floating picker
