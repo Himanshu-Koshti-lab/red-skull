@@ -817,15 +817,22 @@ button.danger-solid:disabled { opacity: 1; background: transparent; color: var(-
 .ns-pop-list { flex: 1; min-height: 0; overflow: auto; padding: 0 6px 8px; display: flex; flex-direction: column; gap: 1px; }
 .ns-pop .ns-item:hover:not(:disabled), .ns-pop .sb-group-head:hover:not(:disabled) { background: var(--card2); }
 
-/* Rollout history in the app's side panel. */
-.dm-history { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.dm-history li { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--sp-line); border-radius: 10px; background: rgba(255, 255, 255, .5); }
-.dm-history li.current { border-color: color-mix(in srgb, var(--ok, #2a9d63) 45%, transparent); }
-.dm-rev { font-weight: 700; color: var(--sp-dim); min-width: 2.2em; }
-.dm-rev-body { min-width: 0; }
-.dm-rev-image { font-family: var(--mono, inherit); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.dm-rev-live { color: var(--ok, #2a9d63); font-size: 12px; white-space: nowrap; }
-.dm-rev-undo { font-size: 12px; padding: 3px 9px; white-space: nowrap; }
+/* Rollout history in the app's side panel: collapsed to one line, open as a grid of the last 4 revisions. */
+.dm-hist-toggle { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.dm-hist-toggle h4 { margin: 0; }
+.dm-hist-toggle:focus-visible { outline: 2px solid var(--accent, #0077b6); outline-offset: 3px; border-radius: 4px; }
+.dm-caret { display: inline-block; color: var(--sp-dim); font-size: 11px; transition: transform .15s; }
+.dm-caret.open { transform: rotate(90deg); }
+.dm-hist-live { margin-left: auto; color: var(--ok); font-size: 12px; font-family: var(--mono); }
+.dm-history { list-style: none; margin: 10px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.dm-history li { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 9px 10px; border: 1px solid var(--sp-line); border-radius: 10px; background: rgba(255, 255, 255, .5); }
+.dm-history li.current { border-color: color-mix(in srgb, var(--ok) 50%, transparent); background: color-mix(in srgb, var(--ok) 6%, white); }
+.dm-rev-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.dm-rev { font-weight: 700; color: var(--sp-dim); }
+.dm-rev-image { font-family: var(--mono); font-weight: 700; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dm-rev-cause { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dm-rev-live { color: var(--ok); font-size: 12px; white-space: nowrap; }
+.dm-rev-undo { align-self: flex-start; margin-top: 2px; font-size: 12px; padding: 3px 9px; white-space: nowrap; }
 .dm-rev-diff { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 10px 0 0; }
 .dm-rev-diff dt { color: var(--sp-dim); }
 .dm-rev-diff dd { margin: 0; word-break: break-all; }
