@@ -191,7 +191,7 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
           <div className="search-box">
             <span className="search-icon">⌕</span>
             <input
-              placeholder={view === 'map' ? 'Highlight apps by name, namespace or status…' : 'Filter by pod, status, node or image…'}
+              placeholder={view === 'map' ? 'Find an app: shows it and the apps it connects to…' : 'Filter by pod, status, node or image…'}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
@@ -201,7 +201,8 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
               </button>
             )}
           </div>
-          <ClusterStrip c={c} error={cluster.error} stats={stats} />
+          {/* On the map the strip sits over the map instead (top left). */}
+          {view !== 'map' && <ClusterStrip c={c} error={cluster.error} stats={stats} />}
           <div className="spacer" />
           {canAct && pauseState && <PauseButton state={pauseState} notify={notify} onDone={afterAction} />}
           <div className="segmented view-switch" role="tablist" aria-label="View">
@@ -224,6 +225,7 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
               connections={connections.data}
               namespaces={nsFilter}
               search={search}
+              stats={<ClusterStrip c={c} error={cluster.error} stats={stats} />}
               loading={pods.loading && !pods.data}
               error={pods.error ?? connections.error}
               onSelect={(p) => setSelected({ ns: p.namespace, name: p.name })}
