@@ -3,6 +3,8 @@
 All notable changes to Red Skull. Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+## [1.16.2] - 2026-12-23
 ### Changed
 - **Bolder text.** The base font weight is 500 instead of 400, so body text no longer looks faint.
 
@@ -23,7 +25,7 @@ All notable changes to Red Skull. Versions follow [Semantic Versioning](https://
 - The pod panel opened from the map no longer has Restart / Scale buttons (they are in the app's tiles); the list keeps
   them.
 
-## [1.16.1] - 2026-12-22
+## [1.16.0] - 2026-12-22
 ### Added
 - **About** (`ⓘ About` at the top right, `#about`): how an app shows up in Red Skull. A moving diagram plays the messages
   between your app and Red Skull in order, followed by the steps with copyable snippets, code examples and a
@@ -378,9 +380,10 @@ First release.
 - Dev-profile quick login.
 - Dockerfile, in-cluster manifest with RBAC, Makefile.
 
-[Unreleased]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.16.1...HEAD
-[1.16.1]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.16.1...v1.16.1
-[1.16.1]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.15.0...v1.16.1
+[Unreleased]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.16.2...HEAD
+[1.16.2]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.16.1...v1.16.2
+[1.16.1]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.16.0...v1.16.1
+[1.16.0]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.15.0...v1.16.0
 [1.15.0]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.14.0...v1.15.0
 [1.14.0]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.13.0...v1.14.0
 [1.13.0]: https://github.com/Himanshu-Koshti-lab/red-skull/compare/v1.12.0...v1.13.0
