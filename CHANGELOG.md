@@ -5,8 +5,7 @@ All notable changes to Red Skull. Versions follow [Semantic Versioning](https://
 ## [Unreleased]
 ### Changed
 - **Pod card on the map:** the facts are equal cells (Version, Ready, Restarts, Age, Node, IP, Port, Containers), as
-  many to a row as the panel's width fits (four in a usual panel, all eight when wide, two or three when narrow),
-  label over value, instead of label-value pairs with a half-empty right side.
+  many to a row as the panel's width fits (each at least 96 px wide), label over value, instead of label-value pairs with a half-empty right side.
 
 
 ## [1.17.0] - 2026-12-23
