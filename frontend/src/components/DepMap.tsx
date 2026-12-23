@@ -4,7 +4,7 @@ import { companions } from '../apps'
 import { versionsOf } from '../format'
 import { RestartPods, RestartWorkload, ScaleStepper, type Notify } from './Actions'
 import { RESTARTABLE } from '../workloads'
-import { ForwardCell } from './PodList'
+import ForwardCell from './ForwardCell'
 
 /*
  * Map view: how the apps depend on each other, as a left-to-right flow. Every app is one node (companion workloads,

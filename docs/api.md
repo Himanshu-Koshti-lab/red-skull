@@ -61,7 +61,7 @@ call, refused or failed ones included, is written to table `rs_action_event` and
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/api/ports` | The list's Port column, main apps only: `[{namespace, app, service, port, localPort}]`. Any signed-in user |
+| GET | `/api/ports` | Port-forwards of the main apps (pod details on the map): `[{namespace, app, service, port, localPort}]`. Any signed-in user |
 | GET | `/api/scaled-down` | Deployments and StatefulSets at 0 replicas, all namespaces: `[{namespace, kind, name, app, version}]`. Any signed-in user |
 | GET | `/api/namespaces/{ns}/workloads/{kind}/{name}` | `{namespace, kind, name, replicas, ready, updated, available, canScale, canRestart}`. `kind`: `Deployment`, `StatefulSet`, `DaemonSet`, `ReplicaSet` |
 | POST | `/api/namespaces/{ns}/workloads/{kind}/{name}/restart` | Rollout restart (stamps `kubectl.kubernetes.io/restartedAt` on the pod template). Not for ReplicaSets |

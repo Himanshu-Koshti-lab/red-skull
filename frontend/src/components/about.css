@@ -46,7 +46,8 @@
 .ab-close:hover { color: var(--ab-text); background: var(--ab-card2); }
 .ab-scroll { flex: 1; min-height: 0; overflow: auto; padding: 16px 24px 28px; }
 
-.ab-page { display: flex; flex-direction: column; gap: 14px; max-width: 1180px; font-variant-ligatures: none; }
+/* The page uses the whole window width (it used to stop at 1180 px and leave the right side empty). */
+.ab-page { display: flex; flex-direction: column; gap: 14px; font-variant-ligatures: none; }
 .ab-page code, .ab-page pre { font-family: var(--ab-mono); font-size: 12px; }
 .ab-page code { color: var(--ab-text2); }
 .ab-hero { padding: 6px 2px 0; }
