@@ -3,6 +3,7 @@ package dev.redskull.service;
 import dev.redskull.config.RedSkullProperties;
 import dev.redskull.dto.Dtos.PauseResult;
 import dev.redskull.dto.Dtos.PauseState;
+import dev.redskull.dto.Dtos.Revision;
 import dev.redskull.dto.Dtos.ScaledDown;
 import dev.redskull.dto.Dtos.WorkloadInfo;
 import dev.redskull.security.Roles;
@@ -12,8 +13,12 @@ import io.fabric8.kubernetes.api.model.Pod;
 import io.fabric8.kubernetes.api.model.PodBuilder;
 import io.fabric8.kubernetes.api.model.PodSpec;
 import io.fabric8.kubernetes.api.model.PodTemplateSpec;
+import io.fabric8.kubernetes.api.model.PodTemplateSpecBuilder;
+import io.fabric8.kubernetes.api.model.Container;
+import io.fabric8.kubernetes.api.model.OwnerReference;
 import io.fabric8.kubernetes.api.model.apps.DaemonSet;
 import io.fabric8.kubernetes.api.model.apps.Deployment;
+import io.fabric8.kubernetes.api.model.apps.DeploymentBuilder;
 import io.fabric8.kubernetes.api.model.apps.ReplicaSet;
 import io.fabric8.kubernetes.api.model.apps.StatefulSet;
 import io.fabric8.kubernetes.client.KubernetesClient;
@@ -38,7 +43,8 @@ import java.util.TreeMap;
 import java.util.function.Supplier;
 
 /**
- * The write actions: rollout restart of a workload, delete a pod, scale a workload, pause / resume a namespace.
+ * The write actions: rollout restart of a workload, delete a pod, scale a workload, roll a Deployment back, pause /
+ * resume a namespace.
  * ADMIN-only, and only while {@code redskull.allow-actions} is on. Each one is recorded by
  * {@link ActionAuditService}, failures included.
  */
@@ -53,6 +59,10 @@ public class WorkloadService {
 
 	/** Kubernetes' own namespaces, never paused. */
 	static final Set<String> SYSTEM_NAMESPACES = Set.of("kube-system", "kube-public", "kube-node-lease", "local-path-storage");
+
+	/** Who did what, as {@code kubectl --record} wrote it; the controller copies it onto the ReplicaSet it makes. */
+	public static final String CHANGE_CAUSE = "kubernetes.io/change-cause";
+	static final String REVISION = "deployment.kubernetes.io/revision";
 
 	private static final Path SA_NAMESPACE = Path.of("/var/run/secrets/kubernetes.io/serviceaccount/namespace");
 
@@ -169,10 +179,107 @@ public class WorkloadService {
 			if (!k.canRestart) throw new ForbiddenException(k + " can't be restarted; delete its pods instead");
 			requireExists(namespace, k, name);
 			resource(namespace, k, name).patch(PatchContext.of(PatchType.JSON_MERGE), """
-					{"spec":{"template":{"metadata":{"annotations":{"kubectl.kubernetes.io/restartedAt":"%s"}}}}}"""
-					.formatted(now));
+					{"metadata":{"annotations":{"%s":%s}},
+					 "spec":{"template":{"metadata":{"annotations":{"kubectl.kubernetes.io/restartedAt":"%s"}}}}}"""
+					.formatted(CHANGE_CAUSE, json("restarted by " + currentUser()), now));
 			return null;
 		});
+	}
+
+	/**
+	 * A Deployment's revisions, newest first: its ReplicaSets, as {@code kubectl rollout history} lists them. Read-only,
+	 * for every signed-in user. Other kinds keep their history elsewhere (ControllerRevisions): not supported here.
+	 */
+	public List<Revision> history(String namespace, String kind, String name) {
+		Kind k = Kind.parse(kind);
+		if (k != Kind.Deployment) throw new NotFoundException("History is only kept for Deployments, not " + k);
+		Deployment d = deployment(namespace, name);
+		long current = revisionOf(d.getMetadata());
+		List<Revision> out = new ArrayList<>();
+		for (ReplicaSet rs : replicaSets(d)) {
+			long rev = revisionOf(rs.getMetadata());
+			var st = rs.getStatus();
+			out.add(new Revision(rev, rs.getMetadata().getName(), images(rs.getSpec().getTemplate()),
+					annotation(rs.getMetadata(), CHANGE_CAUSE), rs.getMetadata().getCreationTimestamp(),
+					n(st == null ? null : st.getReplicas()), n(st == null ? null : st.getReadyReplicas()), rev == current));
+		}
+		out.sort(Comparator.comparingLong(Revision::revision).reversed());
+		return out;
+	}
+
+	/**
+	 * Same as {@code kubectl rollout undo [--to-revision]}: the old ReplicaSet's pod template goes back onto the
+	 * Deployment (without its {@code pod-template-hash}), so the controller scales that ReplicaSet up again and it
+	 * becomes the newest revision. {@code revision} null: the one before the current.
+	 */
+	public void rollback(String namespace, String kind, String name, Long revision) {
+		Kind k = Kind.parse(kind);
+		act("ROLLBACK", namespace, k, name, null, () -> {
+			if (k != Kind.Deployment) throw new ForbiddenException("Only Deployments can be rolled back here, not " + k);
+			Deployment d = deployment(namespace, name);
+			long current = revisionOf(d.getMetadata());
+			List<ReplicaSet> sets = replicaSets(d);
+			ReplicaSet target = revision != null
+					? sets.stream().filter(rs -> revisionOf(rs.getMetadata()) == revision).findFirst()
+							.orElseThrow(() -> new NotFoundException("Revision " + revision + " of " + namespace + "/" + name + " not found"))
+					: sets.stream().filter(rs -> revisionOf(rs.getMetadata()) < current)
+							.max(Comparator.comparingLong(rs -> revisionOf(rs.getMetadata())))
+							.orElseThrow(() -> new IllegalArgumentException(namespace + "/" + name + " has no earlier revision to roll back to"));
+			long to = revisionOf(target.getMetadata());
+			if (to == current) throw new IllegalArgumentException("Revision " + to + " is already running");
+			PodTemplateSpec template = new PodTemplateSpecBuilder(target.getSpec().getTemplate()).build();
+			if (template.getMetadata() != null && template.getMetadata().getLabels() != null) {
+				Map<String, String> labels = new TreeMap<>(template.getMetadata().getLabels());
+				labels.remove("pod-template-hash");
+				template.getMetadata().setLabels(labels);
+			}
+			String cause = "rolled back to revision " + to + " (" + String.join(", ", images(template)) + ") by " + currentUser();
+			client.apps().deployments().inNamespace(namespace).withName(name).edit(old -> new DeploymentBuilder(old)
+					.editMetadata().addToAnnotations(CHANGE_CAUSE, cause).endMetadata()
+					.editSpec().withTemplate(template).endSpec().build());
+			return "revision " + current + " -> " + to;
+		});
+	}
+
+	private Deployment deployment(String namespace, String name) {
+		Deployment d = client.apps().deployments().inNamespace(namespace).withName(name).get();
+		if (d == null) throw new NotFoundException("Deployment " + namespace + "/" + name + " not found");
+		return d;
+	}
+
+	/** The ReplicaSets the Deployment owns (by uid; ownerReferences is an empty list, not null, when unset). */
+	private List<ReplicaSet> replicaSets(Deployment d) {
+		String uid = d.getMetadata().getUid();
+		return client.apps().replicaSets().inNamespace(d.getMetadata().getNamespace()).list().getItems().stream()
+				.filter(rs -> {
+					List<OwnerReference> owners = rs.getMetadata().getOwnerReferences();
+					return owners != null && owners.stream().anyMatch(o -> "Deployment".equals(o.getKind())
+							&& (Objects.equals(o.getUid(), uid) || uid == null && d.getMetadata().getName().equals(o.getName())));
+				})
+				.toList();
+	}
+
+	private static long revisionOf(ObjectMeta meta) {
+		String v = annotation(meta, REVISION);
+		try {
+			return v == null ? 0 : Long.parseLong(v.trim());
+		} catch (NumberFormatException e) {
+			return 0;
+		}
+	}
+
+	private static String annotation(ObjectMeta meta, String key) {
+		return meta == null || meta.getAnnotations() == null ? null : meta.getAnnotations().get(key);
+	}
+
+	private static List<String> images(PodTemplateSpec t) {
+		if (t == null || t.getSpec() == null || t.getSpec().getContainers() == null) return List.of();
+		return t.getSpec().getContainers().stream().map(Container::getImage).filter(Objects::nonNull).toList();
+	}
+
+	/** A JSON string literal (quotes and backslashes escaped), for hand-written patches. */
+	private static String json(String v) {
+		return "\"" + v.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
 	}
 
 	public void scale(String namespace, String kind, String name, int replicas) {

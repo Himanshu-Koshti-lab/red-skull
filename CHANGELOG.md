@@ -8,6 +8,13 @@ All notable changes to Red Skull. Versions follow [Semantic Versioning](https://
   used to be left off the map, so with the List view gone they could not be opened at all. They now sit in one dashed
   **Standalone** box under the connected apps (at the top when nothing is connected), with the same cards, details
   and actions. The search filters the box too.
+- **Rollout history and rollback.** Picking a Deployment's app on the map shows its **History**, collapsed to one
+  line with the live version (`● 1.11.1`); open it for a grid of the last 4 revisions (ReplicaSets), each with its
+  version (the image tag), who did what (`kubernetes.io/change-cause`) and age, the live one marked. Open or closed
+  is remembered. ADMINs can **roll back** to any earlier revision (like `kubectl rollout undo --to-revision`), with a confirm
+  showing the image now and after; audited as `ROLLBACK`. Restart and rollback now record who did them in
+  `kubernetes.io/change-cause`. New API: `GET …/workloads/{kind}/{name}/history`, `POST …/rollback`. No RBAC change
+  (ReplicaSets were already readable).
 
 ### Changed
 - **Map search filters.** The header search shows only the matching apps and the apps they connect to directly

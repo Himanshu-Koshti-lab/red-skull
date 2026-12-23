@@ -87,6 +87,18 @@ public final class Dtos {
 	 * and which actions it supports ({@code canScale}: has a replica count; {@code canRestart}: has a pod template
 	 * that a rollout restart can roll).
 	 */
+	/**
+	 * One revision of a Deployment: a ReplicaSet it made ({@code deployment.kubernetes.io/revision}). {@code cause} is
+	 * {@code kubernetes.io/change-cause} (who did what, when set); {@code current} is the revision running now.
+	 */
+	public record Revision(long revision, String replicaSet, List<String> images, String cause, String created,
+			int replicas, int ready, boolean current) {
+	}
+
+	/** Rollback target: a revision number, or null for the one before the current (like {@code kubectl rollout undo}). */
+	public record RollbackRequest(Long revision) {
+	}
+
 	public record WorkloadInfo(String namespace, String kind, String name, Integer replicas, int ready, int updated,
 			int available, boolean canScale, boolean canRestart) {
 	}

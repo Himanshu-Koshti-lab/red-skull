@@ -2,6 +2,8 @@ package dev.redskull.service;
 
 import dev.redskull.config.RedSkullProperties;
 import io.fabric8.kubernetes.api.model.PodBuilder;
+import io.fabric8.kubernetes.api.model.apps.ReplicaSetBuilder;
+import dev.redskull.dto.Dtos.Revision;
 import io.fabric8.kubernetes.api.model.apps.DaemonSetBuilder;
 import io.fabric8.kubernetes.api.model.apps.Deployment;
 import io.fabric8.kubernetes.api.model.apps.DeploymentBuilder;
@@ -216,5 +218,77 @@ class WorkloadServiceTest {
 		var ds = service(true).workload("shop", "DaemonSet", "agent");
 		assertFalse(ds.canScale());
 		assertTrue(ds.canRestart());
+	}
+
+	/** The mock server runs no controllers: make the ReplicaSets and the revision annotations by hand. */
+	private void revisions() {
+		Deployment d = web();
+		d.getMetadata().setAnnotations(Map.of(WorkloadService.REVISION, "2"));
+		client.apps().deployments().inNamespace("shop").resource(d).update();
+		String uid = web().getMetadata().getUid();
+		for (var r : List.of(new String[] {"1", "web:1.0", "aaa"}, new String[] {"2", "web:2.0", "bbb"})) {
+			client.apps().replicaSets().inNamespace("shop").resource(new ReplicaSetBuilder()
+					.withNewMetadata().withName("web-" + r[2]).withNamespace("shop")
+					.withAnnotations(Map.of(WorkloadService.REVISION, r[0], WorkloadService.CHANGE_CAUSE, "deployed " + r[1]))
+					.addNewOwnerReference().withKind("Deployment").withName("web").withUid(uid).withApiVersion("apps/v1").endOwnerReference()
+					.endMetadata()
+					.withNewSpec().withReplicas(r[0].equals("2") ? 2 : 0)
+					.withNewTemplate().withNewMetadata().withLabels(Map.of("app", "web", "pod-template-hash", r[2])).endMetadata()
+					.withNewSpec().addNewContainer().withName("web").withImage(r[1]).endContainer().endSpec()
+					.endTemplate().endSpec().build()).create();
+		}
+		// A ReplicaSet of another owner: never part of the history.
+		client.apps().replicaSets().inNamespace("shop").resource(new ReplicaSetBuilder()
+				.withNewMetadata().withName("other-x").withNamespace("shop")
+				.withAnnotations(Map.of(WorkloadService.REVISION, "9")).endMetadata()
+				.withNewSpec().withNewTemplate().withNewSpec().addNewContainer().withName("o").withImage("o:1")
+				.endContainer().endSpec().endTemplate().endSpec().build()).create();
+	}
+
+	@Test
+	void historyListsTheDeploymentsReplicaSetsNewestFirst() {
+		revisions();
+		List<Revision> h = service(true).history("shop", "deployment", "web");
+		assertEquals(List.of(2L, 1L), h.stream().map(Revision::revision).toList());
+		assertEquals(List.of("web:2.0"), h.get(0).images());
+		assertTrue(h.get(0).current());
+		assertFalse(h.get(1).current());
+		assertEquals("deployed web:1.0", h.get(1).cause());
+	}
+
+	@Test
+	void historyIsReadOnlyForViewersAndOnlyForDeployments() {
+		revisions();
+		signIn("bob", "VIEWER");
+		assertEquals(2, service(true).history("shop", "deployment", "web").size());
+		assertThrows(NotFoundException.class, () -> service(true).history("shop", "daemonset", "agent"));
+	}
+
+	@Test
+	void rollbackRestoresThePreviousTemplateWithoutItsHash() {
+		revisions();
+		service(true).rollback("shop", "deployment", "web", null);
+		Deployment d = web();
+		assertEquals("web:1.0", d.getSpec().getTemplate().getSpec().getContainers().get(0).getImage());
+		assertEquals(Map.of("app", "web"), d.getSpec().getTemplate().getMetadata().getLabels());
+		assertEquals("rolled back to revision 1 (web:1.0) by alice", d.getMetadata().getAnnotations().get(WorkloadService.CHANGE_CAUSE));
+		assertEquals(List.of("alice ROLLBACK Deployment shop/web revision 2 -> 1 -> OK"), audited);
+	}
+
+	@Test
+	void rollbackRefusesTheRunningRevisionUnknownOnesAndViewers() {
+		revisions();
+		assertThrows(IllegalArgumentException.class, () -> service(true).rollback("shop", "deployment", "web", 2L));
+		assertThrows(NotFoundException.class, () -> service(true).rollback("shop", "deployment", "web", 7L));
+		signIn("bob", "VIEWER");
+		assertThrows(ForbiddenException.class, () -> service(true).rollback("shop", "deployment", "web", 1L));
+		assertEquals("web:1.0", web().getSpec().getTemplate().getSpec().getContainers().get(0).getImage());
+		assertEquals(3, audited.size());
+	}
+
+	@Test
+	void restartRecordsWhoDidIt() {
+		service(true).restart("shop", "deployment", "web");
+		assertEquals("restarted by alice", web().getMetadata().getAnnotations().get(WorkloadService.CHANGE_CAUSE));
 	}
 }
