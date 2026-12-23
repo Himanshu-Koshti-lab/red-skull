@@ -270,11 +270,6 @@ input::placeholder { color: var(--faint); }
 .main > .card { border: 0; border-radius: 0; }
 .main.split > .panel { border-left: 1px solid var(--line); }
 
-/* ============================================================
-   Pod list
-   ============================================================ */
-.pod-list { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.main.split .pod-list { flex: 0 0 min(38%, 600px); }
 .search-box {
   display: flex; align-items: center; gap: 6px; flex: 0 1 380px; min-width: 200px;
   background: var(--bg); border: 1px solid var(--line); border-radius: 7px; padding: 0 4px 0 9px;
@@ -284,8 +279,6 @@ input::placeholder { color: var(--faint); }
 .search-box input:focus-visible { outline: none; }
 .search-icon { color: var(--faint); font-size: 14px; }
 .search-box button.icon { padding: 2px 6px; font-size: 11px; }
-.main.split .search-box { flex: 1; }
-.table-wrap { overflow: auto; flex: 1; }
 
 table { width: 100%; border-collapse: collapse; }
 th {
@@ -295,53 +288,9 @@ th {
   padding: 9px 10px; border-bottom: 1px solid var(--line);
   user-select: none; white-space: nowrap;
 }
-.pod-list th { cursor: pointer; }
-.pod-list th:hover { color: var(--text2); }
-th.sorted { color: var(--text); }
-th .arrow { font-size: 8px; margin-left: 4px; color: var(--accent); }
 td { padding: 7px 10px; border-bottom: 1px solid var(--line-soft); vertical-align: middle; }
-td.name { font-weight: 500; max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 td.empty { text-align: center; color: var(--muted); padding: 32px; }
-.main.split td.name { max-width: 230px; }
-.main.split .app-meta, .main.split .group-app .tag { display: none; }
-/* "scaled to 0" explains the Scale button next to it: keep it in the narrow layout too. */
-.main.split .group-app .tag.scaled { display: inline-block; }
 
-.grouped tr.group-ns td {
-  background: var(--card2); border-bottom: 1px solid var(--line);
-  padding: 9px 12px; cursor: pointer; user-select: none;
-}
-.grouped tr.group-ns:hover td { background: var(--raise); }
-.grouped tr.group-ns td > * { margin-right: 10px; vertical-align: middle; }
-.ns-name { font-weight: 650; font-size: 13px; }
-.health-counts { display: inline-flex; gap: 6px; }
-.hc {
-  display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-variant-numeric: tabular-nums;
-  padding: 1px 7px; border-radius: 999px; background: var(--bg); border: 1px solid var(--line-soft); color: var(--text2);
-}
-.hc.restarts { color: var(--warn-fg); }
-.grouped tr.group-app { cursor: pointer; user-select: none; }
-.grouped tr.group-app td { padding: 7px 10px; }
-.grouped tr.group-app:hover td { background: var(--hover-tint); }
-.grouped tr.group-app td:first-child { text-align: center; }
-.grouped tr.group-app td:nth-child(2) { padding-left: 14px; }
-.grouped tr.group-app td > * { margin-right: 8px; vertical-align: middle; }
-.app-name { font-weight: 600; }
-.tag.version { text-transform: none; letter-spacing: 0; color: var(--heading); border-color: var(--line-hover); background: var(--card2); font-weight: 600; }
-.tag.version.mixed { color: var(--warn-fg); border-color: rgba(251, 191, 36, .45); background: rgba(251, 191, 36, .08); }
-.version-n { margin-left: 4px; font-weight: 500; opacity: .75; }
-.caret { display: inline-block; width: 12px; height: 12px; position: relative; transition: transform .12s; }
-.caret::before {
-  content: ''; position: absolute; left: 2.5px; top: 3px; width: 6px; height: 6px;
-  border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: rotate(-45deg);
-}
-.caret.open { transform: rotate(90deg); }
-.grouped tr.pod-row td:nth-child(2) { padding-left: 36px; color: var(--text2); }
-.grouped tr.pod-row { cursor: pointer; }
-.grouped tr.pod-row:hover td { background: var(--hover-tint); }
-.grouped tr.pod-row.selected td { background: var(--accent-soft); }
-.grouped tr.pod-row.selected td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
-.grouped tr.pod-row.selected td.name { color: var(--heading); }
 
 /* ============================================================
    Detail panel
@@ -474,7 +423,6 @@ a.button.sso:focus-visible { outline: 2px solid var(--accent-line); outline-offs
    ============================================================ */
 @media (max-width: 1100px) {
   .main.split { flex-direction: column; }
-  .main.split .pod-list { flex: 0 0 35%; }
   .panel.sized { width: auto !important; max-width: none; flex: 1; }
   .panel-resize { display: none; }
 }
@@ -583,9 +531,6 @@ button.danger-solid:disabled { opacity: 1; background: transparent; color: var(-
 .toast.ok { border-color: rgba(52, 211, 153, .45); }
 .toast.bad { border-color: rgba(251, 113, 133, .55); }
 
-/* Apps scaled to 0 (no pods): a dashed tag in the list, a dashed empty circle in the graph. */
-.scaled-zero { display: inline-flex; align-items: center; gap: 6px; margin-left: 8px; vertical-align: middle; }
-.tag.scaled { text-transform: none; border-style: dashed; color: var(--text2); }
 
 /* Pause / Resume (a whole namespace) */
 .tag.paused { color: var(--warn-fg, #fbbf24); border-color: rgba(251, 191, 36, .4); }
@@ -631,9 +576,6 @@ button.danger-solid:disabled { opacity: 1; background: transparent; color: var(-
 .seg-btn { background: none; border: 0; border-right: 1px solid var(--line-soft); border-radius: 0; color: var(--muted); font-size: 11.5px; cursor: pointer; }
 .seg-btn:hover:not(:disabled) { background: var(--hover-tint-strong); color: var(--text); border-color: var(--line-soft); }
 .seg-btn.live { color: var(--ok-fg); }
-button
-/* Pod rows: version chip and node stay on one line. */
-.pod-row .tag.version, .pod-row td.nowrap { white-space: nowrap; }
 
 /* Pod list Port column: forwarding opens it, not forwarding copies the command. */
 .fwd { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; padding: 1px 6px; border-radius: 6px; border: 1px solid transparent; background: none; text-decoration: none; cursor: pointer; white-space: nowrap; }
@@ -667,15 +609,6 @@ button
 /* The profile menu takes the toolbar's last slot: below 1600 px the strip drops its grey notes (still in the
    tooltips) so the toolbar stays on one row. */
 @media (max-width: 1600px) { .toolbar .cl-note, .dm-stats .cl-note { display: none; } }
-/* Narrow windows (e.g. half a screen): two tidy rows instead of three ragged ones. Row 1: logo, namespaces,
-   search (takes the slack), view, About, profile. Row 2: the cluster strip across the full width. */
-@media (max-width: 1500px) {
-  .toolbar { row-gap: 8px; }
-  .toolbar .spacer { display: none; }
-  .toolbar .search-box { max-width: none; }
-  .toolbar .cl-strip { order: 1; flex: 1 0 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
-  .toolbar .cl-strip .cl-item { flex: 1 0 auto; justify-content: center; }
-}
 @media (max-width: 900px) {
   .toolbar { padding: 8px 12px; gap: 8px; }
   .toolbar .crumbs { max-width: 180px; }

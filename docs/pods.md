@@ -1,10 +1,10 @@
-# Pod list
+# Map and namespaces
 
-The landing page: the namespace menu, the cluster header, and every pod grouped by namespace and application.
-Each fact has one place on screen, as in PGaas.
-Clicking a pod opens its [details](pod-details.md).
+The landing page is the **map**: how the apps in the selected namespaces depend on each other, left to right, with
+their health. The namespace menu and the search are in the toolbar; the cluster strip sits over the map.
+Double-clicking an app opens its pod's [details](pod-details.md).
 
-![Landing page: cluster header, pod list and status bar](screenshots/02-dashboard.png)
+![Landing page: the map](screenshots/43-map-view.png)
 
 ## Namespace menu and header
 
@@ -16,7 +16,7 @@ There is no sidebar: the page is the toolbar, the view and the status bar. The t
 
 - **Namespaces:** *All namespaces*, then every namespace with its pod count and a dot showing its worst pod health:
   green healthy, amber pending, coral failing, grey completed, hollow empty. **Click a namespace to add it to
-  the view, click it again to remove it**: the list, the cluster header and the map cover all the selected
+  the view, click it again to remove it**: the map and the cluster strip cover all the selected
   namespaces (the URL keeps them as `?ns=a,b`). Removing the last one shows all namespaces again; *All namespaces*
   clears the selection. The *Find namespace* box at the top filters the menu (it has the focus when the menu opens).
 - **Groups and environments:** namespaces labelled `group` and `env` (`infra-dev` has `group: infra`, `env: dev`)
@@ -27,80 +27,41 @@ There is no sidebar: the page is the toolbar, the view and the status bar. The t
 - The menu stays open while you pick; **Esc** or a click outside closes it. Your session, settings and sign out are
   in the profile menu at the top right.
 
-- **Toolbar** (one row, wraps on narrow screens), left to right: the namespace menu (the selected namespace, or
-  *All namespaces*, or *N namespaces*, named in its tooltip), the **filter box** (shared by the list and the map), the **cluster strip**,
-  *Pause* / *Resume* for ADMINs, and the **List / Map** switch.
-- **Cluster strip:** an icon per item: the Kubernetes version and nodes (hover for in-cluster or the context and
+- **Toolbar** (one row), left to right: the namespace menu (the selected namespace, or *All namespaces*, or
+  *N namespaces*, named in its tooltip), the **search box**, *Pause* / *Resume* for ADMINs, *About* and the profile menu.
+- **Search:** shows only the apps whose name, namespace or status matches, plus the apps they connect to directly
+  (what they call and what calls them), laid out and fitted on their own. Clear it to see the whole map again.
+- **Cluster strip** (over the map, top left): an icon per item: the Kubernetes version and nodes (hover for in-cluster or the context and
   the API server), then for the selected namespaces **pods** (with a health bar, and how many are pending or
   failing when any are), **apps** (and how many are scaled to 0), **containers** (how many are not ready, if any)
   and **restarts** (hover for the pod with the most).
-- **Status bar** (bottom): *live · every 5 s* (click to pause), when the list was last updated, *refresh*, and
+- **Status bar** (bottom): *live · every 5 s* (click to pause), when the pods were last updated, *refresh*, and
   whether you can act (*actions on*) or not (*read-only*).
-- **No repeats in the list:** with one namespace in view it gets no group row (the top bar names it); an app with
-  one pod shows no totals (its pod row has them).
 
-## Namespace › application grouping
+## The map
 
-![Applications collapsed](screenshots/10-collapsed-apps.png)
+![Blast radius of an app](screenshots/44-map-blast-radius.png)
 
-Pods are grouped by **namespace**, then by **application**. The application name comes from the first of these
-labels that is set: `app.kubernetes.io/name`, `app`, `k8s-app`, `app.kubernetes.io/instance`, `component`. If none
-is set, Red Skull uses the owning workload's name.
-
-**Companion workloads are listed under their app.** A workload named `<app>-…-agent` in the same namespace as
-`<app>` (for example `hawkeye-pgaas-agent`, the PGaas agent of hawkeye) belongs to that app: its pods appear under
-*hawkeye* after hawkeye's own pods, and its workload is one more tag on the app row (`DEPLOYMENT/HAWKEYE-PGAAS-AGENT`).
-The app's version is the version of its own pods, so a different agent version doesn't count as *N versions*. The
-Map view folds companions into their app the same way.
-
-The tag next to an app shows how it runs:
-
-| Tag | Meaning |
-|---|---|
-| `DEPLOYMENT` | Pods from a ReplicaSet that a Deployment created (the pod-template hash is stripped) |
-| `DAEMONSET`, `STATEFULSET`, `JOB`, `CRONJOB` | The owning controller |
-| `STATIC POD` | Pods owned by a Node (the control-plane components in kind) |
-| `DEPLOYMENT/COREDNS` | The app label (`kube-dns`) differs from the workload name (`coredns`) |
-
-- **Namespace rows** show app and pod counts, healthy/pending/failing dots and restarts.
-- **App rows** show pods, ready containers and restarts.
-- Click a row to collapse or expand it. Your browser remembers what is collapsed.
-
-## Port column
-
-![Port column](screenshots/41-list-port-column.png)
-
-The list's **Port** column (after IP) shows the local port of the main apps only (Hawkeye, PGaas, Red Skull, ...;
-no agents or databases). Green `:8195` means it is forwarding on this machine: click to open it. Hollow
-`:8102 copy` means it is not: click to copy the `kubectl port-forward` command and run it in a terminal (Red Skull
-runs in the cluster, so it can't start one for you). Your browser checks every 5 seconds. An app gets a port when
-its Service has the `redskull.dev/local-port` annotation or is in the `redskull.local-ports` setting (the dev
-overlay lists each repo's `make port-forward` port). The column is hidden while the details panel is open.
-
-## Versions
-
-Each pod row shows the **version** that pod runs, in the *Version* column (sortable): pods of one app can run
-different versions, e.g. during a rollout or when a rollout is stuck. The version comes from the pod's
-`app.kubernetes.io/version` label (or a plain `version` label). Without one, Red Skull uses the image tag of the app's
-main container: the container named after the app, else the first one. So `pgaas:0.14.1` gives `0.14.1`, an untagged
-image gives `latest`, and a digest-only image gives `@` plus 12 hex digits. While pods of one app run different
-versions, their version cells turn amber and the app row gets an amber `2 versions` chip (hover for each version
-with its pod count, e.g. `0.14.0 ×1` `0.14.1 ×2`), so it shows while the app is collapsed too. An app scaled to 0
-has no pods, so its row shows the version of its workload. The pod details show it too.
-The filter box matches versions too.
-
-## Finding pods
-
-- **Filter box:** matches the pod, namespace, status, node, image or version.
-- **Sortable columns:** pod, status, restarts, node, age. Sorting applies within each app.
-- **Status as in `kubectl get pods`:** `Running`, `CrashLoopBackOff`, `ImagePullBackOff`, `Init:…`, `Terminating`, `Evicted`, and so on.
-- **Live refresh** every 5 s. Click *live* in the status bar to freeze the view.
-- **Links:** the URL holds the namespace, filter, pod, tab and container, so any view can be shared.
+- **One node per app.** The app name comes from the first of these labels that is set: `app.kubernetes.io/name`,
+  `app`, `k8s-app`, `app.kubernetes.io/instance`, `component`; else the owning workload's name. **Companion
+  workloads** named `<app>-…-agent` in the same namespace (for example `hawkeye-pgaas-agent`) fold into their app.
+- **Columns:** apps nobody calls on the left (*entry points*), the foundations everything leans on (databases,
+  brokers, identity) on the right.
+- **Click an app** for its blast radius: what it needs (cyan) and what breaks if it goes down (rose). The side panel
+  shows its pods (version, ready, status, restarts, age, node, IP, port-forward, containers), what it calls and what
+  calls it. **Double-click** opens its pod's details. Drag to pan, scroll to zoom, **Esc** clears.
+- **At risk:** an app whose dependency, directly or down the chain, is failing or degraded.
+- **Port-forward:** a green `:8195` in the pod details means it is forwarding on this machine (click to open it);
+  a hollow `:8102 copy` copies the `kubectl port-forward` command. An app gets a port when its Service has the
+  `redskull.dev/local-port` annotation or is in the `redskull.local-ports` setting.
+- **Versions:** from the pod's `app.kubernetes.io/version` (or `version`) label, else the image tag of the app's main
+  container.
 
 ## Actions (ADMIN)
 
-The pod details header has **↻ Restart pod**, **⟳ Restart all (N)** and **⇅ Scale** (or **🗑 Delete pod** for a pod
-nothing would recreate).
+Restart and scale are on the map: pick an app, then the side panel's **Pods** tile has − / + (its replicas) and
+the **Restarts** tile restarts the pods ticked in its pod list, or with none ticked the whole app. The pod details
+header has **🗑 Delete pod** for a pod nothing would recreate.
 
 ![Pod actions in the details header](screenshots/21-pod-actions.png)
 
@@ -123,10 +84,8 @@ nothing would recreate).
 
 ![Deleting a pod without a controller](screenshots/27-delete-standalone.png)
 
-**Scaled to 0.** A Deployment or StatefulSet at 0 replicas has no pods, but it stays in the list (tagged
-*scaled to 0*) with **Scale** for ADMINs to bring it back.
-
-![Scaled to 0 in the list](screenshots/32-scaled-to-zero-list.png)
+**Scaled to 0.** A Deployment or StatefulSet at 0 replicas has no pods, but it stays on the map (a dashed app,
+*scaled to 0*); its Pods tile's **+** brings it back.
 
 **Pause and resume a namespace.** With exactly one namespace selected, the top bar has **⏸ Pause <namespace>**: it
 scales every running Deployment and StatefulSet of that namespace to 0, for example a qa environment nobody is using,

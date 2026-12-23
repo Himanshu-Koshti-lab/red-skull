@@ -3,13 +3,10 @@ import { api, podHealth, type ClusterInfo, type Health, type Me, type PodSummary
 import { readQuery, useListening, usePoll, writeQuery } from '../hooks'
 import { PauseButton, Toast, type Notify } from './Actions'
 import DepMap from './DepMap'
-import PodList from './PodList'
 import PodPanel from './PodPanel'
 import NamespaceMenu, { type NsStat } from './NamespaceMenu'
 import UserMenu from './UserMenu'
 import AboutButton from './About'
-
-type View = 'list' | 'map'
 
 const SEVERITY: Record<Health, number> = { bad: 3, warn: 2, ok: 1, idle: 0 }
 
@@ -24,10 +21,6 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
     return { ns, name }
   })
   const [autoRefresh, setAutoRefresh] = useState(true)
-  const [view, setView] = useState<View>(() => {
-    const v = readQuery('view')
-    return v === 'list' ? v : 'map'
-  })
   // A URL without ?ns= (and without a pod deep link) starts on the server's default namespaces, once.
   const needsDefault = useRef(!readQuery('ns') && !readQuery('pod'))
 
@@ -39,9 +32,9 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
   const scaledDown = usePoll(api.scaledDown, [], autoRefresh ? 10000 : 0)
   // Per namespace: running / paused workloads, for the Pause and Resume buttons and the namespace menu's "paused" tag.
   const pauseStates = usePoll(api.pauseStates, [], autoRefresh ? 10000 : 0)
-  // Connections change only when apps are redeployed: fetched for the map view only, and polled slowly.
-  const connections = usePoll(() => (view !== 'list' ? api.connections() : Promise.resolve(null)), [view], autoRefresh ? 30000 : 0)
-  // Port-forwards of the main apps (list's Port column): they change with deploys only.
+  // Connections change only when apps are redeployed: polled slowly.
+  const connections = usePoll(api.connections, [], autoRefresh ? 30000 : 0)
+  // Port-forwards of the main apps (shown in the pod details on the map): they change with deploys only.
   const ports = usePoll(api.ports, [], 60000)
   const listeningOn = useListening((ports.data ?? []).map((f) => f.localPort))
   const forwards = useMemo(() => {
@@ -59,37 +52,14 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
   }, [cluster.data, namespaces.data])
 
   useEffect(() => {
-    writeQuery({ ns: nsFilter.join(','), q: search, pod: selected ? `${selected.ns}/${selected.name}` : '', view: view === 'map' ? '' : view })
-  }, [nsFilter, search, selected, view])
+    // view: '' drops the ?view= of old List links.
+    writeQuery({ ns: nsFilter.join(','), q: search, pod: selected ? `${selected.ns}/${selected.name}` : '', view: '' })
+  }, [nsFilter, search, selected])
 
   const inNs = useMemo(() => {
     const set = new Set(nsFilter)
     return (pods.data ?? []).filter((p) => set.size === 0 || set.has(p.namespace))
   }, [pods.data, nsFilter])
-
-  const idle = useMemo(() => {
-    const set = new Set(nsFilter)
-    const q = search.trim().toLowerCase()
-    return (scaledDown.data ?? []).filter(
-      (w) =>
-        (set.size === 0 || set.has(w.namespace)) &&
-        (!q || [w.name, w.app, w.namespace, w.version ?? '', 'scaled'].some((s) => s.toLowerCase().includes(q))),
-    )
-  }, [scaledDown.data, nsFilter, search])
-
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase()
-    if (!q) return inNs
-    return inNs.filter(
-      (p) =>
-        p.name.toLowerCase().includes(q) ||
-        p.namespace.toLowerCase().includes(q) ||
-        (p.version ?? '').toLowerCase().includes(q) ||
-        p.status.toLowerCase().includes(q) ||
-        (p.node ?? '').toLowerCase().includes(q) ||
-        p.containers.some((c) => c.image.toLowerCase().includes(q)),
-    )
-  }, [inNs, search])
 
   const nsStats = useMemo(() => {
     const m = new Map<string, NsStat>()
@@ -191,7 +161,7 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
           <div className="search-box">
             <span className="search-icon">⌕</span>
             <input
-              placeholder={view === 'map' ? 'Find an app: shows it and the apps it connects to…' : 'Filter by pod, status, node or image…'}
+              placeholder="Find an app: shows it and the apps it connects to…"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
@@ -201,54 +171,29 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
               </button>
             )}
           </div>
-          {/* On the map the strip sits over the map instead (top left). */}
-          {view !== 'map' && <ClusterStrip c={c} error={cluster.error} stats={stats} />}
           <div className="spacer" />
           {canAct && pauseState && <PauseButton state={pauseState} notify={notify} onDone={afterAction} />}
-          <div className="segmented view-switch" role="tablist" aria-label="View">
-            <button className={view === 'list' ? 'active' : ''} onClick={() => setView('list')} title="Pods grouped by namespace and app">
-              ☰ List
-            </button>
-            <button className={view === 'map' ? 'active' : ''} onClick={() => setView('map')} title="Which app depends on which, left to right, and the blast radius if one goes down">
-              ⇶ Map
-            </button>
-          </div>
           <AboutButton />
           <UserMenu me={me} onSignOut={onSignOut} />
         </header>
 
         <main className={selected ? 'main split' : 'main'}>
-          {view === 'map' ? (
-            <DepMap
-              allPods={pods.data ?? []}
-              scaledDown={scaledDown.data ?? []}
-              connections={connections.data}
-              namespaces={nsFilter}
-              search={search}
-              stats={<ClusterStrip c={c} error={cluster.error} stats={stats} />}
-              loading={pods.loading && !pods.data}
-              error={pods.error ?? connections.error}
-              onSelect={(p) => setSelected({ ns: p.namespace, name: p.name })}
-              onClosePod={() => setSelected(null)}
-              compact={!!selected}
-              forwards={forwards}
-              notify={notify}
-              actions={canAct ? { notify, onChanged: afterAction } : null}
-            />
-          ) : (
-            <PodList
-              pods={filtered}
-              scaledDown={idle}
-              actions={canAct ? { notify, onChanged: afterAction } : null}
-              forwards={forwards}
-              notify={notify}
-              loading={pods.loading && !pods.data}
-              error={pods.error}
-              compact={!!selected}
-              selected={selected}
-              onSelect={(p) => setSelected({ ns: p.namespace, name: p.name })}
-            />
-          )}
+          <DepMap
+            allPods={pods.data ?? []}
+            scaledDown={scaledDown.data ?? []}
+            connections={connections.data}
+            namespaces={nsFilter}
+            search={search}
+            stats={<ClusterStrip c={c} error={cluster.error} stats={stats} />}
+            loading={pods.loading && !pods.data}
+            error={pods.error ?? connections.error}
+            onSelect={(p) => setSelected({ ns: p.namespace, name: p.name })}
+            onClosePod={() => setSelected(null)}
+            compact={!!selected}
+            forwards={forwards}
+            notify={notify}
+            actions={canAct ? { notify, onChanged: afterAction } : null}
+          />
           {selected && (
             <PodPanel
               key={`${selected.ns}/${selected.name}`}
@@ -256,11 +201,9 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
               name={selected.name}
               cluster={c}
               onClose={() => setSelected(null)}
-              // On the map, restart and scale live in the app's tiles (side panel); the list keeps them here.
-              canAct={canAct && view !== 'map'}
+              canAct={canAct}
               notify={notify}
               onChanged={afterAction}
-              podCount={workloadPods(pods.data ?? [], selected.ns, selected.name)}
             />
           )}
         </main>
@@ -278,7 +221,7 @@ export default function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => 
             onClick={() => {
               pods.refresh()
               scaledDown.refresh()
-              if (view !== 'list') connections.refresh()
+              connections.refresh()
             }}
             title="Refresh now"
           >
@@ -408,11 +351,4 @@ function ClusterStrip({ c, error, stats }: { c: ClusterInfo | null; error: strin
       />
     </div>
   )
-}
-
-/** How many pods share the selected pod's workload (undefined while unknown). */
-function workloadPods(pods: PodSummary[], ns: string, name: string): number | undefined {
-  const p = pods.find((x) => x.namespace === ns && x.name === name)
-  if (!p) return undefined
-  return pods.filter((x) => x.namespace === ns && x.workloadKind === p.workloadKind && x.workloadName === p.workloadName).length
 }

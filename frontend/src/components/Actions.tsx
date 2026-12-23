@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { RESTARTABLE, SCALABLE } from '../workloads'
-import { api, type PauseState, type PodSummary, type ScaledDown, type WorkloadInfo } from '../api'
+import { api, type PauseState, type PodSummary, type WorkloadInfo } from '../api'
 
 /*
  * Write actions: restart one pod, restart all (rollout restart), scale, delete pod. Shown only to ADMINs while the server allows actions
@@ -415,21 +415,6 @@ export function RestartPods({ pods, total, notify, onDone, onClose }: { pods: Po
       )}
       {pods.length >= total && <p className="warn-text">That is every pod of the app: it is down until the new {one ? 'one is' : 'ones are'} ready.</p>}
     </Confirm>
-  )
-}
-
-/** Scale button for a workload at 0 replicas (no pod to start from). */
-export function ScaleUp({ w, notify, onDone }: { w: ScaledDown; notify: Notify; onDone: () => void }) {
-  return (
-    <span onClick={(e) => e.stopPropagation()}>
-      <PodActions
-        pod={{ namespace: w.namespace, name: w.name, workloadKind: w.kind, workloadName: w.name }}
-        show={['scale']}
-        notify={notify}
-        onDone={onDone}
-        compact
-      />
-    </span>
   )
 }
 

@@ -4,16 +4,18 @@ All notable changes to Red Skull. Versions follow [Semantic Versioning](https://
 
 ## [Unreleased]
 ### Changed
-- **Map search filters.** Typing in the header search on the map shows only the matching apps and the apps they
-  connect to directly (what they call and what calls them), laid out and fitted on their own; the connected apps are
-  a little quieter than the matches. It used to fade the rest of the map. Clear the search to see everything again.
-- **Cluster strip on the map.** On the Map view the strip (k8s version, nodes, pods, apps, containers, restarts) sits
-  over the map at the top left with a transparent background, so the header is a single row; the List view keeps
-  it in the header.
-- **Header in narrow windows** (e.g. half a screen): two tidy rows instead of three ragged ones. Row 1 is the
-  logo, namespaces, search, List / Map, About and profile; row 2 is the cluster strip across the full width.
+- **Map search filters.** The header search shows only the matching apps and the apps they connect to directly
+  (what they call and what calls them), laid out and fitted on their own; the connected apps are a little quieter
+  than the matches. It used to fade the rest of the map. Clear the search to see everything again.
+- **Cluster strip on the map.** The strip (k8s version, nodes, pods, apps, containers, restarts) sits over the map at
+  the top left with a transparent background, so the header is one row, also in a half-screen window.
+- **About uses the whole width** on a large screen (it stopped at 1180 px).
 
 ### Removed
+- **List view.** The map is the only view: the ☰ List / ⇶ Map switch is gone, and old `?view=list` links open the
+  map. Everything the list did is on the map: pods (version, status, node, IP, port-forward, containers) in the app's
+  side panel, restart and scale in its tiles, apps scaled to 0 as dashed nodes, and **🗑 Delete pod** (pods nothing
+  would recreate) in the pod details. Docs: *Pod list* is now *Map and namespaces*; the four list screenshots are gone.
 - **Map legend.** The strip at the bottom of the map (needs / breaks if it fails / via sidecar / apps that rely on it /
   at risk, and the click / drag / zoom hints) is gone, so the map has the whole area.
 

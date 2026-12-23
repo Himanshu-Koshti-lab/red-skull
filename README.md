@@ -3,11 +3,11 @@
 **A web console for Kubernetes.** It shows namespaces, applications, pods, live logs and environment variables,
 behind a login with ADMIN and VIEWER roles.
 
-- **Pods grouped by namespace and application**, with health, restarts and a `kubectl`-style status.
+- **A dependency map of your apps**, with health, restarts, the blast radius of each app, and a search that shows an app with the apps it connects to.
 - **Live logs** with search, earlier container instances and download; **env vars** with their source, and Secrets masked.
 - **Secure sign-in.** Passwords are encrypted in the browser, users are stored in PostgreSQL (from [PGaas](https://github.com/Himanshu-Koshti-lab/PGaas)), and repeated failures lock the account.
 
-![Red Skull: pods grouped by application](docs/screenshots/02-dashboard.png)
+![Red Skull: the map of apps](docs/screenshots/43-map-view.png)
 
 | Sign-in | Live logs |
 |---|---|
@@ -19,7 +19,7 @@ behind a login with ADMIN and VIEWER roles.
 |---|---|
 | ![About: what Red Skull is and how to connect your app](docs/screenshots/46-about.png) | ![The moving diagram of the messages between your app and Red Skull](docs/screenshots/47-about-flow.gif) |
 
-See all 32 screenshots on one page: [docs/screenshots.md](docs/screenshots.md).
+See all 28 screenshots on one page: [docs/screenshots.md](docs/screenshots.md).
 
 ## Run it
 
@@ -52,7 +52,7 @@ http://localhost:5173. See [development.md](docs/development.md).
 |---|---|
 | [Getting started](docs/getting-started.md) | A new machine to a running Red Skull, step by step |
 | [Sign-in and session](docs/sign-in.md) | Login, lockout, change password |
-| [Pod list](docs/pods.md) | Namespaces, application grouping, filters |
+| [Map and namespaces](docs/pods.md) | The map, namespaces, search, actions |
 | [Pod details](docs/pod-details.md) | Overview, live logs, env vars, events |
 | [Configuration](docs/configuration.md) | Every setting, users, profiles |
 | [Deployment](docs/deployment.md) | Jar, Docker, Kubernetes, RBAC |

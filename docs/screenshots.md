@@ -3,7 +3,6 @@
 All screenshots from the `screenshots/` folder, in file order.
 
 - [Login](#login)
-- [Dashboard](#dashboard)
 - [Pod overview](#pod-overview)
 - [Logs live](#logs-live)
 - [Logs search](#logs-search)
@@ -11,7 +10,6 @@ All screenshots from the `screenshots/` folder, in file order.
 - [Env runtime](#env-runtime)
 - [Events](#events)
 - [System pod logs](#system-pod-logs)
-- [Collapsed apps](#collapsed-apps)
 - [Viewer env masked](#viewer-env-masked)
 - [Viewer landing](#viewer-landing)
 - [Signin details](#signin-details)
@@ -25,10 +23,8 @@ All screenshots from the `screenshots/` folder, in file order.
 - [Restart pod](#restart-pod)
 - [Delete standalone](#delete-standalone)
 - [Viewer no actions](#viewer-no-actions)
-- [Scaled to zero list](#scaled-to-zero-list)
 - [Scale up from zero](#scale-up-from-zero)
 - [Namespace groups](#namespace-groups)
-- [List port column](#list-port-column)
 - [Profile menu](#profile-menu)
 - [Map view](#map-view)
 - [Map blast radius](#map-blast-radius)
@@ -38,10 +34,6 @@ All screenshots from the `screenshots/` folder, in file order.
 ## Login
 
 ![Login](screenshots/01-login.png)
-
-## Dashboard
-
-![Dashboard](screenshots/02-dashboard.png)
 
 ## Pod overview
 
@@ -70,10 +62,6 @@ All screenshots from the `screenshots/` folder, in file order.
 ## System pod logs
 
 ![System pod logs](screenshots/09-system-pod-logs.png)
-
-## Collapsed apps
-
-![Collapsed apps](screenshots/10-collapsed-apps.png)
 
 ## Viewer env masked
 
@@ -127,10 +115,6 @@ All screenshots from the `screenshots/` folder, in file order.
 
 ![Viewer no actions](screenshots/31-viewer-no-actions.png)
 
-## Scaled to zero list
-
-![Scaled to zero list](screenshots/32-scaled-to-zero-list.png)
-
 ## Scale up from zero
 
 ![Scale up from zero](screenshots/34-scale-up-from-zero.png)
@@ -138,10 +122,6 @@ All screenshots from the `screenshots/` folder, in file order.
 ## Namespace groups
 
 ![Namespace groups](screenshots/35-namespace-groups.png)
-
-## List port column
-
-![List port column](screenshots/41-list-port-column.png)
 
 ## Profile menu
 

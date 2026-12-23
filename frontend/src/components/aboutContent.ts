@@ -4,7 +4,7 @@ export const ABOUT: AboutContent = {
   app: 'Red Skull',
   tagline: 'a web console for Kubernetes',
   intro:
-    'Red Skull shows every namespace, application and pod, with live logs, environment variables (Secrets masked) and a map of who talks to whom. Your app needs no code and no agent to appear here: Red Skull reads the cluster through the Kubernetes API, so a few standard labels are all it takes for your pods to be grouped and named well.',
+    'Red Skull shows a map of your apps and who talks to whom, with every pod, live logs and environment variables (Secrets masked). Your app needs no code and no agent to appear here: Red Skull reads the cluster through the Kubernetes API, so a few standard labels are all it takes for your pods to be grouped and named well.',
   diagramTitle: 'How your app shows up in Red Skull',
   nodes: [
     { id: 'deploy', col: 0, row: 0, title: 'Your deploy', sub: 'kubectl apply / CI', tone: 'violet' },
@@ -25,7 +25,7 @@ export const ABOUT: AboutContent = {
   cards: [
     {
       title: 'Label your workload',
-      body: 'Pods are grouped by namespace, then by application. The name comes from the first label that is set: `app.kubernetes.io/name`, `app`, `k8s-app`, `app.kubernetes.io/instance`, `component`.',
+      body: 'Each app is one node on the map, in its namespace. The name comes from the first label that is set: `app.kubernetes.io/name`, `app`, `k8s-app`, `app.kubernetes.io/instance`, `component`.',
       code: 'metadata:\n  labels:\n    app.kubernetes.io/name: orders\n    app.kubernetes.io/version: "2.4.0"\nspec:\n  template:\n    metadata:\n      labels:\n        app.kubernetes.io/name: orders\n        app.kubernetes.io/version: "2.4.0"',
       note: 'Without a version label Red Skull uses the image tag. A workload named `<app>-…-agent` is listed under `<app>`.',
     },

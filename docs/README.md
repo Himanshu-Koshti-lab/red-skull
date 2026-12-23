@@ -8,7 +8,7 @@ Start with the [README](../README.md) to run Red Skull. Each page below covers *
 |---|---|
 | [Getting started](getting-started.md) | go from a new machine to a running Red Skull |
 | [Sign-in and session](sign-in.md) | sign in, read your session, change your password |
-| [Pod list](pods.md) | find pods by namespace and application |
+| [Map and namespaces](pods.md) | the map of apps, namespaces, search, actions |
 | [Pod details](pod-details.md) | read a pod's overview, live logs, env vars and events |
 
 ## Running Red Skull
