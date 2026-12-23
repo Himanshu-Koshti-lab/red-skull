@@ -688,37 +688,52 @@ function MapPod({ p, mixed, forward, notify, onSelect, checked = false, onToggle
         </button>
       </div>
       <dl className="dm-podfacts">
-        <dt>Version</dt>
-        <dd className={mixed ? 'warn-text' : ''} title={mixed ? 'Pods of this app run different versions' : undefined}>{p.version ?? '—'}</dd>
-        <dt>Ready</dt>
-        <dd>{p.readyContainers}/{p.totalContainers}</dd>
-        <dt>Restarts</dt>
-        <dd className={p.restarts ? 'warn-text' : ''}>{p.restarts}</dd>
-        <dt>Age</dt>
-        <dd>{age(p.createdAt)}</dd>
-        <dt>Node</dt>
-        <dd className="span" title={p.node ?? undefined}>{p.node ?? '—'}</dd>
-        <dt>IP</dt>
-        <dd className="span">{p.podIp ?? '—'}</dd>
+        <div>
+          <dt>Version</dt>
+          <dd className={mixed ? 'warn-text' : ''} title={mixed ? 'Pods of this app run different versions' : (p.version ?? undefined)}>{p.version ?? '—'}</dd>
+        </div>
+        <div>
+          <dt>Ready</dt>
+          <dd>{p.readyContainers}/{p.totalContainers}</dd>
+        </div>
+        <div>
+          <dt>Restarts</dt>
+          <dd className={p.restarts ? 'warn-text' : ''}>{p.restarts}</dd>
+        </div>
+        <div>
+          <dt>Age</dt>
+          <dd>{age(p.createdAt)}</dd>
+        </div>
+        <div>
+          <dt>Node</dt>
+          <dd title={p.node ?? undefined}>{p.node ?? '—'}</dd>
+        </div>
+        <div>
+          <dt>IP</dt>
+          <dd title={p.podIp ?? undefined}>{p.podIp ?? '—'}</dd>
+        </div>
         {forward && (
-          <>
+          <div>
             <dt>Port</dt>
-            <dd className="span"><ForwardCell {...forward} notify={notify} /></dd>
-          </>
+            <dd><ForwardCell {...forward} notify={notify} /></dd>
+          </div>
         )}
-        <dt>Containers</dt>
-        <dd className="span dm-containers">
-          {p.containers.map((c) => (
-            <span
-              key={c.name}
-              className={c.init ? 'init' : ''}
-              title={`${c.init ? 'init: ' : c.sidecar ? 'sidecar: ' : ''}${c.name}\n${c.image}\n${c.state}${c.reason ? ` (${c.reason})` : ''}\nrestarts: ${c.restarts}`}
-            >
-              <span className={`dot small ${c.ready ? 'ok' : c.state === 'terminated' && c.init ? 'idle' : 'warn'}`} />
-              {c.name}
-            </span>
-          ))}
-        </dd>
+        {/* Containers fill the rest of the second row (two cells without a port-forward). */}
+        <div className={forward ? '' : 'wide'}>
+          <dt>Containers</dt>
+          <dd className="dm-containers">
+            {p.containers.map((c) => (
+              <span
+                key={c.name}
+                className={c.init ? 'init' : ''}
+                title={`${c.init ? 'init: ' : c.sidecar ? 'sidecar: ' : ''}${c.name}\n${c.image}\n${c.state}${c.reason ? ` (${c.reason})` : ''}\nrestarts: ${c.restarts}`}
+              >
+                <span className={`dot small ${c.ready ? 'ok' : c.state === 'terminated' && c.init ? 'idle' : 'warn'}`} />
+                {c.name}
+              </span>
+            ))}
+          </dd>
+        </div>
       </dl>
     </div>
   )
