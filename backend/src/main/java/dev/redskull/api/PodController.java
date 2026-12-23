@@ -118,6 +118,20 @@ public class PodController {
 		return workloads.workload(ns, kind, name);
 	}
 
+	/** A Deployment's revisions (its ReplicaSets), newest first. */
+	@GetMapping("/namespaces/{ns}/workloads/{kind}/{name}/history")
+	public List<Revision> history(@PathVariable String ns, @PathVariable String kind, @PathVariable String name) {
+		return workloads.history(ns, kind, name);
+	}
+
+	/** Like {@code kubectl rollout undo}: back to the given revision, or the one before the current. */
+	@PostMapping("/namespaces/{ns}/workloads/{kind}/{name}/rollback")
+	public WorkloadInfo rollback(@PathVariable String ns, @PathVariable String kind, @PathVariable String name,
+			@RequestBody(required = false) RollbackRequest body) {
+		workloads.rollback(ns, kind, name, body == null ? null : body.revision());
+		return workloads.workload(ns, kind, name);
+	}
+
 	@PutMapping("/namespaces/{ns}/workloads/{kind}/{name}/scale")
 	public WorkloadInfo scale(@PathVariable String ns, @PathVariable String kind, @PathVariable String name,
 			@RequestBody ScaleRequest body) {

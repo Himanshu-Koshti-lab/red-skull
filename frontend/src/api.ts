@@ -43,6 +43,18 @@ export interface WorkloadInfo {
   canRestart: boolean
 }
 
+/** One revision of a Deployment (a ReplicaSet it made), newest first; `cause` says who did what, when known. */
+export interface Revision {
+  revision: number
+  replicaSet: string
+  images: string[]
+  cause: string | null
+  created: string | null
+  replicas: number
+  ready: number
+  current: boolean
+}
+
 /** A namespace's Deployments / StatefulSets: running, and paused (scaled to 0 by Pause, counts remembered). */
 export interface PauseState {
   namespace: string
@@ -390,6 +402,10 @@ export const api = {
   restart: (ns: string, kind: string, name: string) => send<WorkloadInfo>('POST', `${workloadPath(ns, kind, name)}/restart`),
   scale: (ns: string, kind: string, name: string, replicas: number) =>
     send<WorkloadInfo>('PUT', `${workloadPath(ns, kind, name)}/scale`, { replicas }),
+  history: (ns: string, kind: string, name: string) => get<Revision[]>(`${workloadPath(ns, kind, name)}/history`),
+  /** Like `kubectl rollout undo`; no revision: the one before the current. */
+  rollback: (ns: string, kind: string, name: string, revision: number) =>
+    send<WorkloadInfo>('POST', `${workloadPath(ns, kind, name)}/rollback`, { revision }),
   pod: (ns: string, pod: string) => get<PodDetail>(podPath(ns, pod)),
   events: (ns: string, pod: string) => get<EventInfo[]>(`${podPath(ns, pod)}/events`),
   env: (ns: string, pod: string, c: string, mode: 'spec' | 'runtime', reveal: boolean) =>

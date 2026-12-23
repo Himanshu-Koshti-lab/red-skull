@@ -5,6 +5,7 @@ import { versionsOf } from '../format'
 import { RestartPods, RestartWorkload, ScaleStepper, type Notify } from './Actions'
 import { RESTARTABLE } from '../workloads'
 import ForwardCell from './ForwardCell'
+import HistorySection from './History'
 
 /*
  * Map view: how the apps depend on each other, as a left-to-right flow. Every app is one node (companion workloads,
@@ -592,6 +593,9 @@ function AppDetail({ app, model, reach, onPick, onSelect, total, forwards, notif
         setPicked={setPicked}
         onSelect={onSelect}
       />
+      {target?.workloadKind === 'Deployment' && (
+        <HistorySection target={target} refresh={app.pods.map((p) => `${p.name}:${p.readyContainers}`).join(',')} actions={actions} />
+      )}
       {restarting && actions && (restarting === 'all' ? (
         target && <RestartWorkload target={target} pods={app.pods.length} notify={actions.notify} onDone={afterRestart} onClose={() => setRestarting(null)} />
       ) : (
